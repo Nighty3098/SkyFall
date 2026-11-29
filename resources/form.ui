@@ -75,7 +75,7 @@
          <enum>QTabWidget::TabPosition::North</enum>
         </property>
         <property name="currentIndex">
-         <number>0</number>
+         <number>24</number>
         </property>
         <property name="tabBarAutoHide">
          <bool>true</bool>
@@ -3047,14 +3047,6 @@
                      <bool>true</bool>
                     </property>
                     <widget class="QWidget" name="shodanScrollContainer">
-                     <property name="geometry">
-                      <rect>
-                       <x>0</x>
-                       <y>0</y>
-                       <width>617</width>
-                       <height>894</height>
-                      </rect>
-                     </property>
                      <layout class="QVBoxLayout" name="shodanScrollLayout">
                       <property name="spacing">
                        <number>8</number>
@@ -4803,14 +4795,6 @@
              <bool>true</bool>
             </property>
             <widget class="QWidget" name="s4fResultsContainer">
-             <property name="geometry">
-              <rect>
-               <x>0</x>
-               <y>0</y>
-               <width>868</width>
-               <height>759</height>
-              </rect>
-             </property>
              <layout class="QVBoxLayout" name="verticalLayout_26">
               <property name="spacing">
                <number>8</number>
@@ -5243,7 +5227,7 @@
                    <string>0 nodes · 0 edges · 0 evidence</string>
                   </property>
                   <property name="alignment">
-                   <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
+                   <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
                   </property>
                   <property name="wordWrap">
                    <bool>true</bool>
@@ -5493,26 +5477,15 @@
            <number>12</number>
           </property>
           <item>
-           <widget class="QScrollArea" name="settingsTabScrollArea">
-            <property name="frameShape">
-             <enum>QFrame::Shape::NoFrame</enum>
+           <widget class="QTabWidget" name="settingsTabWidget">
+            <property name="currentIndex">
+             <number>0</number>
             </property>
-            <property name="horizontalScrollBarPolicy">
-             <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
-            </property>
-            <property name="widgetResizable">
-             <bool>true</bool>
-            </property>
-            <widget class="QWidget" name="settingsTabScrollContainer">
-             <property name="geometry">
-              <rect>
-               <x>0</x>
-               <y>0</y>
-               <width>1264</width>
-               <height>1222</height>
-              </rect>
-             </property>
-             <layout class="QVBoxLayout" name="settingsTabScrollContainerLayout">
+            <widget class="QWidget" name="apiKeysTab">
+             <attribute name="title">
+              <string>API KEYS</string>
+             </attribute>
+             <layout class="QVBoxLayout" name="apiKeysTabLayout">
               <property name="spacing">
                <number>8</number>
               </property>
@@ -5529,53 +5502,945 @@
                <number>0</number>
               </property>
               <item>
-               <layout class="QHBoxLayout" name="horizontalLayout">
-                <property name="spacing">
-                 <number>8</number>
+               <widget class="QScrollArea" name="apiKeysScrollArea">
+                <property name="frameShape">
+                 <enum>QFrame::Shape::NoFrame</enum>
                 </property>
-                <property name="leftMargin">
-                 <number>0</number>
+                <property name="horizontalScrollBarPolicy">
+                 <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
                 </property>
-                <property name="topMargin">
-                 <number>0</number>
+                <property name="widgetResizable">
+                 <bool>true</bool>
                 </property>
-                <property name="rightMargin">
-                 <number>0</number>
-                </property>
-                <property name="bottomMargin">
-                 <number>0</number>
-                </property>
-                <item>
-                 <spacer name="horizontalSpacer">
-                  <property name="orientation">
-                   <enum>Qt::Orientation::Horizontal</enum>
+                <widget class="QWidget" name="apiKeysScrollContainer">
+                 <layout class="QGridLayout" name="apiKeysScrollContainerLayout">
+                  <property name="leftMargin">
+                   <number>16</number>
                   </property>
-                  <property name="sizeHint" stdset="0">
-                   <size>
-                    <width>40</width>
-                    <height>20</height>
-                   </size>
+                  <property name="topMargin">
+                   <number>8</number>
                   </property>
-                 </spacer>
-                </item>
-                <item>
-                 <layout class="QVBoxLayout" name="verticalLayout_4">
+                  <property name="rightMargin">
+                   <number>16</number>
+                  </property>
+                  <property name="bottomMargin">
+                   <number>8</number>
+                  </property>
                   <property name="spacing">
                    <number>8</number>
                   </property>
+                  <item row="6" column="2">
+                   <widget class="QLineEdit" name="googleSafeApiKeyEdit"/>
+                  </item>
+                  <item row="8" column="2">
+                   <widget class="QLineEdit" name="githubTokenEdit"/>
+                  </item>
+                  <item row="7" column="2">
+                   <widget class="QLineEdit" name="ipinfoApiKeyEdit"/>
+                  </item>
+                  <item row="19" column="2">
+                   <widget class="QLineEdit" name="whoisfreaksApiKeyEdit"/>
+                  </item>
+                  <item row="10" column="1">
+                   <widget class="QLabel" name="label_numverifyApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>NumVerify API Key</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="15" column="1">
+                   <widget class="QLabel" name="label_tonapiApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>TON API Key</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="14" column="1">
+                   <widget class="QLabel" name="label_bscscanApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>BscScan API Key</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="1" column="2">
+                   <widget class="QLineEdit" name="telegramApiHashEdit"/>
+                  </item>
+                  <item row="5" column="2">
+                   <widget class="QLineEdit" name="virustotalApiKeyEdit"/>
+                  </item>
+                  <item row="18" column="1">
+                   <widget class="QLabel" name="label_greynoiseApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>GreyNoise API Key (optional)</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="15" column="2">
+                   <widget class="QLineEdit" name="tonapiApiKeyEdit"/>
+                  </item>
+                  <item row="25" column="2">
+                   <widget class="QLineEdit" name="firmsMapKeyEdit"/>
+                  </item>
+                  <item row="12" column="2">
+                   <widget class="QLineEdit" name="trongridApiKeyEdit"/>
+                  </item>
+                  <item row="20" column="2">
+                   <widget class="QLineEdit" name="ipgeolocationApiKeyEdit"/>
+                  </item>
+                  <item row="3" column="2">
+                   <widget class="QLineEdit" name="intelligentXApiKeyEdit"/>
+                  </item>
+                  <item row="5" column="1">
+                   <widget class="QLabel" name="label_virustotalApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Virustotal</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="6" column="1">
+                   <widget class="QLabel" name="label_googleSafeApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Google Safe API KEY</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="27" column="1">
+                   <widget class="QLabel" name="label_redditClientSecretEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Reddit Client Secret (optional, live profile)</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="17" column="2">
+                   <widget class="QLineEdit" name="abuseipdbApiKeyEdit"/>
+                  </item>
+                  <item row="0" column="0">
+                   <spacer name="horizontalSpacer">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Horizontal</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>40</width>
+                      <height>20</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                  <item row="4" column="1">
+                   <widget class="QLabel" name="label_hibpApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>HIBP API KEY</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="13" column="2">
+                   <widget class="QLineEdit" name="etherscanApiKeyEdit"/>
+                  </item>
+                  <item row="16" column="2">
+                   <widget class="QLineEdit" name="heliusApiKeyEdit"/>
+                  </item>
+                  <item row="22" column="1">
+                   <widget class="QLabel" name="label_leakcheckApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>LeakCheck API Key (optional)</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="9" column="2">
+                   <widget class="QLineEdit" name="shodanApiKeyEdit"/>
+                  </item>
+                  <item row="24" column="2">
+                   <widget class="QLineEdit" name="dehashedApiKeyEdit"/>
+                  </item>
+                  <item row="21" column="2">
+                   <widget class="QLineEdit" name="ip2locationioApiKeyEdit"/>
+                  </item>
+                  <item row="21" column="1">
+                   <widget class="QLabel" name="label_ip2locationioApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>IP2Location.io API Key (optional, 50k/month; keyless 1k/day)</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="25" column="1">
+                   <widget class="QLabel" name="label_firmsMapKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>NASA FIRMS MAP KEY (optional)</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="26" column="2">
+                   <widget class="QLineEdit" name="redditClientIdEdit"/>
+                  </item>
+                  <item row="22" column="2">
+                   <widget class="QLineEdit" name="leakcheckApiKeyEdit"/>
+                  </item>
+                  <item row="27" column="2">
+                   <widget class="QLineEdit" name="redditClientSecretEdit"/>
+                  </item>
+                  <item row="7" column="1">
+                   <widget class="QLabel" name="label_ipinfoApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>IpInfo</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="14" column="2">
+                   <widget class="QLineEdit" name="bscscanApiKeyEdit"/>
+                  </item>
+                  <item row="4" column="2">
+                   <widget class="QLineEdit" name="hibpApiKeyEdit"/>
+                  </item>
+                  <item row="0" column="1">
+                   <widget class="QLabel" name="label_tgApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Telegram API KEY</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="17" column="1">
+                   <widget class="QLabel" name="label_abuseipdbApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>AbuseIPDB API Key</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="23" column="2">
+                   <widget class="QLineEdit" name="dehashedEmailEdit"/>
+                  </item>
+                  <item row="20" column="1">
+                   <widget class="QLabel" name="label_ipgeolocationApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>IPGeolocation.io API Key (optional, IP security/threat score)</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="26" column="1">
+                   <widget class="QLabel" name="label_redditClientIdEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Reddit Client ID (optional, live profile)</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="11" column="2">
+                   <widget class="QLineEdit" name="abstractapiApiKeyEdit"/>
+                  </item>
+                  <item row="8" column="1">
+                   <widget class="QLabel" name="label_githubTokenEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>GitHub Token split by ;</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="1" column="1">
+                   <widget class="QLabel" name="label_telegramApiHashEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Telegram API HASH</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="10" column="2">
+                   <widget class="QLineEdit" name="numverifyApiKeyEdit"/>
+                  </item>
+                  <item row="3" column="1">
+                   <widget class="QLabel" name="label_intelligentXApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>IntelligentX API KEY</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="13" column="1">
+                   <widget class="QLabel" name="label_etherscanApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Etherscan API Key</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="2" column="1">
+                   <widget class="QLabel" name="label_telegramPhoneEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Telegram Phone Number</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="24" column="1">
+                   <widget class="QLabel" name="label_dehashedApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Dehashed API Key (optional)</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="9" column="1">
+                   <widget class="QLabel" name="label_shodanApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Shodan API Key</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="2" column="2">
+                   <widget class="QLineEdit" name="telegramPhoneEdit"/>
+                  </item>
+                  <item row="0" column="2">
+                   <widget class="QLineEdit" name="tgApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>500</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="16" column="1">
+                   <widget class="QLabel" name="label_heliusApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Helius API Key</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="18" column="2">
+                   <widget class="QLineEdit" name="greynoiseApiKeyEdit"/>
+                  </item>
+                  <item row="11" column="1">
+                   <widget class="QLabel" name="label_abstractapiApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>AbstractAPI API Key</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="19" column="1">
+                   <widget class="QLabel" name="label_whoisfreaksApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>WhoisFreaks API Key (optional, WHOIS history + reverse)</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="23" column="1">
+                   <widget class="QLabel" name="label_dehashedEmailEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Dehashed account email (optional)</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="12" column="1">
+                   <widget class="QLabel" name="label_trongridApiKeyEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>TronGrid API Key</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="1" column="3">
+                   <spacer name="horizontalSpacer_2">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Horizontal</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>40</width>
+                      <height>20</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                 </layout>
+                </widget>
+               </widget>
+              </item>
+             </layout>
+            </widget>
+            <widget class="QWidget" name="appearanceTab">
+             <attribute name="title">
+              <string>APPEREANCE</string>
+             </attribute>
+             <layout class="QVBoxLayout" name="appearanceTabLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QScrollArea" name="appearanceScrollArea">
+                <property name="frameShape">
+                 <enum>QFrame::Shape::NoFrame</enum>
+                </property>
+                <property name="horizontalScrollBarPolicy">
+                 <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+                </property>
+                <property name="widgetResizable">
+                 <bool>true</bool>
+                </property>
+                <widget class="QWidget" name="appearanceScrollContainer">
+                 <layout class="QGridLayout" name="appearanceScrollContainerLayout">
                   <property name="leftMargin">
-                   <number>0</number>
+                   <number>16</number>
                   </property>
                   <property name="topMargin">
-                   <number>0</number>
+                   <number>8</number>
                   </property>
                   <property name="rightMargin">
-                   <number>0</number>
+                   <number>16</number>
                   </property>
                   <property name="bottomMargin">
-                   <number>0</number>
+                   <number>8</number>
                   </property>
-                  <item>
+                  <property name="spacing">
+                   <number>8</number>
+                  </property>
+                  <item row="1" column="1">
+                   <widget class="QLabel" name="fontSizeLabel">
+                    <property name="text">
+                     <string>Font size</string>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="0" column="1" colspan="2">
+                   <widget class="QCheckBox" name="lightThemeCheck">
+                    <property name="minimumSize">
+                     <size>
+                      <width>500</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Light Theme</string>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="3" column="0">
+                   <spacer name="horizontalSpacer_4">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Horizontal</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>40</width>
+                      <height>20</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                  <item row="2" column="1" colspan="2">
+                   <widget class="QCheckBox" name="framelessCheck">
+                    <property name="text">
+                     <string>Frameless Window</string>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="3" column="1">
                    <spacer name="verticalSpacer">
                     <property name="orientation">
                      <enum>Qt::Orientation::Vertical</enum>
@@ -5588,269 +6453,7 @@
                     </property>
                    </spacer>
                   </item>
-                  <item>
-                   <widget class="QLineEdit" name="pathToStorageEdit">
-                    <property name="minimumSize">
-                     <size>
-                      <width>500</width>
-                      <height>0</height>
-                     </size>
-                    </property>
-                    <property name="placeholderText">
-                     <string>Path to folder</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="tgApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>Telegram API KEY</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="telegramApiHashEdit">
-                    <property name="placeholderText">
-                     <string>Telegram API HASH</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="telegramPhoneEdit">
-                    <property name="placeholderText">
-                     <string>Telegram Phone Number</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="intelligentXApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>IntelligentX API KEY</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="hibpApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>HIBP API KEY</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="virustotalApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>Virustotal</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="googleSafeApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>Google Safe API KEY</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="ipinfoApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>IpInfo</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="githubTokenEdit">
-                    <property name="placeholderText">
-                     <string>GitHub Token split by ;</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="shodanApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>Shodan API Key</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="numverifyApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>NumVerify API Key</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="abstractapiApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>AbstractAPI API Key</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="trongridApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>TronGrid API Key</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="etherscanApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>Etherscan API Key</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="bscscanApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>BscScan API Key</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="tonapiApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>TON API Key</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="heliusApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>Helius API Key</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="abuseipdbApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>AbuseIPDB API Key</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="greynoiseApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>GreyNoise API Key (optional)</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="whoisfreaksApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>WhoisFreaks API Key (optional, WHOIS history + reverse)</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="ipgeolocationApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>IPGeolocation.io API Key (optional, IP security/threat score)</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="ip2locationioApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>IP2Location.io API Key (optional, 50k/month; keyless 1k/day)</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="leakcheckApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>LeakCheck API Key (optional)</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="dehashedEmailEdit">
-                    <property name="placeholderText">
-                     <string>Dehashed account email (optional)</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="dehashedApiKeyEdit">
-                    <property name="placeholderText">
-                     <string>Dehashed API Key (optional)</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="firmsMapKeyEdit">
-                    <property name="placeholderText">
-                     <string>NASA FIRMS MAP KEY (optional)</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="redditClientIdEdit">
-                    <property name="placeholderText">
-                     <string>Reddit Client ID (optional, live profile)</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLineEdit" name="redditClientSecretEdit">
-                    <property name="placeholderText">
-                     <string>Reddit Client Secret (optional, live profile)</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLabel" name="mcpStatusLabel">
-                    <property name="minimumSize">
-                     <size>
-                      <width>0</width>
-                      <height>30</height>
-                     </size>
-                    </property>
-                    <property name="text">
-                     <string>Stopped</string>
-                    </property>
-                    <property name="alignment">
-                     <set>Qt::AlignmentFlag::AlignCenter</set>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QCheckBox" name="mcpAuthCheck">
-                    <property name="enabled">
-                     <bool>false</bool>
-                    </property>
-                    <property name="toolTip">
-                     <string>MCP authentication is always required (token stored at ~/.skyfall/mcp_token)</string>
-                    </property>
-                    <property name="text">
-                     <string>MCP Auth (required)</string>
-                    </property>
-                    <property name="checked">
-                     <bool>true</bool>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QPushButton" name="mcpToggleButton">
-                    <property name="text">
-                     <string>Start MCP Server</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QCheckBox" name="lightThemeCheck">
-                    <property name="text">
-                     <string>Light Theme</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLabel" name="fontSizeLabel">
-                    <property name="text">
-                     <string>Font size</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
+                  <item row="1" column="2">
                    <widget class="QSpinBox" name="fontSizeSpinBox">
                     <property name="suffix">
                      <string> pt</string>
@@ -5866,21 +6469,135 @@
                     </property>
                    </widget>
                   </item>
-                  <item>
-                   <widget class="QCheckBox" name="framelessCheck">
-                    <property name="text">
-                     <string>Frameless Window</string>
+                  <item row="1" column="3">
+                   <spacer name="horizontalSpacer_5">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Horizontal</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>40</width>
+                      <height>20</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                 </layout>
+                </widget>
+               </widget>
+              </item>
+             </layout>
+            </widget>
+            <widget class="QWidget" name="skyfallTab">
+             <attribute name="title">
+              <string>SKYFALL</string>
+             </attribute>
+             <layout class="QVBoxLayout" name="skyfallTabLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QScrollArea" name="skyfallScrollArea">
+                <property name="frameShape">
+                 <enum>QFrame::Shape::NoFrame</enum>
+                </property>
+                <property name="horizontalScrollBarPolicy">
+                 <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+                </property>
+                <property name="widgetResizable">
+                 <bool>true</bool>
+                </property>
+                <widget class="QWidget" name="skyfallScrollContainer">
+                 <layout class="QGridLayout" name="skyfallScrollContainerLayout">
+                  <property name="leftMargin">
+                   <number>16</number>
+                  </property>
+                  <property name="topMargin">
+                   <number>8</number>
+                  </property>
+                  <property name="rightMargin">
+                   <number>16</number>
+                  </property>
+                  <property name="bottomMargin">
+                   <number>8</number>
+                  </property>
+                  <property name="spacing">
+                   <number>8</number>
+                  </property>
+                  <item row="0" column="0">
+                   <spacer name="horizontalSpacer_6">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Horizontal</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>40</width>
+                      <height>20</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                  <item row="0" column="3">
+                   <spacer name="horizontalSpacer_7">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Horizontal</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>40</width>
+                      <height>20</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                  <item row="0" column="2">
+                   <widget class="QLineEdit" name="pathToStorageEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>500</width>
+                      <height>0</height>
+                     </size>
                     </property>
                    </widget>
                   </item>
-                  <item>
-                   <widget class="QPushButton" name="pushButton">
+                  <item row="0" column="1">
+                   <widget class="QLabel" name="label_pathToStorageEdit">
+                    <property name="minimumSize">
+                     <size>
+                      <width>320</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="maximumSize">
+                     <size>
+                      <width>320</width>
+                      <height>16777215</height>
+                     </size>
+                    </property>
                     <property name="text">
-                     <string>Save</string>
+                     <string>Path to folder</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                    </property>
+                    <property name="wordWrap">
+                     <bool>true</bool>
                     </property>
                    </widget>
                   </item>
-                  <item>
+                  <item row="1" column="2">
                    <spacer name="verticalSpacer_2">
                     <property name="orientation">
                      <enum>Qt::Orientation::Vertical</enum>
@@ -5894,25 +6611,176 @@
                    </spacer>
                   </item>
                  </layout>
-                </item>
-                <item>
-                 <spacer name="horizontalSpacer_2">
-                  <property name="orientation">
-                   <enum>Qt::Orientation::Horizontal</enum>
+                </widget>
+               </widget>
+              </item>
+             </layout>
+            </widget>
+            <widget class="QWidget" name="mcpTab">
+             <attribute name="title">
+              <string>MCP</string>
+             </attribute>
+             <layout class="QVBoxLayout" name="mcpTabLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QScrollArea" name="mcpScrollArea">
+                <property name="frameShape">
+                 <enum>QFrame::Shape::NoFrame</enum>
+                </property>
+                <property name="horizontalScrollBarPolicy">
+                 <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+                </property>
+                <property name="widgetResizable">
+                 <bool>true</bool>
+                </property>
+                <widget class="QWidget" name="mcpScrollContainer">
+                 <layout class="QGridLayout" name="mcpScrollContainerLayout">
+                  <property name="leftMargin">
+                   <number>16</number>
                   </property>
-                  <property name="sizeHint" stdset="0">
-                   <size>
-                    <width>40</width>
-                    <height>20</height>
-                   </size>
+                  <property name="topMargin">
+                   <number>8</number>
                   </property>
-                 </spacer>
-                </item>
-               </layout>
+                  <property name="rightMargin">
+                   <number>16</number>
+                  </property>
+                  <property name="bottomMargin">
+                   <number>8</number>
+                  </property>
+                  <property name="spacing">
+                   <number>8</number>
+                  </property>
+                  <item row="3" column="1">
+                   <spacer name="verticalSpacer_7">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Vertical</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>20</width>
+                      <height>40</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                  <item row="2" column="0">
+                   <spacer name="horizontalSpacer_8">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Horizontal</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>40</width>
+                      <height>20</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                  <item row="0" column="1" colspan="2">
+                   <widget class="QLabel" name="mcpStatusLabel">
+                    <property name="minimumSize">
+                     <size>
+                      <width>0</width>
+                      <height>30</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Stopped</string>
+                    </property>
+                    <property name="alignment">
+                     <set>Qt::AlignmentFlag::AlignCenter</set>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="1" column="1" colspan="2">
+                   <widget class="QCheckBox" name="mcpAuthCheck">
+                    <property name="enabled">
+                     <bool>false</bool>
+                    </property>
+                    <property name="toolTip">
+                     <string>MCP authentication is always required (token stored at ~/.skyfall/mcp_token)</string>
+                    </property>
+                    <property name="text">
+                     <string>MCP Auth (required)</string>
+                    </property>
+                    <property name="checked">
+                     <bool>true</bool>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="2" column="1" colspan="2">
+                   <widget class="QPushButton" name="mcpToggleButton">
+                    <property name="minimumSize">
+                     <size>
+                      <width>400</width>
+                      <height>0</height>
+                     </size>
+                    </property>
+                    <property name="text">
+                     <string>Start MCP Server</string>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="2" column="3">
+                   <spacer name="horizontalSpacer_9">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Horizontal</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>40</width>
+                      <height>20</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                 </layout>
+                </widget>
+               </widget>
               </item>
              </layout>
             </widget>
            </widget>
+          </item>
+          <item>
+           <layout class="QGridLayout" name="settingsSaveLayout">
+            <property name="leftMargin">
+             <number>0</number>
+            </property>
+            <property name="topMargin">
+             <number>0</number>
+            </property>
+            <property name="rightMargin">
+             <number>0</number>
+            </property>
+            <property name="bottomMargin">
+             <number>0</number>
+            </property>
+            <property name="spacing">
+             <number>8</number>
+            </property>
+            <item row="0" column="0">
+             <widget class="QPushButton" name="pushButton">
+              <property name="text">
+               <string>Save</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
           </item>
          </layout>
         </widget>
@@ -5981,14 +6849,6 @@
    </layout>
   </widget>
   <widget class="QMenuBar" name="menuBar">
-   <property name="geometry">
-    <rect>
-     <x>0</x>
-     <y>0</y>
-     <width>1518</width>
-     <height>22</height>
-    </rect>
-   </property>
    <widget class="QMenu" name="menuFile">
     <property name="title">
      <string>File</string>

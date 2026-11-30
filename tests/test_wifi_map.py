@@ -11,9 +11,10 @@ from src.modules.wifi_map import HOTSPOT_COLUMNS, WifiMap
 
 
 class FakeResponse:
-    def __init__(self, payload, status_code=200):
+    def __init__(self, payload, status_code=200, headers=None):
         self._payload = payload
         self.status_code = status_code
+        self.headers = headers or {}
 
     def json(self):
         return self._payload
@@ -248,6 +249,56 @@ class SearchTest(unittest.TestCase):
 
     def test_search_empty_query(self):
         self.assertIn("error", make_map().search("   "))
+
+
+class WorldSearchTest(unittest.TestCase):
+    def _row(self, hsid, country):
+        return {
+            "id": hsid,
+            "ssid": f"AP-{hsid}",
+            "security_type": 2,
+            "has_password": True,
+            "public_web": True,
+            "user_name": "anonymous",
+            "country": country,
+            "city": "Somewhere",
+            "lat": 10.0 + int(hsid),
+            "lng": 20.0 + int(hsid),
+        }
+
+    def test_worldwide_sample_is_unbounded_and_has_no_password_lookups(self):
+        count = FakeResponse([], headers={"content-range": "0-0/3000"})
+        rows = [self._row("1", "Bolivia"), self._row("2", "Germany")]
+        responses = [count, FakeResponse(rows)]
+
+        with (
+            mock.patch(
+                "src.modules.wifi_map.requests.get", side_effect=responses
+            ) as get,
+            mock.patch("src.modules.wifi_map.requests.post") as post,
+        ):
+            result = make_map().search_world(limit=2)
+
+        self.assertNotIn("error", result)
+        self.assertEqual(result["total_available"], 3000)
+        self.assertEqual(result["total"], 2)
+        self.assertTrue(result["sampled"])
+        self.assertEqual(post.call_count, 0)
+
+        _, kwargs = get.call_args_list[0]
+        self.assertEqual(kwargs["headers"]["Prefer"], "count=exact")
+
+        _, kwargs = get.call_args_list[1]
+        self.assertIn(("order", "id.asc"), kwargs["params"])
+        self.assertFalse(any(p[0] in {"lat", "lng"} for p in kwargs["params"]))
+        self.assertTrue(any(p[0] == "offset" for p in kwargs["params"]))
+
+    def test_worldwide_count_failure_is_reported(self):
+        with mock.patch(
+            "src.modules.wifi_map.requests.get", side_effect=RuntimeError("offline")
+        ):
+            result = make_map().search_world(limit=1)
+        self.assertIn("error", result)
 
 
 if __name__ == "__main__":

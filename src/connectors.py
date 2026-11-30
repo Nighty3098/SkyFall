@@ -68,6 +68,24 @@ def setup_dorking_connectors(controller: "DorkingController"):
 def setup_settings_connectors(settings: "Settings"):
     settings.ui.pushButton.clicked.connect(settings.save)
 
+    button = getattr(settings.ui, "openWigleDbFileButton", None)
+    if button is not None:
+        button.clicked.connect(lambda: _choose_wigle_db(settings))
+
+
+def _choose_wigle_db(settings: "Settings"):
+    path, _ = QFileDialog.getOpenFileName(
+        settings.ui,
+        "Select WiGLE database",
+        "",
+        "WiGLE database (*.csv *.json *.db *.sqlite *.sqlite3);;All files (*)",
+    )
+    if not path:
+        return
+    edit = getattr(settings.ui, "customDbWigle", None)
+    if edit is not None:
+        edit.setText(path)
+
 
 def setup_download_connectors(controller: "DownloadController"):
     controller.ui.downloadFromLinkButton.clicked.connect(
@@ -525,6 +543,11 @@ def setup_wifi_map_connectors(controller: "WifiMapController"):
     controller.ui.wifiCityEdit.returnPressed.connect(
         lambda: asyncio.ensure_future(controller.search())
     )
+    open_only = getattr(controller.ui, "wifiOpenOnlyCheckBox", None)
+    if open_only is not None:
+        open_only.toggled.connect(
+            lambda _checked: asyncio.ensure_future(controller.search())
+        )
 
 
 def setup_camera_inventory_connectors(controller: "CameraInventoryController"):

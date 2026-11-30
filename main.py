@@ -113,6 +113,7 @@ from src.modules.tg_downloader import TgDownloader
 from src.modules.tg_osint import TgOSINT
 from src.modules.username_search import UsernameSearch
 from src.modules.wifi_map import WifiMap
+from src.modules.wigle_db import WigleDb
 from src.report_controller import ReportController
 from src.shortcuts import ShortcutManager
 from src.ui.drop_widget import DropWidget
@@ -349,6 +350,7 @@ class MainWindow(QMainWindow):
         self.usernameSearch = UsernameSearch()
         self.macLocation = MacLocation()
         self.wifiMap = WifiMap()
+        self.wigleDb = WigleDb(getattr(self.settings, "custom_db_wigle", ""))
         self.ipLogger = IpLogger()
         self.cameraInventoryController = CameraInventoryController(self.ui)
         self.maigretSearch = MaigretSearch()
@@ -442,6 +444,11 @@ class MainWindow(QMainWindow):
 
         if hasattr(self, "ipLogger"):
             self.ipLogger.set_api_key(getattr(settings, "ip2locationio_api_key", ""))
+
+        if hasattr(self, "wigleDb"):
+            self.wigleDb.set_source(getattr(settings, "custom_db_wigle", ""))
+        if hasattr(self, "wifiMapController"):
+            self.wifiMapController.custom_db_changed()
 
         self.blockchainSearch._set_env_keys(
             {
@@ -573,7 +580,7 @@ class MainWindow(QMainWindow):
         )
         self.archiveController = ArchiveController(self.ui, self.archiveSearch)
         self.macLocationController = MacLocationController(self.ui, self.macLocation)
-        self.wifiMapController = WifiMapController(self.ui, self.wifiMap)
+        self.wifiMapController = WifiMapController(self.ui, self.wifiMap, self.wigleDb)
         self.ipLoggerController = IpLoggerController(self.ui, self.ipLogger)
         self.tgOsintController = TgOSINTController(
             self.ui, self.tgOSINT, proxy=self.proxy
@@ -626,6 +633,7 @@ class MainWindow(QMainWindow):
         setup_phone_connectors(self.phoneController)
         setup_mac_location_connectors(self.macLocationController)
         setup_wifi_map_connectors(self.wifiMapController)
+        asyncio.ensure_future(self.wifiMapController.show_world())
         setup_ip_logger_connectors(self.ipLoggerController)
         setup_tg_connectors(self.tgOsintController)
         setup_camera_inventory_connectors(self.cameraInventoryController)
@@ -688,6 +696,10 @@ if __name__ == "__main__":
         setup_logging(True)
     else:
         setup_logging(False)
+
+    # QtWebEngine needs shared OpenGL contexts; without this the map view can
+    # stay blank on some drivers even though the page itself loaded.
+    QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
 
     app = QApplication(sys.argv)
 

@@ -52,6 +52,7 @@ DEFAULT_SETTINGS = {
     "dehashed_email": "",
     "dehashed_api_key": "",
     "firms_map_key": "",
+    "custom_db_wigle": "",
     "reddit_client_id": "",
     "reddit_client_secret": "",
     "light_theme": False,
@@ -89,6 +90,7 @@ FIELD_MAP = {
     "dehashed_email": "dehashedEmailEdit",
     "dehashed_api_key": "dehashedApiKeyEdit",
     "firms_map_key": "firmsMapKeyEdit",
+    "custom_db_wigle": "customDbWigle",
     "reddit_client_id": "redditClientIdEdit",
     "reddit_client_secret": "redditClientSecretEdit",
 }
@@ -126,6 +128,7 @@ class Settings:
         self.dehashed_email = ""
         self.dehashed_api_key = ""
         self.firms_map_key = ""
+        self.custom_db_wigle = ""
         self.reddit_client_id = ""
         self.reddit_client_secret = ""
         self.light_theme = False

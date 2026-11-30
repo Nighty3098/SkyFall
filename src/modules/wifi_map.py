@@ -9,6 +9,7 @@ web (``public_web``) - their passwords are pulled from the
 """
 
 import asyncio
+import random
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
@@ -32,6 +33,11 @@ COORD_DELTA = 0.1
 PAGE_SIZE = 1000
 MAX_PAGES = 1000
 PASSWORD_WORKERS = 16
+
+# The public view holds millions of hotspots, so the worldwide layer is a
+# bounded sample spread across the whole id range instead of every row.
+GLOBAL_LIMIT = 10000
+WORLD_BBOX = (-85.0, 85.0, -180.0, 180.0)
 
 # ``security_type`` is a numeric enum in the app.  The names below are a
 # best-effort mapping inferred from the API (4 == open, 2 == WPA/WPA2); codes
@@ -102,6 +108,32 @@ class WifiMap:
             ("limit", str(limit)),
             ("offset", str(offset)),
         ]
+
+    @staticmethod
+    def build_global_params(limit: int, offset: int, select: str = HOTSPOT_COLUMNS):
+        """Build query parameters for an unbounded (worldwide) page."""
+        return [
+            ("select", select),
+            ("order", "id.asc"),
+            ("limit", str(limit)),
+            ("offset", str(offset)),
+        ]
+
+    def _count(self, timeout: int = 20):
+        """Return the exact row count reported by PostgREST, if available."""
+        headers = {**self.headers, "Prefer": "count=exact"}
+        response = requests.get(
+            self.base_url,
+            params={"select": "id", "limit": 1},
+            headers=headers,
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        content_range = response.headers.get("content-range", "")
+        try:
+            return int(content_range.rsplit("/", 1)[1])
+        except (IndexError, ValueError):
+            return None
 
     # ── Geocoding ─────────────────────────────────────────────────
 
@@ -211,6 +243,47 @@ class WifiMap:
             offset += len(batch)
         return records
 
+    @staticmethod
+    def _bbox_of(hotspots):
+        if not hotspots:
+            return WORLD_BBOX
+        lats = [h["lat"] for h in hotspots]
+        lngs = [h["lng"] for h in hotspots]
+        return min(lats), max(lats), min(lngs), max(lngs)
+
+    def _result(
+        self,
+        records,
+        query: str,
+        location: str,
+        lat: float,
+        lng: float,
+        bbox,
+        with_passwords: bool,
+        timeout: int,
+    ):
+        hotspots = [
+            self._normalize(item)
+            for item in records
+            if item.get("lat") is not None and item.get("lng") is not None
+        ]
+        password_count = 0
+        if with_passwords:
+            self._attach_passwords(hotspots, timeout=timeout)
+            password_count = sum(1 for h in hotspots if h.get("password"))
+
+        return {
+            "query": query,
+            "location": location,
+            "lat": lat,
+            "lng": lng,
+            "bbox": bbox or self._bbox_of(hotspots),
+            "total": len(hotspots),
+            "public_web": sum(1 for h in hotspots if h.get("public_web")),
+            "passwords": password_count,
+            "hotspots": hotspots,
+        }
+
     def search(
         self,
         query: str,
@@ -238,28 +311,185 @@ class WifiMap:
             logger.error(f"WifiMap hotspot fetch failed for '{query}': {e}")
             return {"query": query, "error": f"Hotspot request failed: {e}"}
 
-        hotspots = []
-        for item in records:
-            if item.get("lat") is None or item.get("lng") is None:
-                continue
-            hotspots.append(self._normalize(item))
+        return self._result(
+            records,
+            query,
+            location["display_name"],
+            location["lat"],
+            location["lng"],
+            location["bbox"],
+            with_passwords,
+            timeout,
+        )
 
-        password_count = 0
-        if with_passwords:
-            self._attach_passwords(hotspots, timeout=timeout)
-            password_count = sum(1 for h in hotspots if h.get("password"))
+    def search_bbox(
+        self,
+        bbox,
+        limit: int | None = DEFAULT_LIMIT,
+        timeout: int = 20,
+        with_passwords: bool = False,
+    ):
+        """Return hotspots inside an explicit ``(s, n, w, e)`` bounding box."""
+        try:
+            records = self._fetch_all(bbox, limit, timeout)
+        except Exception as e:
+            logger.error(f"WifiMap bbox fetch failed for {bbox}: {e}")
+            return {"query": "viewport", "error": f"Hotspot request failed: {e}"}
+        south, north, west, east = bbox
+        return self._result(
+            records,
+            "viewport",
+            "Map viewport",
+            (south + north) / 2,
+            (west + east) / 2,
+            bbox,
+            with_passwords,
+            timeout,
+        )
 
+    @staticmethod
+    def _escape_like(text: str) -> str:
+        value = str(text).strip()
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+    def search_by_ssid(
+        self,
+        ssid: str,
+        limit: int | None = DEFAULT_LIMIT,
+        timeout: int = 20,
+        with_passwords: bool = True,
+    ):
+        """Return hotspots whose SSID contains ``ssid`` (case-insensitive)."""
+        ssid = str(ssid or "").strip()
+        if not ssid:
+            return {"query": ssid, "error": "Empty SSID."}
+        params = [
+            ("select", HOTSPOT_COLUMNS),
+            ("ssid", f"ilike.*{self._escape_like(ssid)}*"),
+            ("order", "id.desc"),
+            ("limit", str(limit if limit is not None else PAGE_SIZE)),
+        ]
+        try:
+            response = requests.get(
+                self.base_url, params=params, headers=self.headers, timeout=timeout
+            )
+            response.raise_for_status()
+            records = response.json()
+        except Exception as e:
+            logger.error(f"WifiMap SSID search failed for '{ssid}': {e}")
+            return {"query": ssid, "error": f"SSID search failed: {e}"}
+        return self._result(
+            records,
+            ssid,
+            f"SSID contains '{ssid}'",
+            0.0,
+            0.0,
+            None,
+            with_passwords,
+            timeout,
+        )
+
+    def search_world(
+        self,
+        limit: int | None = GLOBAL_LIMIT,
+        timeout: int = 20,
+    ):
+        """Return a bounded sample of hotspots from every country.
+
+        No bounding box and no password lookups: the view has millions of
+        rows, so pages are taken from evenly spread offsets across the whole
+        dataset to keep the map worldwide and responsive.
+        """
+        try:
+            total = self._count(timeout)
+        except Exception as e:
+            logger.error(f"WifiMap count failed: {e}")
+            return {"query": "Worldwide", "error": f"Hotspot count failed: {e}"}
+
+        if not total:
+            return {"query": "Worldwide", "error": "No hotspots available."}
+
+        target = min(total, limit) if limit is not None else total
+        page_size = min(PAGE_SIZE, target)
+        chunk_count = max(1, (target + page_size - 1) // page_size)
+        step = max(1, (total - page_size) // chunk_count)
+        rng = random.Random()
+
+        records = []
+        seen = set()
+        try:
+            for i in range(chunk_count):
+                size = min(page_size, target - len(records))
+                if size <= 0:
+                    break
+                offset = i * step + rng.randint(0, step)
+                offset = min(offset, max(0, total - size))
+                response = requests.get(
+                    self.base_url,
+                    params=self.build_global_params(size, offset),
+                    headers=self.headers,
+                    timeout=timeout,
+                )
+                response.raise_for_status()
+                for item in response.json():
+                    hotspot_id = item.get("id")
+                    if hotspot_id in seen:
+                        continue
+                    seen.add(hotspot_id)
+                    records.append(item)
+                    if len(records) >= target:
+                        break
+        except Exception as e:
+            logger.error(f"WifiMap worldwide hotspot fetch failed: {e}")
+            return {"query": "Worldwide", "error": f"Hotspot request failed: {e}"}
+
+        hotspots = [
+            self._normalize(item)
+            for item in records
+            if item.get("lat") is not None and item.get("lng") is not None
+        ]
         return {
-            "query": query,
-            "location": location["display_name"],
-            "lat": location["lat"],
-            "lng": location["lng"],
-            "bbox": location["bbox"],
+            "query": "Worldwide",
+            "location": "Worldwide",
+            "lat": 20.0,
+            "lng": 0.0,
+            "bbox": WORLD_BBOX,
             "total": len(hotspots),
+            "total_available": total,
             "public_web": sum(1 for h in hotspots if h.get("public_web")),
-            "passwords": password_count,
+            "passwords": 0,
             "hotspots": hotspots,
+            "sampled": len(hotspots) < total,
         }
+
+    async def search_world_async(
+        self,
+        limit: int | None = GLOBAL_LIMIT,
+        timeout: int = 20,
+    ):
+        return await asyncio.to_thread(self.search_world, limit, timeout)
+
+    async def search_bbox_async(
+        self,
+        bbox,
+        limit: int | None = DEFAULT_LIMIT,
+        timeout: int = 20,
+        with_passwords: bool = False,
+    ):
+        return await asyncio.to_thread(
+            self.search_bbox, bbox, limit, timeout, with_passwords
+        )
+
+    async def search_by_ssid_async(
+        self,
+        ssid: str,
+        limit: int | None = DEFAULT_LIMIT,
+        timeout: int = 20,
+        with_passwords: bool = True,
+    ):
+        return await asyncio.to_thread(
+            self.search_by_ssid, ssid, limit, timeout, with_passwords
+        )
 
     async def search_async(
         self,

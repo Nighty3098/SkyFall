@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1518</width>
-    <height>873</height>
+    <width>1322</width>
+    <height>897</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -4129,14 +4129,14 @@
           <property name="spacing">
            <number>8</number>
           </property>
-          <item row="0" column="0">
+          <item row="0" column="1">
            <widget class="QLineEdit" name="wifiCityEdit">
             <property name="placeholderText">
-             <string>City (e.g. Amsterdam) or lat, lng</string>
+             <string>City, lat, lng, ssid:NAME or bssid:MAC</string>
             </property>
            </widget>
           </item>
-          <item row="0" column="1">
+          <item row="0" column="2">
            <widget class="QPushButton" name="wifiSearchButton">
             <property name="minimumSize">
              <size>
@@ -4149,7 +4149,23 @@
             </property>
            </widget>
           </item>
-          <item row="1" column="0" colspan="2">
+          <item row="0" column="0">
+           <widget class="QCheckBox" name="wifiOpenOnlyCheckBox">
+            <property name="maximumSize">
+             <size>
+              <width>200</width>
+              <height>16777215</height>
+             </size>
+            </property>
+            <property name="toolTip">
+             <string>Show only networks without a password</string>
+            </property>
+            <property name="text">
+             <string>Open only</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0" colspan="4">
            <widget class="QSplitter" name="wifiSplitter">
             <property name="orientation">
              <enum>Qt::Orientation::Horizontal</enum>
@@ -6348,6 +6364,82 @@
                   </item>
                  </layout>
                 </widget>
+               </widget>
+              </item>
+             </layout>
+            </widget>
+            <widget class="QWidget" name="customDbTab">
+             <attribute name="title">
+              <string>CUSTOM DB</string>
+             </attribute>
+             <layout class="QGridLayout" name="gridLayout_14">
+              <item row="0" column="0">
+               <spacer name="horizontalSpacer_10">
+                <property name="orientation">
+                 <enum>Qt::Orientation::Horizontal</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>171</width>
+                  <height>20</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+              <item row="1" column="1">
+               <spacer name="verticalSpacer_8">
+                <property name="orientation">
+                 <enum>Qt::Orientation::Vertical</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>20</width>
+                  <height>40</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+              <item row="0" column="4">
+               <spacer name="horizontalSpacer_11">
+                <property name="orientation">
+                 <enum>Qt::Orientation::Horizontal</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>170</width>
+                  <height>20</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+              <item row="0" column="2">
+               <widget class="QLineEdit" name="customDbWigle">
+                <property name="minimumSize">
+                 <size>
+                  <width>400</width>
+                  <height>0</height>
+                 </size>
+                </property>
+               </widget>
+              </item>
+              <item row="0" column="1">
+               <widget class="QLabel" name="label_11">
+                <property name="text">
+                 <string>Path or URL to DB for WiGLE WIFI</string>
+                </property>
+               </widget>
+              </item>
+              <item row="0" column="3">
+               <widget class="QPushButton" name="openWigleDbFileButton">
+                <property name="minimumSize">
+                 <size>
+                  <width>100</width>
+                  <height>0</height>
+                 </size>
+                </property>
+                <property name="text">
+                 <string>Open file</string>
+                </property>
                </widget>
               </item>
              </layout>

@@ -44,18 +44,35 @@ _MCP_TOKEN = os.environ.get(TOKEN_ENV) or get_or_create_token()
 class _StaticTokenVerifier:
     """Accept a single pre-shared bearer token (local, non-OAuth deployment)."""
 
-    def __init__(self, token: str):
+    def __init__(self, token: str, resource_server_url: str | None = None):
         self._token = token
+        self._resource_server_url = resource_server_url
+
+    def set_resource_server_url(self, url: str) -> None:
+        self._resource_server_url = url
 
     async def verify_token(self, token: str) -> AccessToken | None:
         if self._token and hmac.compare_digest(self._token, token):
-            return AccessToken(token=token, client_id="skyfall-local", scopes=[])
+            return AccessToken(
+                token=token,
+                client_id="skyfall-local",
+                scopes=[],
+                resource=self._resource_server_url,
+            )
         return None
 
 
+def _resource_server_url(host: str = "127.0.0.1", port: int = 9877) -> str:
+    return f"http://{host}:{port}"
+
+
 def _auth_settings(host: str = "127.0.0.1", port: int = 9877) -> AuthSettings:
-    url = f"http://{host}:{port}"
-    return AuthSettings(issuer_url=url, resource_server_url=url)
+    url = _resource_server_url(host, port)
+    return AuthSettings(
+        issuer_url=url,
+        resource_server_url=url,
+        validate_token_resource=True,
+    )
 
 
 class _OllamaClient:
@@ -112,12 +129,14 @@ class _OllamaClient:
 
 _ollama = _OllamaClient()
 
+_token_verifier = _StaticTokenVerifier(_MCP_TOKEN, _resource_server_url())
+
 mcp = FastMCP(
     "SkyFall MCP Server",
     host="127.0.0.1",
     port=9877,
     auth=_auth_settings(),
-    token_verifier=_StaticTokenVerifier(_MCP_TOKEN),
+    token_verifier=_token_verifier,
     instructions="""
 MCP server for the SkyFall OSINT toolkit. Provides tools to:
 - Analyze domains (DNS, WHOIS, WHOIS history + reverse WHOIS via WhoisFreaks,
@@ -1344,13 +1363,13 @@ def skyfall_mac_locate(mac: str, providers: str = "all") -> str:
         mac: MAC address or BSSID (e.g. "00:11:22:33:44:55")
         providers: Comma-separated providers or "all"
     """
-    from src.modules.mac_location import MacLocation
+    from src.modules.mac import MacTools
 
-    ml = MacLocation()
+    mac_tools = MacTools()
     provider_list = (
         None if providers == "all" else [p.strip() for p in providers.split(",")]
     )
-    result = ml.locate_json(mac, providers=provider_list)
+    result = mac_tools.locate_json(mac, providers=provider_list)
     return _extract_json(result)
 
 
@@ -2184,6 +2203,7 @@ def main():
     mcp.settings.host = args.host
     mcp.settings.port = args.port
     mcp.settings.auth = _auth_settings(args.host, args.port)
+    _token_verifier.set_resource_server_url(_resource_server_url(args.host, args.port))
 
     _ollama.set_base_url(args.ollama_url)
 

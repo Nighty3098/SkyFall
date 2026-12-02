@@ -10,7 +10,7 @@ from loguru import logger
 APPLE_SENTINEL = -18000000000
 
 
-class MacLocation:
+class MacTools:
     def __init__(self):
         logger.debug("Init: Mac Location")
 
@@ -427,3 +427,18 @@ class MacLocation:
         self, mac: str, providers: list[str] | None = None, timeout: int = 10
     ) -> dict:
         return self.locate(mac, providers, timeout)
+
+    def get_vendor(self, mac: str) -> str:
+        import requests
+
+        mac = mac.strip()
+        try:
+            response = requests.get(
+                f"https://api.macvendors.com/{mac}",
+                timeout=10,
+            )
+            response.raise_for_status()
+            return response.text.strip()
+        except Exception as e:
+            logger.error(f"MAC vendor lookup failed for {mac}: {e}")
+            return ""

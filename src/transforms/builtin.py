@@ -56,6 +56,7 @@ from .builtin_handlers import (
     _transform_ip_threat_intel,
     _transform_leak_search,
     _transform_mac_geo,
+    _transform_mac_vendor,
     _transform_maigret_search,
     _transform_netblock_hosts,
     _transform_netblock_ips,
@@ -673,6 +674,14 @@ def build_builtin_registry():
                 output_type="Geolocation",
                 relationship="located_at",
                 handler=_transform_mac_geo,
+            ),
+            TransformDef(
+                name="Resolve Vendor",
+                description="Resolve the vendor assigned to a MAC address (OUI lookup)",
+                input_types=["MAC"],
+                output_type="Organization",
+                relationship="assigned_to",
+                handler=_transform_mac_vendor,
             ),
         ],
         "Geolocation": [

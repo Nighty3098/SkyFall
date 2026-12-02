@@ -66,9 +66,15 @@ class McpToolRegistryTest(unittest.TestCase):
 
     def test_authentication_is_always_configured(self):
         self.assertIsNotNone(mcp_mod.mcp.settings.auth)
+        self.assertTrue(mcp_mod.mcp.settings.auth.validate_token_resource)
         verifier = mcp_mod.mcp._token_verifier
         self.assertIsInstance(verifier, mcp_mod._StaticTokenVerifier)
-        self.assertIsNotNone(asyncio.run(verifier.verify_token(mcp_mod._MCP_TOKEN)))
+        token = asyncio.run(verifier.verify_token(mcp_mod._MCP_TOKEN))
+        self.assertIsNotNone(token)
+        self.assertEqual(
+            token.resource.rstrip("/"),
+            str(mcp_mod.mcp.settings.auth.resource_server_url).rstrip("/"),
+        )
         self.assertIsNone(asyncio.run(verifier.verify_token("invalid-token")))
 
     def test_new_tools_registered(self):

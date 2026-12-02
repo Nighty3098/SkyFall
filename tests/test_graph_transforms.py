@@ -8,11 +8,13 @@ from src.controllers.graph_transform_controller import (
     _parse_domain_dns,
     _parse_domain_nmap,
     _parse_domain_ssl,
+    _parse_mac_vendor,
     _parse_netblock_ips,
     _parse_reddit_report,
     _parse_url_host,
     _transform_asn_hosts,
     _transform_hash_virustotal,
+    _transform_mac_vendor,
     _transform_netblock_hosts,
     _transform_port_hosts,
     _transform_reddit_osint,
@@ -170,6 +172,7 @@ class NewTransformRegistryTest(unittest.TestCase):
             return {transform.name for transform in controller.get_transforms(node)}
 
         self.assertIn("Resolve Host", names("URL"))
+        self.assertIn("Resolve Vendor", names("MAC"))
         self.assertIn("Shodan Hosts", names("ASN"))
         self.assertIn("Enumerate IPs", names("Netblock"))
         self.assertIn("Shodan Hosts", names("Port"))
@@ -677,3 +680,56 @@ class MaltegoEntityParserTest(unittest.TestCase):
             result.evidence, [f"https://www.virustotal.com/gui/file/{digest}"]
         )
         self.assertEqual(result.children[0].title, "[MALICIOUS] Engine: Trojan")
+
+
+class MacVendorTransformTest(unittest.TestCase):
+    def test_registry_entry_uses_organization_output(self):
+        controller = GraphTransformController(None, {}, plugin_dir=None)
+        node = type("Node", (), {"entity_type": "MAC"})()
+        transform = next(
+            t for t in controller.get_transforms(node) if t.name == "Resolve Vendor"
+        )
+        self.assertEqual(transform.input_types, ["MAC"])
+        self.assertEqual(transform.output_type, "Organization")
+        self.assertEqual(transform.relationship, "assigned_to")
+
+    def test_parse_vendor_creates_organization_child(self):
+        result = _parse_mac_vendor("CIMSYS Inc", "00:11:22:33:44:55")
+
+        self.assertEqual(len(result.children), 1)
+        child = result.children[0]
+        self.assertEqual(child.title, "CIMSYS Inc")
+        self.assertEqual(child.entity_type, "Organization")
+        self.assertIn("00:11:22:33:44:55", child.content)
+        self.assertEqual(
+            result.evidence, ["https://api.macvendors.com/00:11:22:33:44:55"]
+        )
+
+    def test_parse_empty_vendor_returns_message_only(self):
+        result = _parse_mac_vendor("   ", "00:11:22:33:44:55")
+
+        self.assertEqual(result.children, [])
+        self.assertIn("No vendor found", result.content)
+
+    def test_transform_calls_sync_get_vendor(self):
+        class FakeMacTools:
+            def __init__(self):
+                self.lookups = []
+
+            def get_vendor(self, mac):
+                self.lookups.append(mac)
+                return "CIMSYS Inc"
+
+        engine = FakeMacTools()
+        result = asyncio.run(
+            _transform_mac_vendor("00:11:22:33:44:55", {"mac_location": engine})
+        )
+
+        self.assertEqual(engine.lookups, ["00:11:22:33:44:55"])
+        self.assertEqual(result.children[0].title, "CIMSYS Inc")
+
+    def test_transform_reports_missing_module(self):
+        result = asyncio.run(_transform_mac_vendor("00:11:22:33:44:55", {}))
+
+        self.assertEqual(result.children, [])
+        self.assertIn("module not available", result.content)

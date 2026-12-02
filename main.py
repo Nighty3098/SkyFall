@@ -99,7 +99,7 @@ from src.modules.github_search import GitHubSearch
 from src.modules.google_dorks import GoogleDorksDB
 from src.modules.ip_logger import IpLogger
 from src.modules.leak_search import LeakSearch
-from src.modules.mac_location import MacLocation
+from src.modules.mac import MacTools
 from src.modules.maigret_search import MaigretSearch
 from src.modules.mail_search_engine import MailSearchEngine
 from src.modules.phone_search import PhoneSearch
@@ -348,7 +348,7 @@ class MainWindow(QMainWindow):
         self.shodanSearch = ShodanSearch(self.settings.shodan_api_key)
         self.phoneSearch = PhoneSearch()
         self.usernameSearch = UsernameSearch()
-        self.macLocation = MacLocation()
+        self.macTools = MacTools()
         self.wifiMap = WifiMap()
         self.wigleDb = WigleDb(getattr(self.settings, "custom_db_wigle", ""))
         self.ipLogger = IpLogger()
@@ -579,7 +579,7 @@ class MainWindow(QMainWindow):
             firms_key=getattr(self.settings, "firms_map_key", ""),
         )
         self.archiveController = ArchiveController(self.ui, self.archiveSearch)
-        self.macLocationController = MacLocationController(self.ui, self.macLocation)
+        self.macLocationController = MacLocationController(self.ui, self.macTools)
         self.wifiMapController = WifiMapController(self.ui, self.wifiMap, self.wigleDb)
         self.ipLoggerController = IpLoggerController(self.ui, self.ipLogger)
         self.tgOsintController = TgOSINTController(
@@ -649,7 +649,7 @@ class MainWindow(QMainWindow):
                 "maigret_search": self.maigretSearch,
                 "reddit_osint": self.redditOsint,
                 "phone_search": self.phoneSearch,
-                "mac_location": self.macLocation,
+                "mac_location": self.macTools,
                 "mail_search": self.mailSearchEngine,
                 "email_accounts": self.emailAccounts,
                 "social_search": self.socialSearch,

@@ -1363,13 +1363,13 @@ def skyfall_mac_locate(mac: str, providers: str = "all") -> str:
         mac: MAC address or BSSID (e.g. "00:11:22:33:44:55")
         providers: Comma-separated providers or "all"
     """
-    from src.modules.mac_location import MacLocation
+    from src.modules.mac import MacTools
 
-    ml = MacLocation()
+    mac_tools = MacTools()
     provider_list = (
         None if providers == "all" else [p.strip() for p in providers.split(",")]
     )
-    result = ml.locate_json(mac, providers=provider_list)
+    result = mac_tools.locate_json(mac, providers=provider_list)
     return _extract_json(result)
 
 

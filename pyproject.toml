@@ -78,7 +78,7 @@ files = [
     "src/modules/ip_logger_privilege.py",
     "src/modules/js_secrets.py",
     "src/modules/leak_search.py",
-    "src/modules/mac_location.py",
+    "src/modules/mac.py",
     "src/modules/maigret_search.py",
     "src/modules/mail_search_engine.py",
     "src/modules/metadata_cleaner.py",

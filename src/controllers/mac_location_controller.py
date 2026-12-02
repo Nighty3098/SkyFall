@@ -8,7 +8,7 @@ from src.ui.output_formatter import render
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QMainWindow
 
-    from src.modules.mac_location import MacLocation
+    from src.modules.mac import MacTools
 
 
 LEAFLET_HTML = """<!DOCTYPE html>
@@ -47,16 +47,16 @@ class MacLocationController:
     def __init__(
         self,
         ui: "QMainWindow",
-        mac_location: "MacLocation",
+        mac_tools: "MacTools",
     ):
         logger.debug("Init: MacLocationController")
 
         self.ui = ui
-        self.mac_location = mac_location
+        self.mac_tools = mac_tools
 
     async def start_searching(self):
         result = await asyncio.to_thread(
-            self.mac_location.locate, self.ui.macAddrEdit.text()
+            self.mac_tools.locate, self.ui.macAddrEdit.text()
         )
         providers = {}
         markers = []

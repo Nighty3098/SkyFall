@@ -819,6 +819,37 @@ def _parse_mac_geo(data, mac):
     return TransformResult(content="No geolocation data found for this MAC")
 
 
+def _parse_mac_vendor(data, mac):
+    vendor = str(data or "").strip()
+    if not vendor:
+        return TransformResult(content=f"No vendor found for MAC {mac}")
+
+    source = f"https://api.macvendors.com/{mac}"
+    content = _pack_content(
+        [
+            divider(),
+            title(f"MAC vendor: {mac}"),
+            kv("MAC", mac),
+            kv("Vendor", vendor),
+            kv("Source", source),
+            end_of("mac vendor"),
+            divider(),
+        ]
+    )
+    return TransformResult(
+        children=[
+            ChildNodeDef(
+                title=vendor,
+                entity_type="Organization",
+                content=content,
+                evidence=[source],
+            )
+        ],
+        content=content,
+        evidence=[source],
+    )
+
+
 # ── Maltego-style entity helpers ──────────────────────────────────
 
 
@@ -1781,6 +1812,12 @@ async def _transform_phone_leaks(phone, modules):
 async def _transform_mac_geo(mac, modules):
     return await _run_transform(
         modules, "mac_location", "locate_async", mac, _parse_mac_geo
+    )
+
+
+async def _transform_mac_vendor(mac, modules):
+    return await _run_transform(
+        modules, "mac_location", "get_vendor", mac, _parse_mac_vendor
     )
 
 

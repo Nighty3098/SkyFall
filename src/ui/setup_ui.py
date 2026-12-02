@@ -8,7 +8,7 @@ from src.utils import get_current_ip
 # matched by their title so the grouping keeps working when new tabs are
 # inserted into form.ui.
 NAV_GROUPS = [
-    ("Home", ["SKYFALL"]),
+    ("Home", ["SKYFALL", "GRAPH"]),
     (
         "Social",
         [
@@ -54,7 +54,7 @@ NAV_GROUPS = [
             "FILE ANALYZE",
         ],
     ),
-    ("Workspace", ["DOWNLOADER", "GRAPH", "AI REPORT"]),
+    ("Workspace", ["DOWNLOADER", "AI REPORT"]),
     ("System", ["SETTINGS", "PROXY"]),
 ]
 

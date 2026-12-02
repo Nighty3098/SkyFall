@@ -421,6 +421,9 @@ MAC address (BSSID) geolocation via five providers: **Yandex, Apple, Google, Mic
 - `macAddrEdit` + `checkMacAddrButton` — start.
 - `macAddrLocationDebug` — coordinates per provider.
 - `macLocationMapView` — a Leaflet map with all found coordinates.
+- The implementation is available as `src/modules/mac.py:MacTools`, including synchronous and asynchronous multi-provider lookup helpers.
+- A separate vendor lookup queries `api.macvendors.com` and returns the OUI vendor name.
+- From the Graph, the **Resolve Vendor** transform creates an `Organization` child and connects it to the MAC node with the `assigned_to` relationship.
 
 ### Blockchain
 
@@ -573,7 +576,7 @@ Nodes render as cards with an entity-coloured header band, symbol chip, and type
   - **Organization** → GitHub profile/repositories, Bluesky/Mastodon, **Telegram Lookup**, web search, **Shodan Hosts**;
   - **Email** → IntelX, Registered Accounts, Infostealer/Leaks, HIBP, GitHub code search;
   - **Phone** → parsing, reverse lookup, leaks, 7tel caller ID;
-  - **MAC** → geolocation;
+  - **MAC** → geolocation via Yandex/Apple/Google/Microsoft/Mylnikov; vendor resolution via MAC Vendors (`Organization` / `assigned_to`);
   - **Geolocation** → Sun/Shadow, Nearby Disasters (GDACS), NASA FIRMS wildfires, location report;
   - **Photo / Document** → EXIF/metadata, GPS (Photo), steganography, Search4Faces (Photo), VirusTotal, web search;
   - **URL** → host resolution, HTTP headers, WAF detection, reputation, Wayback snapshots, web search;
@@ -790,7 +793,7 @@ FastMCP server: `--host 127.0.0.1 --port 9877`, transports `stdio`/`sse`. Starte
 
 **Blockchain (1):** transaction search across 10 networks.
 
-**MAC (1):** geolocation by providers.
+**MAC (1):** geolocation by providers. The Graph transform layer also exposes MAC vendor/OUI resolution through the shared MAC tools module.
 
 **Files (5):** info, metadata, VirusTotal, tail-data, strings.
 
@@ -852,6 +855,7 @@ src/
     shodan_search.py        — async Shodan API client (hosts, search, DNS, exploits, scans, alerts)
     reddit_osint.py         — Reddit archival OSINT (Arctic Shift + PullPush, OAuth live profile)
     leak_search.py          — leaks and infostealers (Hudson Rock, LeakCheck, HIBP, Dehashed)
+    mac.py                  — MAC/BSSID geolocation across 5 providers and MAC vendor/OUI lookup
     geo_analysis.py         — sun/shadow (suncalc), fires (NASA FIRMS), disasters (GDACS)
     archive_search.py       — web archives (Wayback Machine, archive.today)
     tg/                     — Telegram package: db, models, proxy, throttler,
@@ -896,6 +900,7 @@ thirdparty/txfetch/         — vendored transaction search library
 | 7tel.ru | phones (reviews) | no |
 | search4faces.com | faces | no |
 | Yandex / Apple / Google / Microsoft / Mylnikov | MAC geolocation | no |
+| api.macvendors.com | MAC vendor/OUI lookup | no |
 | crt.sh | Certificate Transparency | no |
 | Shodan InternetDB / HackerTarget | domains on IP | no |
 | AbuseIPDB | IP reputation (threat intel, malware aggregator) | `abuseipdb_api_key` |

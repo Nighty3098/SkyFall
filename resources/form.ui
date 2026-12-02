@@ -75,7 +75,7 @@
          <enum>QTabWidget::TabPosition::North</enum>
         </property>
         <property name="currentIndex">
-         <number>24</number>
+         <number>0</number>
         </property>
         <property name="tabBarAutoHide">
          <bool>true</bool>
@@ -5050,9 +5050,16 @@
                <number>0</number>
               </property>
               <item>
+               <widget class="QLabel" name="entityPanelCaption">
+                <property name="text">
+                 <string>ENTITY LIBRARY</string>
+                </property>
+               </widget>
+              </item>
+              <item>
                <widget class="QLineEdit" name="entitySearchEdit">
                 <property name="placeholderText">
-                 <string>Search</string>
+                 <string>Filter entity types</string>
                 </property>
                </widget>
               </item>
@@ -5084,6 +5091,13 @@
                </widget>
               </item>
               <item>
+               <widget class="QLabel" name="graphStatsRelationshipsCaption">
+                <property name="text">
+                 <string>RELATIONSHIPS</string>
+                </property>
+               </widget>
+              </item>
+              <item>
                <widget class="QListWidget" name="graphStatsRelationshipList">
                 <property name="minimumSize">
                  <size>
@@ -5111,6 +5125,13 @@
                   <width>12</width>
                   <height>12</height>
                  </size>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="graphStatsEntitiesCaption">
+                <property name="text">
+                 <string>ENTITIES</string>
                 </property>
                </widget>
               </item>
@@ -5164,6 +5185,58 @@
               <property name="bottomMargin">
                <number>0</number>
               </property>
+              <item>
+               <layout class="QHBoxLayout" name="graphHeaderLayout">
+                <property name="spacing">
+                 <number>8</number>
+                </property>
+                <property name="leftMargin">
+                 <number>0</number>
+                </property>
+                <property name="topMargin">
+                 <number>0</number>
+                </property>
+                <property name="rightMargin">
+                 <number>0</number>
+                </property>
+                <property name="bottomMargin">
+                 <number>0</number>
+                </property>
+                <item>
+                 <widget class="QLabel" name="graphCenterCaption">
+                  <property name="text">
+                   <string>LINK ANALYSIS</string>
+                  </property>
+                  <property name="role" stdset="0">
+                   <string>panelCaption</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <spacer name="graphHeaderSpacer">
+                  <property name="orientation">
+                   <enum>Qt::Orientation::Horizontal</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>40</width>
+                    <height>20</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+                <item>
+                 <widget class="QLabel" name="graphHintLabel">
+                  <property name="text">
+                   <string>Drag entities onto the canvas · scroll to zoom</string>
+                  </property>
+                  <property name="role" stdset="0">
+                   <string>muted</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
               <item>
                <layout class="QHBoxLayout" name="graphSearchLayout">
                 <property name="spacing">
@@ -5299,6 +5372,16 @@
               <property name="bottomMargin">
                <number>0</number>
               </property>
+              <item>
+               <widget class="QLabel" name="selectionPanelCaption">
+                <property name="text">
+                 <string>SELECTION</string>
+                </property>
+                <property name="role" stdset="0">
+                 <string>panelCaption</string>
+                </property>
+               </widget>
+              </item>
               <item>
                <widget class="QLabel" name="graphNodeTitleCaption">
                 <property name="text">

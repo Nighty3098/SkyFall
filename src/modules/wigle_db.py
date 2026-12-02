@@ -37,14 +37,67 @@ GEO_MAX_NEW = 40
 GEO_WORKERS = 6
 GEO_TIMEOUT = 3
 
-LAT_KEYS = ("lat", "latitude", "currentlatitude", "netlat", "wifilat")
-LNG_KEYS = ("lng", "lon", "longitude", "currentlongitude", "netlng", "wifilng")
-SSID_KEYS = ("ssid", "essid", "netssid", "networkname", "name")
-BSSID_KEYS = ("bssid", "mac", "macaddress", "netbssid", "apmac")
-SECURITY_KEYS = ("security", "authmode", "netauthmode", "encryption", "securitytype")
+LAT_KEYS = (
+    "lat",
+    "latitude",
+    "currentlatitude",
+    "netlat",
+    "wifilat",
+    "gpslat",
+    "gpslatitude",
+    "latitudedeg",
+    "latitudedegrees",
+)
+LNG_KEYS = (
+    "lng",
+    "lon",
+    "long",
+    "longitude",
+    "currentlongitude",
+    "netlng",
+    "wifilng",
+    "gpslon",
+    "gpslong",
+    "gpslongitude",
+    "longitudedeg",
+    "longitudedegrees",
+)
+SSID_KEYS = (
+    "ssid",
+    "essid",
+    "netssid",
+    "networkssid",
+    "wifissid",
+    "wirelessssid",
+    "networkname",
+    "wifiname",
+    "name",
+)
+BSSID_KEYS = (
+    "bssid",
+    "mac",
+    "macaddr",
+    "macaddress",
+    "netbssid",
+    "apmac",
+    "apmacaddress",
+    "accesspointmac",
+    "accesspointmacaddress",
+    "wifimac",
+    "wirelessmac",
+)
+SECURITY_KEYS = (
+    "security",
+    "authmode",
+    "netauthmode",
+    "authentication",
+    "encryption",
+    "encryptiontype",
+    "securitytype",
+)
 SEEN_KEYS = ("last_seen", "firstseen", "first_seen", "lastseen", "seen", "timestamp")
 CITY_KEYS = ("city", "netcity", "location")
-COUNTRY_KEYS = ("country", "netcountry")
+COUNTRY_KEYS = ("country", "netcountry", "countryname")
 PASSWORD_KEYS = ("password", "pass", "pwd")
 RSSI_KEYS = ("rssi", "signal", "level", "signalstrength")
 
@@ -61,11 +114,17 @@ def normalize_mac(value: str) -> str:
     return text
 
 
+def _column_key(value: str) -> str:
+    """Make column matching insensitive to case, spaces and punctuation."""
+    return re.sub(r"[\W_]+", "", str(value).casefold())
+
+
 def _lookup(row: dict, keys: tuple[str, ...]):
-    lower = {str(k).lower(): v for k, v in row.items()}
+    columns = {_column_key(key): value for key, value in row.items()}
     for key in keys:
-        if key in lower and lower[key] not in (None, ""):
-            return lower[key]
+        value = columns.get(_column_key(key))
+        if value not in (None, ""):
+            return value
     return None
 
 
@@ -229,8 +288,10 @@ class WigleDb:
                 columns = [
                     row[1] for row in connection.execute(f"PRAGMA table_info({quoted})")
                 ]
-                lower = {column.lower() for column in columns}
-                if not (lower & set(LAT_KEYS)) or not (lower & set(LNG_KEYS)):
+                column_keys = {_column_key(column) for column in columns}
+                if not any(_column_key(key) in column_keys for key in LAT_KEYS):
+                    continue
+                if not any(_column_key(key) in column_keys for key in LNG_KEYS):
                     continue
                 rows = connection.execute(f"SELECT * FROM {quoted}").fetchall()
                 return [dict(zip(columns, row)) for row in rows]

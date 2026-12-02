@@ -6508,7 +6508,7 @@
               <item row="0" column="1">
                <widget class="QLabel" name="label_11">
                 <property name="text">
-                 <string>Path or URL to DB for WiGLE WIFI</string>
+                 <string>Path or URL to DB for WIFI DB (recommend: WiGLE)</string>
                 </property>
                </widget>
               </item>

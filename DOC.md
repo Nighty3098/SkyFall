@@ -763,7 +763,7 @@ single undo step.
 
 ## MCP Servers
 
-### SkyFall MCP Server (`src/skyfall_mcp_server.py`) — 98 tools
+### SkyFall MCP Server (`src/skyfall_mcp_server.py`) — 100 tools
 
 FastMCP server: `--host 127.0.0.1 --port 9877`, transports `stdio`/`sse`. Started/stopped from the Settings tab (MCP button) or via `McpController`.
 
@@ -771,7 +771,7 @@ FastMCP server: `--host 127.0.0.1 --port 9877`, transports `stdio`/`sse`. Starte
 
 **Ollama (4):** list models, set/get model, set URL.
 
-**Domains (18):** ip, domains on IP, DNS, WHOIS, WHOIS history, reverse WHOIS (email/company/owner/keyword), SSL, headers, web stack, nmap, WAF, reputation aggregator, threat intel, JS secrets, subdomains (passive + brute), robots.txt, security.txt, social tags.
+**Domains / IP (21):** IP, domains on IP, DNS, WHOIS and history, reverse WHOIS, DNS history, timeline, IP security, SSL, headers, web stack, NMAP, WAF, malware/reputation, threat intel, JS secrets, subdomains, robots.txt, security.txt and social tags.
 
 **Username (3):** Sherlock-like search (`skyfall_username_search`), maigret (`skyfall_maigret_search`), cross-check of both engines with match confirmation (`skyfall_username_merged`).
 
@@ -793,7 +793,11 @@ FastMCP server: `--host 127.0.0.1 --port 9877`, transports `stdio`/`sse`. Starte
 
 **Blockchain (1):** transaction search across 10 networks.
 
-**MAC (1):** geolocation by providers. The Graph transform layer also exposes MAC vendor/OUI resolution through the shared MAC tools module.
+**MAC (2):** geolocation by providers and vendor/OUI lookup.
+
+**Wi-Fi (1):** search the configured local WiGLE database by BSSID or SSID. Imported password fields are omitted from MCP results.
+
+**GUI-only (not exposed via MCP):** Shodan tab, camera inventory, Telegram collection/downloader/analyzer, IP Logger controls, proxy and download controls, and generic graph-transform execution.
 
 **Files (5):** info, metadata, VirusTotal, tail-data, strings.
 

@@ -1377,6 +1377,93 @@ def skyfall_mac_locate(mac: str, providers: str = "all") -> str:
 
 
 @mcp.tool()
+def skyfall_mac_vendor(mac: str) -> str:
+    """Look up the registered vendor for a MAC address."""
+    import requests
+
+    from src.modules.wigle_db import MAC_RE, normalize_mac
+
+    normalized = normalize_mac(mac)
+    if not MAC_RE.fullmatch(normalized):
+        return _extract_json({"error": "Invalid MAC address."})
+
+    try:
+        response = requests.get(
+            f"https://api.macvendors.com/{normalized}",
+            timeout=10,
+        )
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        logger.warning(f"MAC vendor MCP lookup failed for {normalized}: {exc}")
+        return _extract_json({"error": f"MAC vendor lookup failed: {exc}"})
+
+    vendor = response.text.strip()
+    return _extract_json(
+        {
+            "mac": normalized,
+            "vendor": vendor or None,
+            "found": bool(vendor),
+        }
+    )
+
+
+@mcp.tool()
+def skyfall_wifi_database_search(
+    query: str, search_by: str = "bssid", limit: int = 50
+) -> str:
+    """Search the user-configured WiGLE database by BSSID or SSID.
+
+    Password fields from imported records are deliberately omitted.
+    """
+    from src.modules.wigle_db import WigleDb
+
+    source = str(_settings.get("custom_db_wigle", "") or "").strip()
+    if not source:
+        return _extract_json(
+            {"error": "Configure a WiGLE database in Settings → CUSTOM DB first."}
+        )
+    query = str(query or "").strip()
+    if not query:
+        return _extract_json({"error": "Search query must not be empty."})
+    search_by = (search_by or "").strip().lower()
+    if search_by not in {"bssid", "ssid"}:
+        return _extract_json({"error": "search_by must be 'bssid' or 'ssid'."})
+
+    db = WigleDb(source)
+    matches = (
+        db.by_bssid(query, limit=max(1, min(100, limit)))
+        if search_by == "bssid"
+        else db.by_ssid(query, limit=max(1, min(100, limit)))
+    )
+    if db.error:
+        return _extract_json({"error": f"Could not load WiGLE database: {db.error}"})
+
+    safe_fields = (
+        "id",
+        "ssid",
+        "bssid",
+        "security",
+        "has_password",
+        "country",
+        "city",
+        "lat",
+        "lng",
+        "last_seen",
+        "source",
+    )
+    hotspots = [{key: hotspot.get(key) for key in safe_fields} for hotspot in matches]
+    return _extract_json(
+        {
+            "source": "configured_wigle_db",
+            "search_by": search_by,
+            "query": query,
+            "count": len(hotspots),
+            "hotspots": hotspots,
+        }
+    )
+
+
+@mcp.tool()
 def skyfall_geo_sun_shadow(latitude: float, longitude: float) -> str:
     """Compute sun position and cast-shadow geometry for a coordinate (UTC now).
 
@@ -2122,9 +2209,8 @@ def skyfall_generate_report(data: str, language: str = "Russian") -> str:
 def resource_modules() -> str:
     """List all available MCP tools/modules in SkyFall."""
     tools = [
-        "Domain Analysis: skyfall_domain_* (16 tools: ip, dns, whois, ssl, headers, "
-        "web_stack, nmap, waf, malware, threat_intel, js_secrets, subdomains, "
-        "robots, security_txt, social_tags) + skyfall_ip_domains",
+        "Domain/IP Analysis (21): skyfall_domain_* (18), skyfall_ip_domains, "
+        "skyfall_reverse_whois, skyfall_ip_security",
         "Username Search: skyfall_username_search, skyfall_maigret_search, "
         "skyfall_username_merged (confirmed by both engines)",
         "Social: skyfall_social_search (Bluesky/Mastodon), skyfall_instagram_profile",
@@ -2138,7 +2224,9 @@ def resource_modules() -> str:
         "Phone OSINT: skyfall_phone_* (parse, reverse lookup, leaks, 7tel.ru)",
         "GitHub OSINT: skyfall_github_* (user, repos, commits, secrets, dork)",
         "Blockchain: skyfall_blockchain_search (10 chains)",
-        "MAC Geolocation: skyfall_mac_locate (5 providers)",
+        "MAC: skyfall_mac_locate (5 providers), skyfall_mac_vendor (OUI vendor)",
+        "Wi-Fi: skyfall_wifi_database_search (configured WiGLE DB; BSSID/SSID; "
+        "passwords omitted)",
         "File Analysis: skyfall_file_* (info, metadata, VT, tail, strings)",
         "Steganography: skyfall_steganography_* (LSB, spectral, EOI, tail, ELA, full)",
         "Dorking: skyfall_dorking_search (DDG/SearXNG)",

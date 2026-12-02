@@ -10,11 +10,14 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
+
+import requests
 
 import src.skyfall_mcp_server as mcp_mod
 
-EXPECTED_TOOL_COUNT = 98
+EXPECTED_TOOL_COUNT = 100
 
 NEW_TOOLS = [
     "skyfall_domain_whois_history",
@@ -35,6 +38,8 @@ NEW_TOOLS = [
     "skyfall_graph_layout",
     "skyfall_graph_find_duplicates",
     "skyfall_graph_merge_duplicates",
+    "skyfall_mac_vendor",
+    "skyfall_wifi_database_search",
 ]
 
 
@@ -207,6 +212,77 @@ class MergedUsernameToolTest(unittest.TestCase):
         data = json.loads(out)
         self.assertEqual(data["confirmed_count"], 1)
         self.assertEqual(data["confirmed"][0]["site"], "GitHub")
+
+
+class UserDatabaseMcpToolTest(unittest.TestCase):
+    def test_wifi_search_uses_configured_database_and_omits_password(self):
+        class FakeWigleDb:
+            def __init__(self, source):
+                self.source = source
+                self.error = None
+
+            def by_bssid(self, query, limit=None):
+                self.query = query
+                self.limit = limit
+                return [
+                    {
+                        "id": "row-1",
+                        "ssid": "Office",
+                        "bssid": query,
+                        "password": "do-not-export",
+                        "lat": 1.0,
+                        "lng": 2.0,
+                    }
+                ]
+
+            def by_ssid(self, query, limit=None):
+                return []
+
+        with (
+            patch.dict(mcp_mod._settings, {"custom_db_wigle": "/tmp/wigle.csv"}),
+            patch("src.modules.wigle_db.WigleDb", FakeWigleDb),
+        ):
+            data = json.loads(mcp_mod.skyfall_wifi_database_search("aa:bb:cc:dd:ee:ff"))
+
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["source"], "configured_wigle_db")
+        self.assertNotIn("password", data["hotspots"][0])
+
+    def test_wifi_search_requires_configured_database(self):
+        with patch.dict(mcp_mod._settings, {"custom_db_wigle": ""}):
+            data = json.loads(mcp_mod.skyfall_wifi_database_search("aa:bb:cc:dd:ee:ff"))
+        self.assertIn("error", data)
+
+    def test_mac_vendor_normalizes_address(self):
+        with patch(
+            "requests.get",
+            return_value=SimpleNamespace(
+                text="Example Inc.", raise_for_status=lambda: None
+            ),
+        ) as get:
+            data = json.loads(mcp_mod.skyfall_mac_vendor("AA-BB-CC-DD-EE-FF"))
+        self.assertEqual(
+            get.call_args.args[0], "https://api.macvendors.com/aa:bb:cc:dd:ee:ff"
+        )
+        self.assertEqual(data["mac"], "aa:bb:cc:dd:ee:ff")
+        self.assertEqual(data["vendor"], "Example Inc.")
+
+    def test_mac_vendor_rejects_invalid_address(self):
+        with patch("requests.get") as get_vendor:
+            data = json.loads(mcp_mod.skyfall_mac_vendor("not-a-mac"))
+        self.assertIn("error", data)
+        get_vendor.assert_not_called()
+
+    def test_mac_vendor_reports_request_errors(self):
+        with patch("requests.get", side_effect=requests.Timeout("offline")):
+            data = json.loads(mcp_mod.skyfall_mac_vendor("aa:bb:cc:dd:ee:ff"))
+        self.assertIn("error", data)
+
+    def test_module_resource_lists_new_tools(self):
+        data = mcp_mod.resource_modules()
+        self.assertIn("skyfall_wifi_database_search", data)
+        self.assertIn("skyfall_mac_vendor", data)
+        self.assertIn("Domain/IP Analysis (21)", data)
 
 
 if __name__ == "__main__":

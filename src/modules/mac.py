@@ -386,13 +386,12 @@ class MacTools:
         self, mac: str, providers: list[str] | None = None, timeout: int = 10
     ):
         data = self.locate(mac, providers, timeout)
-        print(f"\nMAC: {data['mac']}")
-        print(f"{'─' * 50}")
+        logger.debug(f"\nMAC: {data['mac']}")
         for name, loc in data["location"].items():
             if loc:
-                print(f"{name}: {loc['latitude']:.7f}, {loc['longitude']:.7f}")
+                logger.debug(f"{name}: {loc['latitude']:.7f}, {loc['longitude']:.7f}")
             else:
-                print(f"{name}: no data")
+                logger.debug(f"{name}: no data")
 
     async def locate_async(
         self, mac: str, providers: list[str] | None = None, timeout: int = 10

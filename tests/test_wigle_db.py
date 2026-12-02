@@ -61,6 +61,23 @@ class CsvTest(unittest.TestCase):
             self.assertEqual(len(db.in_bbox((50, 60, 80, 90))), 1)
             self.assertEqual(len(db.in_bbox((0, 1, 0, 1))), 0)
 
+    def test_alternate_csv_column_names(self):
+        text = (
+            "Access Point MAC Address,Network Name,GPS Latitude,GPS Longitude,"
+            "Encryption Type\n"
+            "AABBCCDDEEFF,AltNet,12.5,-8.5,[WPA2-PSK][ESS]\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "alternate.csv"
+            path.write_text(text, encoding="utf-8")
+            rows = WigleDb(str(path)).load()
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["bssid"], "aa:bb:cc:dd:ee:ff")
+        self.assertEqual(rows[0]["ssid"], "AltNet")
+        self.assertEqual((rows[0]["lat"], rows[0]["lng"]), (12.5, -8.5))
+        self.assertEqual(rows[0]["security"], "WPA/WPA2")
+
 
 class JsonTest(unittest.TestCase):
     def test_json_results_list(self):
@@ -81,8 +98,9 @@ class SqliteTest(unittest.TestCase):
             path = Path(tmp) / "wigle.db"
             connection = sqlite3.connect(path)
             connection.execute(
-                "CREATE TABLE networks (MAC TEXT, SSID TEXT, AuthMode TEXT, "
-                "FirstSeen TEXT, CurrentLatitude REAL, CurrentLongitude REAL)"
+                'CREATE TABLE networks ("MAC Address" TEXT, "Wi-Fi SSID" TEXT, '
+                '"Auth Mode" TEXT, "First Seen" TEXT, "GPS Latitude" REAL, '
+                '"GPS Longitude" REAL)'
             )
             connection.execute(
                 "INSERT INTO networks VALUES (?, ?, ?, ?, ?, ?)",
@@ -100,8 +118,10 @@ class SqliteTest(unittest.TestCase):
             rows = WigleDb(str(path)).load()
 
         self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["bssid"], "11:22:33:44:55:66")
         self.assertEqual(rows[0]["ssid"], "SqliteNet")
         self.assertEqual(rows[0]["security"], "WEP")
+        self.assertEqual((rows[0]["lat"], rows[0]["lng"]), (12.5, -8.5))
 
 
 class LocationTest(unittest.TestCase):

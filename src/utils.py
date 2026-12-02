@@ -46,4 +46,8 @@ def find_text(controller, text):
 
 def get_current_ip():
     logger.debug("Get current ip")
-    return requests.get("https://api.ipify.org/?format=text").text
+    try:
+        return requests.get("https://api.ipify.org/?format=text").text
+    except Exception as e:
+        logger.error(e)
+        return

@@ -681,7 +681,9 @@ class MainWindow(QMainWindow):
         setup_graph_layout_connectors(self.graphLayoutController)
 
         self.mcpController = McpController(self.ui)
-        self.mcpController.set_graph_bridge(self.ui.graphWidget, NodeItem)
+        self.mcpController.set_graph_bridge(
+            self.ui.graphWidget, NodeItem, self.graphTransformController
+        )
         setup_mcp_connectors(self.mcpController)
 
         self._wire_case_auto_save()

@@ -127,6 +127,11 @@ class GraphTransformController:
             f"{'s' if len(nodes) != 1 else ''}"
         )
 
+    @property
+    def modules(self):
+        """Modules shared by transform handlers (read-only)."""
+        return self._modules
+
     async def _execute_async(self, node, transform_def, report=True, created=None):
         scene = getattr(node, "scene", None)
         if callable(scene) and scene() is None:
@@ -156,6 +161,20 @@ class GraphTransformController:
                 result = coerce_transform_result(raw_result)
         except Exception as exc:  # noqa: BLE001 - report failures in the graph
             result = TransformResult(content=f"{transform_def.name} failed: {exc}")
+        if callable(scene) and scene() is None:
+            return 0
+        return self.apply_result(
+            node, transform_def, result, created=created, report=report
+        )
+
+    def apply_result(self, node, transform_def, result, created=None, report=True):
+        """Materialise an already-computed transform result on the graph.
+
+        This method must run on the Qt main thread.  It is also used by the
+        graph bridge, which executes potentially slow transform handlers in a
+        worker thread and then calls back here to create the child nodes.
+        """
+        scene = getattr(node, "scene", None)
         if callable(scene) and scene() is None:
             return 0
 

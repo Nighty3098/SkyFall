@@ -763,7 +763,7 @@ single undo step.
 
 ## MCP Servers
 
-### SkyFall MCP Server (`src/skyfall_mcp_server.py`) — 100 tools
+### SkyFall MCP Server (`src/skyfall_mcp_server.py`) — 181 tools
 
 FastMCP server: `--host 127.0.0.1 --port 9877`, transports `stdio`/`sse`. Started/stopped from the Settings tab (MCP button) or via `McpController`.
 
@@ -771,21 +771,25 @@ FastMCP server: `--host 127.0.0.1 --port 9877`, transports `stdio`/`sse`. Starte
 
 **Ollama (4):** list models, set/get model, set URL.
 
-**Domains / IP (21):** IP, domains on IP, DNS, WHOIS and history, reverse WHOIS, DNS history, timeline, IP security, SSL, headers, web stack, NMAP, WAF, malware/reputation, threat intel, JS secrets, subdomains, robots.txt, security.txt and social tags.
+**Domains / IP (26):** IP, domains on IP, DNS, WHOIS and history, reverse WHOIS (target and raw query), DNS history, timeline, IP security, SSL, headers, web stack, NMAP, WAF, malware/reputation, threat intel, JS secrets, subdomains, robots.txt, security.txt, social tags, cookies, Certificate Transparency, host discovery and IP2Location.io.
+
+**Shodan (24):** info, my IP, host lookup, search/count/facets/filters/tokens, community queries, DNS domain info, honeyscore, exploit search/count, on-demand scans and status, alerts (list/create/edit/delete, triggers, notifiers) and the API catalog.
 
 **Username (3):** Sherlock-like search (`skyfall_username_search`), maigret (`skyfall_maigret_search`), cross-check of both engines with match confirmation (`skyfall_username_merged`).
 
-**Social (2):** Bluesky + Mastodon search (`skyfall_social_search`), Instagram profile (`skyfall_instagram_profile`).
+**Social (6):** combined Bluesky + Mastodon search, Instagram profile, Bluesky profile/search, Mastodon lookup/search.
 
 **Reddit (8):** `skyfall_reddit_report` (aggregated profile from the Arctic Shift + PullPush archives), `skyfall_reddit_posts`, `skyfall_reddit_comments`, `skyfall_reddit_removed` (removed by moderators/author), `skyfall_reddit_identifiers` (email, crypto, Telegram, domains, mentions, exposure score), `skyfall_reddit_activity` (histogram by hour/day/month + timezone), `skyfall_reddit_affiliations` (top subreddits, technologies), `skyfall_reddit_archive_search` (full-text archive search). Reports are cached for 15 minutes.
 
 **Email (6):** IntelX, HIBP, combined, `.eml` file parsing, pasted header parsing, account search by email (Gravatar/Microsoft/… + holehe).
 
-**Leaks / infostealers (2):** `skyfall_leak_check` (Hudson Rock + LeakCheck + HIBP + Dehashed), `skyfall_infostealer_search` (Hudson Rock).
+**Leaks / infostealers (5):** `skyfall_leak_check` (Hudson Rock + LeakCheck + HIBP + Dehashed), `skyfall_infostealer_search` (Hudson Rock), and individual LeakCheck, HIBP and Dehashed queries.
 
-**Geo (4):** `skyfall_geo_sun_shadow` (sun/shadow), `skyfall_shadow_geolocate` (reverse coordinate lookup), `skyfall_firms_fires` (NASA fires, requires `firms_map_key`), `skyfall_gdacs_disasters` (GDACS).
+**Telegram (14):** OSINT username→ID, ID→username and bot-token validation; Analyzer channel listing, graph build (optional GUI import), blocking run and background jobs; Downloader and avatar jobs; job list/status/cancel. Requires `tg_api_key` + `telegram_api_hash` and an authorized Telethon session in `~/.skyfall/data`.
 
-**Archive (3):** `skyfall_archive_url` (Wayback + archive.today), `skyfall_archive_snapshots` (CDX), `skyfall_archive_save` (archiving).
+**Geo (5):** `skyfall_geo_sun_shadow` (sun/shadow), `skyfall_shadow_geolocate` (reverse coordinate lookup), `skyfall_firms_fires` (NASA fires, requires `firms_map_key`), `skyfall_gdacs_disasters` (GDACS) and `skyfall_geo_report` (combined sun/shadow + FIRMS report).
+
+**Archive (6):** `skyfall_archive_url` (Wayback + archive.today), `skyfall_archive_availability`, `skyfall_archive_today`, `skyfall_archive_check`, `skyfall_archive_snapshots` (CDX), `skyfall_archive_save` (archiving).
 
 **Phones (5):** parsing, reverse lookup, leaks, full, 7tel.
 
@@ -795,21 +799,29 @@ FastMCP server: `--host 127.0.0.1 --port 9877`, transports `stdio`/`sse`. Starte
 
 **MAC (2):** geolocation by providers and vendor/OUI lookup.
 
-**Wi-Fi (1):** search the configured local WiGLE database by BSSID or SSID. Imported password fields are omitted from MCP results.
+**Wi-Fi (5):** search the configured local WiGLE database by BSSID or SSID (password fields omitted), plus public Wi-Fi Map search by place, bounding box, SSID and worldwide sample.
 
-**GUI-only (not exposed via MCP):** Shodan tab, camera inventory, Telegram collection/downloader/analyzer, IP Logger controls, proxy and download controls, and generic graph-transform execution.
+**Camera Inventory (1):** load and filter the public camlist.net camera inventory, with local JSON input and 30-minute cache control.
+
+**IP Logger (6):** list/select page templates, start/stop the HTTP server, status and captured hits.
+
+**Proxy / Downloads (5):** list/get/save proxies, read the system proxy, and download files, GitHub repositories or YouTube media through `DownloadManager`.
 
 **Files (5):** info, metadata, VirusTotal, tail-data, strings.
 
+**Metadata (2):** list supported extensions and strip metadata from images, PDF, DOCX, MP3/FLAC, XLSX, ZIP, PPTX, ODT/ODS, EPUB and RTF (optional `.bak` backup).
+
 **Steganography (6):** lsb, spectral, eoi, tail, ela, full.
 
-**Dorking (1):** search via DuckDuckGo/SearXNG.
+**Dorking (3):** search via DuckDuckGo/SearXNG, list bundled categories and read dorks from a category.
 
-**Graph (16, require a running GUI + graph bridge on 127.0.0.1:9878):** `skyfall_graph_build` (batch node/edge creation with refs and automatic placement), `skyfall_graph_layout` (re-arrange + frame the canvas), add/update/remove/move node, add/remove edge, get, summary, get_node, clear, file import (JSON/GraphML/GEXF/CSV), export PNG/SVG, `skyfall_graph_find_duplicates` (discover automatic or review-only duplicate clusters), `skyfall_graph_merge_duplicates` (merge clusters in one undoable edit).
+**Graph (18, require a running GUI + graph bridge on 127.0.0.1:9878):** `skyfall_graph_build` (batch node/edge creation with refs and automatic placement), `skyfall_graph_layout` (re-arrange + frame the canvas), add/update/remove/move node, add/remove edge, get, summary, get_node, clear, file import (JSON/GraphML/GEXF/CSV), export PNG/SVG, `skyfall_graph_find_duplicates`, `skyfall_graph_merge_duplicates`, and `skyfall_graph_transforms` / `skyfall_graph_run_transform` (list and execute built-in or plugin transforms, materialising results as child nodes).
 
 The graph tools follow a small rule set: entity types and relationships are normalised (with synonym mapping), `add_node` deduplicates by `(entity_type, title)` and merges content, nodes are positioned automatically (around `anchor_id` when given), duplicate edges are merged, and self-loops are rejected. Call `skyfall_graph_summary` before editing an existing graph.
 
-**Cases (2):** list cases, case contents.
+**Cases (5):** list cases, case contents, create a case with standard category folders, save text into a category, and read a saved file.
+
+**Settings (2):** read settings (secrets masked by default) and update/persist them.
 
 **Report (1):** generate an OSINT report via Ollama.
 
@@ -825,7 +837,7 @@ Stdio transport, Ollama `http://127.0.0.1:11434`, default model `hf.co/OBLITERAT
 
 ### Graph Bridge (`src/graph_bridge.py`)
 
-TCP bridge `127.0.0.1:9878`, protocol: 4-byte length prefix (big-endian) + JSON. Actions: `add_node`, `add_edge`, `get_graph`, `get_node`, `update_node`, `move_node`, `remove_node`, `remove_edge`, `clear_graph`, `graph_summary`, `find_duplicates`, `merge_duplicates`. All operations are marshaled to the GUI thread via a Qt signal (thread-safe). Every request must contain a `token` (the shared token from `~/.skyfall/mcp_token`); requests without a valid token are rejected (`{"error": "unauthorized"}`).
+TCP bridge `127.0.0.1:9878`, protocol: 4-byte length prefix (big-endian) + JSON. Actions: `add_node`, `add_edge`, `get_graph`, `get_node`, `update_node`, `move_node`, `remove_node`, `remove_edge`, `clear_graph`, `graph_summary`, `find_duplicates`, `merge_duplicates`, `build_graph`, `import_dict`, `apply_layout`, `fit_view`, `export_image`, `list_transforms`, `run_transform`. All operations are marshaled to the GUI thread via a Qt signal (thread-safe); transform handlers run in the bridge worker thread and only the resulting child nodes are created on the GUI thread. Every request must contain a `token` (the shared token from `~/.skyfall/mcp_token`); requests without a valid token are rejected (`{"error": "unauthorized"}`).
 
 ---
 

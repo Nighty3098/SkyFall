@@ -10,7 +10,7 @@ class _GraphBridge:
         self.started = 0
         self.stopped = 0
 
-    def start(self, *args):
+    def start(self, *args, **kwargs):
         self.started += 1
 
     def stop(self):

@@ -4,13 +4,14 @@ start = time.perf_counter()
 
 import argparse
 import asyncio
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "thirdparty" / "txfetch"))
 
 from loguru import logger
-from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtCore import QEvent, QLoggingCategory, Qt, QTimer
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtUiTools import QUiLoader
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -118,6 +119,7 @@ from src.report_controller import ReportController
 from src.shortcuts import ShortcutManager
 from src.ui.drop_widget import DropWidget
 from src.ui.rich_output_browser import RichOutputBrowser, is_rich_output_widget
+from src.ui.setup_blur import set_window_blur, setup_window_effects
 from src.ui.setup_ui import setup_ui
 
 
@@ -142,6 +144,8 @@ class Loader(QUiLoader):
         if class_name == "QWebEngineView":
             widget = QWebEngineView(parent)
             widget.setObjectName(name)
+            widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+            widget.page().setBackgroundColor(Qt.GlobalColor.transparent)
             return widget
         return super().createWidget(class_name, parent, name)
 
@@ -180,6 +184,7 @@ class MainWindow(QMainWindow):
         self.case_manager = CaseManager(self.ui.menu_SkyFall)
         self._init_modules()
         self.settings.on_save(self._sync_tokens)
+        self.settings.on_save(self._apply_window_blur)
         setup_ui(self)
         self.ui.actionNew_case.triggered.connect(self.case_manager.create_case)
         self.ui.actionOpen_case.triggered.connect(self.case_manager.open_case)
@@ -196,6 +201,7 @@ class MainWindow(QMainWindow):
         self.init_font(resources_dir / "BebasNeue-Regular.ttf")
 
         self._fit_to_screen()
+        setup_window_effects(self, self.settings.window_blur)
 
     def _fit_to_screen(self):
         # Defer until the layout has calculated the real size hints.
@@ -413,6 +419,9 @@ class MainWindow(QMainWindow):
         )
 
         self._sync_tokens(self.settings)
+
+    def _apply_window_blur(self, settings):
+        set_window_blur(self, settings.window_blur)
 
     def _sync_tokens(self, settings):
         self.githubSearch._token = settings.github_token
@@ -698,6 +707,11 @@ if __name__ == "__main__":
         setup_logging(True)
     else:
         setup_logging(False)
+
+    qt_logging_rules = os.environ.get("QT_LOGGING_RULES", "")
+    QLoggingCategory.setFilterRules(
+        f"{qt_logging_rules}\nqt.text.font.db.debug=false".strip()
+    )
 
     # QtWebEngine needs shared OpenGL contexts; without this the map view can
     # stay blank on some drivers even though the page itself loaded.

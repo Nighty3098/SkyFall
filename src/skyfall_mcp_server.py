@@ -77,6 +77,7 @@ _SETTINGS_DEFAULTS = {
     "light_theme": False,
     "font_size_pt": 10,
     "frameless_window": True,
+    "window_blur": True,
     "use_system_proxy": False,
     "telegram_use_proxy": False,
     "ollama_model": "hf.co/OBLITERATUS/Gemma-4-12B-OBLITERATED:Q8_0",

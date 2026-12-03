@@ -11,8 +11,11 @@
     font-family: "Iosevka Charon Mono", monospace;
 }
 
+/* With window blur enabled the top-level containers stay transparent so the
+ * tint painted in src/ui/setup_blur.py and the compositor blur show through.
+ * theme.py restores the opaque window colour when blur is disabled. */
 MainWindow, QWidget {
-    background: $bg;
+    $window_background
     color: $text;
 }
 
@@ -20,8 +23,19 @@ QWidget#centralwidget {
     border: none;
 }
 
-QAbstractScrollArea QWidget {
+QAbstractScrollArea > QWidget {
     background-color: transparent;
+}
+
+/* The viewport of a QScrollArea keeps autoFillBackground enabled, so it also
+ * needs an explicit transparent background; otherwise it paints the palette
+ * colour over the window's translucent tint. */
+QScrollArea {
+    background: transparent;
+}
+
+QScrollArea > QWidget > QWidget {
+    background: transparent;
 }
 
 /* ---------------------------------------------------------------- file drops */
@@ -53,10 +67,16 @@ QWidget#s4fFileDrop QLabel {
 
 QTabWidget {
     border: none;
+    background: transparent;
+}
+
+QTabWidget::pane {
+    border: none;
 }
 
 QTabWidget::tab-bar {
     alignment: center;
+    border: none;
 }
 
 QTabBar::tab {
@@ -64,7 +84,7 @@ QTabBar::tab {
     height: 25px;
     background: $surface;
     color: $text_muted;
-    border: 1px solid $border;
+    border: 0;
     border-radius: $radius;
     margin: 2px 2px;
 }
@@ -72,7 +92,7 @@ QTabBar::tab {
 QTabBar::tab:selected {
     color: $on_accent;
     background-color: $accent;
-    border: 1px solid $accent;
+    border: none;
 }
 
 QTabBar::tab:hover:!selected {
@@ -514,6 +534,7 @@ GraphWidget, QGraphicsView {
 /* -------------------------------------------------------------------- menus */
 
 QMenuBar {
+    background: transparent;
     padding-top: 10px;
     padding-bottom: 0px;
     color: $text;

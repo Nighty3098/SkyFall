@@ -1,11 +1,14 @@
 import argparse
+import asyncio
 import hmac
 import json
 import os
 import stat
 import sys
+import uuid
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
+from types import SimpleNamespace
 
 import anyio.to_thread
 
@@ -17,9 +20,12 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 
 from src.security import (
+    SENSITIVE_KEYS,
     TOKEN_ENV,
     decrypt_settings,
+    encrypt_settings,
     get_or_create_token,
+    restrict_file,
 )
 
 CONFIG_DIR = Path.home() / ".skyfall"
@@ -36,6 +42,49 @@ def _load_settings() -> dict:
 
 
 _settings = _load_settings()
+
+_SETTINGS_DEFAULTS = {
+    "path_to_storage": "",
+    "tg_api_key": "",
+    "telegram_api_hash": "",
+    "telegram_phone": "",
+    "intelligent_x_api_key": "",
+    "hibp_api_key": "",
+    "virustotal_api_key": "",
+    "google_safe_api_key": "",
+    "ipinfo_api_key": "",
+    "github_token": "",
+    "shodan_api_key": "",
+    "numverify_api_key": "",
+    "abstractapi_api_key": "",
+    "trongrid_api_key": "",
+    "etherscan_api_key": "",
+    "bscscan_api_key": "",
+    "tonapi_api_key": "",
+    "helius_api_key": "",
+    "abuseipdb_api_key": "",
+    "greynoise_api_key": "",
+    "whoisfreaks_api_key": "",
+    "ipgeolocation_api_key": "",
+    "ip2locationio_api_key": "",
+    "leakcheck_api_key": "",
+    "dehashed_email": "",
+    "dehashed_api_key": "",
+    "firms_map_key": "",
+    "custom_db_wigle": "",
+    "reddit_client_id": "",
+    "reddit_client_secret": "",
+    "light_theme": False,
+    "font_size_pt": 10,
+    "frameless_window": True,
+    "use_system_proxy": False,
+    "telegram_use_proxy": False,
+    "ollama_model": "hf.co/OBLITERATUS/Gemma-4-12B-OBLITERATED:Q8_0",
+    "mcp_investigation_root": "",
+    "trusted_proxies": [],
+}
+
+_SETTINGS_KEYS = frozenset(_SETTINGS_DEFAULTS)
 
 
 _MCP_TOKEN = os.environ.get(TOKEN_ENV) or get_or_create_token()
@@ -298,6 +347,412 @@ def _graph_not_available_bridge() -> str:
     )
 
 
+async def _graph_bridge_call(bridge, method: str, *args, **kwargs) -> dict:
+    """Run a bridge method in a thread and return its parsed result."""
+    func = getattr(bridge, method)
+    result = await anyio.to_thread.run_sync(lambda: func(*args, **kwargs))
+    if isinstance(result, str):
+        try:
+            parsed = json.loads(result)
+        except json.JSONDecodeError:
+            return {"raw": result}
+        return parsed if isinstance(parsed, dict) else {"result": parsed}
+    return result if isinstance(result, dict) else {"result": result}
+
+
+def _clamp_int(value: int, low: int, high: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        number = low
+    return max(low, min(high, number))
+
+
+def _split_csv(value: str) -> list[str]:
+    return [part.strip() for part in str(value or "").split(",") if part.strip()]
+
+
+def _first_proxy_from_file() -> str | None:
+    path = Path.home() / ".skyfall" / "proxies.txt"
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                return line
+    except OSError:
+        return None
+    return None
+
+
+def _default_proxy() -> str | None:
+    if _settings.get("use_system_proxy") or _settings.get("telegram_use_proxy"):
+        try:
+            from src.modules.system_proxy import get_system_proxy
+
+            proxy = get_system_proxy()
+            if proxy:
+                return proxy
+        except Exception:
+            pass
+    return _first_proxy_from_file()
+
+
+def _redact_proxy(line: str) -> str:
+    import re
+
+    return re.sub(r"(://[^:/@\s]+:)[^@\s]+@", r"\1***@", str(line))
+
+
+def _build_domain_analyzer():
+    from src.modules.domain_analyzer import DomainAnalyzer
+
+    s = _settings
+    return DomainAnalyzer(
+        virustotal_api_key=s.get("virustotal_api_key", ""),
+        google_safe_api_key=s.get("google_safe_api_key", ""),
+        ipinfo_api_key=s.get("ipinfo_api_key", ""),
+        abuseipdb_api_key=s.get("abuseipdb_api_key", ""),
+        greynoise_api_key=s.get("greynoise_api_key", ""),
+        whoisfreaks_api_key=s.get("whoisfreaks_api_key", ""),
+        ipgeolocation_api_key=s.get("ipgeolocation_api_key", ""),
+        ip2locationio_api_key=s.get("ip2locationio_api_key", ""),
+    )
+
+
+def _make_shodan(proxy: str = ""):
+    from src.modules.shodan_search import ShodanSearch
+
+    return ShodanSearch(
+        str(_settings.get("shodan_api_key", "") or ""),
+        str(proxy or "").strip() or None,
+    )
+
+
+def _make_wifi_map():
+    from src.modules.wifi_map import WifiMap
+
+    return WifiMap()
+
+
+def _tg_credentials() -> tuple[str, str]:
+    return (
+        str(_settings.get("tg_api_key", "") or ""),
+        str(_settings.get("telegram_api_hash", "") or ""),
+    )
+
+
+def _make_tg_osint(log_callback):
+    from src.modules.tg_osint import TgOSINT
+
+    api_id, api_hash = _tg_credentials()
+    proxy = _default_proxy()
+    data_path = Path.home() / ".skyfall" / "data"
+    return TgOSINT(
+        {
+            "api_id": api_id,
+            "api_hash": api_hash,
+            "path": str(data_path),
+            "session_path": str(data_path),
+            "use_proxy": bool(proxy),
+            "proxy_list": proxy or "",
+        },
+        log_callback=log_callback,
+    )
+
+
+def _resolve_tg_db(db_path: str) -> str:
+    path = Path(str(db_path or "")).expanduser()
+    if not str(path):
+        raise ValueError("Telegram database path is required")
+    if path.is_dir():
+        path = path / "SkyFall_TG.db"
+    path = path.resolve(strict=True)
+    if not path.is_file():
+        raise ValueError("Telegram database path is not a regular file")
+    return str(path)
+
+
+def _case_root() -> Path:
+    return (Path.home() / ".skyfall" / "data").resolve()
+
+
+def _validate_case_name(name: str) -> str:
+    name = str(name or "").strip()
+    if (
+        not name
+        or name in {".", ".."}
+        or "/" in name
+        or "\\" in name
+        or PureWindowsPath(name).drive
+    ):
+        raise ValueError("Invalid case name")
+    return name
+
+
+def _case_dir(name: str, *, must_exist: bool = False) -> Path:
+    root = _case_root()
+    name = _validate_case_name(name)
+    try:
+        path = (root / name).resolve(strict=must_exist)
+    except OSError as exc:
+        raise FileNotFoundError(f"Case '{name}' not found") from exc
+    if not path.is_relative_to(root) or (must_exist and not path.is_dir()):
+        raise ValueError("Invalid case name")
+    return path
+
+
+def _mask_settings(data: dict, mask: bool = True) -> dict:
+    safe = {}
+    for key, val in data.items():
+        if mask and (
+            key in SENSITIVE_KEYS
+            or "api" in key.lower()
+            or "token" in key.lower()
+            or "key" in key.lower()
+        ):
+            safe[key] = (
+                val[:8] + "..."
+                if isinstance(val, str) and val and len(val) > 8
+                else ("set" if val else "not set")
+            )
+        else:
+            safe[key] = val
+    return safe
+
+
+def _save_settings_file(updates: dict) -> dict:
+    import tempfile
+
+    existing = {}
+    if CONFIG_FILE.exists():
+        try:
+            existing = decrypt_settings(
+                json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+            )
+        except Exception:
+            existing = {}
+    existing.update(updates)
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    payload = encrypt_settings(existing)
+    fd, temporary = tempfile.mkstemp(
+        dir=CONFIG_DIR, prefix=f".{CONFIG_FILE.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, CONFIG_FILE)
+        restrict_file(CONFIG_FILE)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+    _settings.update(updates)
+    return existing
+
+
+_IP_LOGGER = None
+
+
+def _get_ip_logger():
+    global _IP_LOGGER
+    if _IP_LOGGER is None:
+        from src.modules.ip_logger import IpLogger
+
+        trusted = _settings.get("trusted_proxies") or []
+        if isinstance(trusted, str):
+            trusted = _split_csv(trusted)
+        _IP_LOGGER = IpLogger(
+            api_key=str(_settings.get("ip2locationio_api_key", "") or ""),
+            trusted_proxies=list(trusted),
+        )
+    return _IP_LOGGER
+
+
+def _ip_logger_view() -> dict:
+    engine = _get_ip_logger()
+    template = engine.current_template
+    return {
+        "running": engine.is_running,
+        "port": engine.port,
+        "public_ip": engine.public_ip,
+        "urls": engine.urls(),
+        "template": template.label if template is not None else "",
+        "hits": len(engine.hits),
+    }
+
+
+_TRANSFORM_MODULES = None
+
+
+def _get_transform_modules() -> dict:
+    global _TRANSFORM_MODULES
+    if _TRANSFORM_MODULES is not None:
+        return _TRANSFORM_MODULES
+
+    from src.modules.archive_search import ArchiveSearch
+    from src.modules.blockchain_search import BlockchainSearch
+    from src.modules.dorks_search_engine import DorksSearchEngine
+    from src.modules.email_accounts import EmailAccounts
+    from src.modules.email_header_analyzer import EmailHeaderAnalyzer
+    from src.modules.file_analyzer import FileAnalyzer
+    from src.modules.geo_analysis import GeoAnalysis
+    from src.modules.github_search import GitHubSearch
+    from src.modules.leak_search import LeakSearch
+    from src.modules.mac import MacTools
+    from src.modules.maigret_search import MaigretSearch
+    from src.modules.mail_search_engine import MailSearchEngine
+    from src.modules.phone_search import PhoneSearch
+    from src.modules.reddit_osint import RedditOsint
+    from src.modules.search4faces import Search4Faces
+    from src.modules.social_search import SocialSearch
+    from src.modules.steganography import SteganographyAnalyzer
+    from src.modules.tg_analyzer import TgAnalyzer
+    from src.modules.username_search import UsernameSearch
+
+    s = _settings
+    settings_obj = SimpleNamespace(
+        **{key: s.get(key, default) for key, default in _SETTINGS_DEFAULTS.items()}
+    )
+    domain_analyzer = _build_domain_analyzer()
+    shodan = _make_shodan()
+    file_analyzer = FileAnalyzer(virustotal_api_key=s.get("virustotal_api_key", ""))
+    geo = GeoAnalysis()
+    geo.firms_key = str(s.get("firms_map_key", "") or "")
+    leak = LeakSearch()
+    leak.keys = {
+        "leakcheck_api_key": s.get("leakcheck_api_key", ""),
+        "dehashed_email": s.get("dehashed_email", ""),
+        "dehashed_api_key": s.get("dehashed_api_key", ""),
+        "hibp_api_key": s.get("hibp_api_key", ""),
+    }
+    reddit = RedditOsint(
+        client_id=s.get("reddit_client_id", ""),
+        client_secret=s.get("reddit_client_secret", ""),
+    )
+    mail = MailSearchEngine(
+        s.get("intelligent_x_api_key", ""),
+        s.get("hibp_api_key", ""),
+    )
+    blockchain = BlockchainSearch(
+        {
+            "trongrid_api_key": s.get("trongrid_api_key", ""),
+            "etherscan_api_key": s.get("etherscan_api_key", ""),
+            "bscscan_api_key": s.get("bscscan_api_key", ""),
+            "tonapi_api_key": s.get("tonapi_api_key", ""),
+            "helius_api_key": s.get("helius_api_key", ""),
+        }
+    )
+    tg_osint = _make_tg_osint(lambda message: logger.debug(message))
+    _TRANSFORM_MODULES = {
+        "domain_analyzer": domain_analyzer,
+        "username_search": UsernameSearch(),
+        "maigret_search": MaigretSearch(),
+        "reddit_osint": reddit,
+        "phone_search": PhoneSearch(),
+        "mac_location": MacTools(),
+        "mail_search": mail,
+        "email_accounts": EmailAccounts(),
+        "social_search": SocialSearch(),
+        "leak_search": leak,
+        "geo_analysis": geo,
+        "archive_search": ArchiveSearch(),
+        "github_search": GitHubSearch(token=s.get("github_token", "")),
+        "shodan_search": shodan,
+        "file_analyzer": file_analyzer,
+        "steg_analyzer": SteganographyAnalyzer(),
+        "search4faces": Search4Faces(),
+        "dorks_search_engine": DorksSearchEngine(),
+        "blockchain_search": blockchain,
+        "email_header_analyzer": EmailHeaderAnalyzer(
+            ip2locationio_api_key=s.get("ip2locationio_api_key", "")
+        ),
+        "tg_analyzer": TgAnalyzer(),
+        "tg_osint": tg_osint,
+        "proxy": None,
+        "settings": settings_obj,
+    }
+    return _TRANSFORM_MODULES
+
+
+def _transform_registry():
+    from src.transforms.builtin import build_builtin_registry
+    from src.transforms.loader import PluginLoader
+    from src.transforms.registry import TransformRegistry
+
+    return TransformRegistry(build_builtin_registry(), PluginLoader())
+
+
+_TG_JOBS: dict[str, dict] = {}
+_TG_TASKS: dict[str, asyncio.Task] = {}
+
+
+def _new_tg_job(kind: str, label: str) -> str:
+    job_id = uuid.uuid4().hex[:12]
+    _TG_JOBS[job_id] = {
+        "id": job_id,
+        "kind": kind,
+        "label": label,
+        "status": "running",
+        "progress": 0,
+        "stage": "",
+        "started": datetime.now().isoformat(timespec="seconds"),
+        "finished": None,
+        "error": "",
+        "result": None,
+        "logs": [],
+    }
+    return job_id
+
+
+def _job_view(job: dict, log_limit: int = 100) -> dict:
+    view = {key: value for key, value in job.items() if key != "logs"}
+    view["logs"] = job.get("logs", [])[-_clamp_int(log_limit, 1, 1000) :]
+    return view
+
+
+async def _run_tg_job(job_id: str, factory) -> None:
+    job = _TG_JOBS[job_id]
+
+    def log(message) -> None:
+        job["logs"].append(str(message))
+        if len(job["logs"]) > 2000:
+            del job["logs"][:-1000]
+
+    def progress(value) -> None:
+        if isinstance(value, (tuple, list)) and value:
+            job["stage"] = str(value[0])
+            value = value[-1]
+        try:
+            job["progress"] = int(value)
+        except (TypeError, ValueError):
+            pass
+
+    try:
+        job["result"] = await factory(log, progress)
+        job["status"] = "completed"
+    except asyncio.CancelledError:
+        job["status"] = "cancelled"
+        raise
+    except Exception as exc:
+        job["status"] = "failed"
+        job["error"] = str(exc)
+        log(f"Error: {exc}")
+    finally:
+        job["finished"] = datetime.now().isoformat(timespec="seconds")
+        _TG_TASKS.pop(job_id, None)
+
+
+def _start_tg_job(kind: str, label: str, factory) -> str:
+    job_id = _new_tg_job(kind, label)
+    task = asyncio.create_task(_run_tg_job(job_id, factory))
+    _TG_TASKS[job_id] = task
+    return job_id
+
+
 # ── Ollama tools ──────────────────────────────────────────────────────
 
 
@@ -335,19 +790,7 @@ def skyfall_ollama_set_url(url: str) -> str:
 
 
 async def _make_da():
-    from src.modules.domain_analyzer import DomainAnalyzer
-
-    s = _settings
-    return DomainAnalyzer(
-        virustotal_api_key=s.get("virustotal_api_key", ""),
-        google_safe_api_key=s.get("google_safe_api_key", ""),
-        ipinfo_api_key=s.get("ipinfo_api_key", ""),
-        abuseipdb_api_key=s.get("abuseipdb_api_key", ""),
-        greynoise_api_key=s.get("greynoise_api_key", ""),
-        whoisfreaks_api_key=s.get("whoisfreaks_api_key", ""),
-        ipgeolocation_api_key=s.get("ipgeolocation_api_key", ""),
-        ip2locationio_api_key=s.get("ip2locationio_api_key", ""),
-    )
+    return _build_domain_analyzer()
 
 
 @mcp.tool()
@@ -652,6 +1095,417 @@ async def skyfall_domain_social_tags(domain: str) -> str:
     return result if isinstance(result, str) else _extract_json(result)
 
 
+@mcp.tool()
+async def skyfall_domain_cookies(domain: str) -> str:
+    """Get cookies set by a domain's landing page."""
+    da = await _make_da()
+    return _extract_json(await da.get_cookies(domain))
+
+
+@mcp.tool()
+async def skyfall_domain_cert_transparency(domain: str) -> str:
+    """List certificates for a domain from Certificate Transparency logs."""
+    da = await _make_da()
+    return _extract_json(await da.get_certificate_transparency(domain))
+
+
+@mcp.tool()
+async def skyfall_domain_hosts(domain: str) -> str:
+    """Enumerate standard hosts (www, mail, vpn, ...) for a domain."""
+    da = await _make_da()
+    return _extract_json(await da.get_hosts(domain))
+
+
+@mcp.tool()
+async def skyfall_ip_ip2location(target: str) -> str:
+    """Look up an IP or host with IP2Location.io (geolocation and network)."""
+    da = await _make_da()
+    return _extract_json(await da.check_ip2location(target))
+
+
+@mcp.tool()
+async def skyfall_reverse_whois_query(
+    query: str, page: int = 1, mode: str = "mini"
+) -> str:
+    """Run a reverse WHOIS query in ``type:value`` form (email:, company:, ...).
+
+    Args:
+        query: Reverse WHOIS query, e.g. "email:admin@example.com"
+        page: Result page (1-based)
+        mode: "mini" (100 records/page) or "default" (50 records/page)
+    """
+    da = await _make_da()
+    result = await da.reverse_whois_from_query(query, page=page, mode=mode)
+    return _extract_json(result)
+
+
+# ── Shodan ────────────────────────────────────────────────────────────
+
+
+@mcp.tool()
+async def skyfall_shodan_info() -> str:
+    """Return the Shodan API plan, credits and query limits."""
+    return _extract_json(await _make_shodan().info())
+
+
+@mcp.tool()
+async def skyfall_shodan_my_ip() -> str:
+    """Return the public IP address as seen by Shodan."""
+    return _extract_json(await _make_shodan().my_ip())
+
+
+@mcp.tool()
+async def skyfall_shodan_host(
+    ip: str, history: bool = False, minify: bool = False
+) -> str:
+    """Look up a host in Shodan: ports, services, banners, CVEs and location.
+
+    Args:
+        ip: IP address or hostname
+        history: Include historical banners
+        minify: Request a compact banner set
+    """
+    return _extract_json(await _make_shodan().host(ip, history=history, minify=minify))
+
+
+@mcp.tool()
+async def skyfall_shodan_search(
+    query: str,
+    page: int = 1,
+    limit: int | None = None,
+    facets: str = "",
+    minify: bool = True,
+    fields: str = "",
+) -> str:
+    """Full-text Shodan search.
+
+    Args:
+        query: Shodan query (e.g. "apache country:DE")
+        page: Result page (1-based)
+        limit: Optional maximum number of matches
+        facets: Comma-separated facets (e.g. "country,org")
+        minify: Return compact banners (default true)
+        fields: Comma-separated banner fields to keep
+    """
+    return _extract_json(
+        await _make_shodan().search(
+            query,
+            page=page,
+            limit=limit,
+            facets=facets or None,
+            minify=minify,
+            fields=fields or None,
+        )
+    )
+
+
+@mcp.tool()
+async def skyfall_shodan_count(query: str, facets: str = "") -> str:
+    """Count Shodan results for a query without downloading matches."""
+    return _extract_json(await _make_shodan().count(query, facets=facets or None))
+
+
+@mcp.tool()
+async def skyfall_shodan_facets() -> str:
+    """List available Shodan search facets."""
+    return _extract_json(await _make_shodan().search_facets())
+
+
+@mcp.tool()
+async def skyfall_shodan_filters() -> str:
+    """List available Shodan search filters."""
+    return _extract_json(await _make_shodan().search_filters())
+
+
+@mcp.tool()
+async def skyfall_shodan_tokens(query: str) -> str:
+    """Parse a Shodan query and show the recognised search tokens."""
+    return _extract_json(await _make_shodan().search_tokens(query))
+
+
+@mcp.tool()
+async def skyfall_shodan_queries(
+    page: int = 1, sort: str = "timestamp", order: str = "desc"
+) -> str:
+    """Browse the Shodan community query feed."""
+    return _extract_json(
+        await _make_shodan().queries(page=page, sort=sort, order=order)
+    )
+
+
+@mcp.tool()
+async def skyfall_shodan_domain_info(
+    domain: str,
+    history: bool = False,
+    record_type: str = "",
+    page: int = 1,
+) -> str:
+    """Get DNS records and subdomains via the Shodan DNS API.
+
+    Args:
+        domain: Target domain
+        history: Include historical DNS records
+        record_type: Optional record type filter (A, MX, NS, TXT, ...)
+        page: Result page (1-based)
+    """
+    return _extract_json(
+        await _make_shodan().domain_info(
+            domain,
+            history=history,
+            record_type=record_type or None,
+            page=page,
+        )
+    )
+
+
+@mcp.tool()
+async def skyfall_shodan_honeyscore(ip: str) -> str:
+    """Estimate the probability that an IP is a honeypot (0.0-1.0)."""
+    return _extract_json(await _make_shodan().honeyscore(ip))
+
+
+@mcp.tool()
+async def skyfall_shodan_exploits(query: str, page: int = 1, facets: str = "") -> str:
+    """Search the Shodan exploit database.
+
+    Args:
+        query: Exploit query (CVE, product, author, source, ...)
+        page: Result page (1-based)
+        facets: Optional comma-separated facets
+    """
+    return _extract_json(
+        await _make_shodan().exploits(query, page=page, facets=facets or None)
+    )
+
+
+@mcp.tool()
+async def skyfall_shodan_exploits_count(query: str, facets: str = "") -> str:
+    """Count exploit-database results for a query."""
+    return _extract_json(
+        await _make_shodan().exploits_count(query, facets=facets or None)
+    )
+
+
+@mcp.tool()
+async def skyfall_shodan_scan(ips: str, force: bool = False) -> str:
+    """Request an on-demand Shodan scan for an IP or network.
+
+    Args:
+        ips: IP address or CIDR range
+        force: Rescan even if the host was scanned recently
+    """
+    return _extract_json(await _make_shodan().scan(ips, force=force))
+
+
+@mcp.tool()
+async def skyfall_shodan_scan_status(scan_id: str) -> str:
+    """Check the progress of an on-demand Shodan scan."""
+    return _extract_json(await _make_shodan().scan_status(scan_id))
+
+
+@mcp.tool()
+async def skyfall_shodan_scans(page: int = 1) -> str:
+    """List recent on-demand Shodan scans."""
+    return _extract_json(await _make_shodan().scans(page=page))
+
+
+@mcp.tool()
+async def skyfall_shodan_alerts(
+    alert_id: str = "", include_expired: bool = True
+) -> str:
+    """List Shodan alerts, or fetch one alert when ``alert_id`` is given."""
+    return _extract_json(
+        await _make_shodan().alerts(alert_id or None, include_expired=include_expired)
+    )
+
+
+@mcp.tool()
+async def skyfall_shodan_create_alert(name: str, ip: str, expires: int = 0) -> str:
+    """Create a Shodan network alert.
+
+    Args:
+        name: Alert name
+        ip: IP address or CIDR range
+        expires: Expiry in seconds (0 = never)
+    """
+    return _extract_json(await _make_shodan().create_alert(name, ip, expires=expires))
+
+
+@mcp.tool()
+async def skyfall_shodan_delete_alert(alert_id: str) -> str:
+    """Delete a Shodan alert."""
+    return _extract_json(await _make_shodan().delete_alert(alert_id))
+
+
+@mcp.tool()
+async def skyfall_shodan_edit_alert(alert_id: str, ip: str) -> str:
+    """Replace the monitored IP range of a Shodan alert."""
+    return _extract_json(await _make_shodan().edit_alert(alert_id, ip))
+
+
+@mcp.tool()
+async def skyfall_shodan_alert_triggers() -> str:
+    """List available Shodan alert triggers."""
+    return _extract_json(await _make_shodan().alert_triggers())
+
+
+@mcp.tool()
+async def skyfall_shodan_add_alert_notifier(alert_id: str, notifier_id: str) -> str:
+    """Attach a notifier to a Shodan alert."""
+    return _extract_json(await _make_shodan().add_alert_notifier(alert_id, notifier_id))
+
+
+@mcp.tool()
+async def skyfall_shodan_remove_alert_notifier(alert_id: str, notifier_id: str) -> str:
+    """Detach a notifier from a Shodan alert."""
+    return _extract_json(
+        await _make_shodan().remove_alert_notifier(alert_id, notifier_id)
+    )
+
+
+@mcp.tool()
+async def skyfall_shodan_catalog() -> str:
+    """Return the Shodan API catalog: ports, protocols and services."""
+    shodan = _make_shodan()
+    ports, protocols, services = await asyncio.gather(
+        shodan.ports(), shodan.protocols(), shodan.services()
+    )
+    return _extract_json({"ports": ports, "protocols": protocols, "services": services})
+
+
+# ── Camera inventory / Wi-Fi map ──────────────────────────────────────
+
+
+@mcp.tool()
+async def skyfall_camera_inventory(
+    query: str = "",
+    limit: int = 100,
+    offset: int = 0,
+    refresh: bool = False,
+    url: str = "",
+    filepath: str = "",
+) -> str:
+    """Load the public camera inventory, optionally from a local JSON file.
+
+    Args:
+        query: Filter by city or country (case-insensitive)
+        limit: Maximum cameras to return (1-1000)
+        offset: Result offset for pagination
+        refresh: Ignore the 30-minute cache and refetch from the network
+        url: Alternative inventory URL (default: camlist.net)
+        filepath: Read a local camera JSON file instead of the network
+    """
+    from src.modules.camera_inventory import (
+        CACHE_PATH,
+        CAMERA_API_URL,
+        CameraDataError,
+        fetch_cameras,
+        filter_cameras,
+        load_cameras,
+    )
+
+    try:
+        if filepath:
+            cameras = await anyio.to_thread.run_sync(load_cameras, filepath)
+        else:
+            if refresh:
+                CACHE_PATH.unlink(missing_ok=True)
+            cameras = await anyio.to_thread.run_sync(
+                fetch_cameras, url or CAMERA_API_URL
+            )
+    except CameraDataError as exc:
+        return _extract_json({"error": str(exc)})
+
+    filtered = filter_cameras(cameras, query)
+    offset = _clamp_int(offset, 0, max(0, len(filtered)))
+    limit = _clamp_int(limit, 1, 1000)
+    page = filtered[offset : offset + limit]
+    return _extract_json(
+        {
+            "total": len(cameras),
+            "matched": len(filtered),
+            "offset": offset,
+            "limit": limit,
+            "cameras": [camera.__dict__ for camera in page],
+        }
+    )
+
+
+@mcp.tool()
+async def skyfall_wifi_map_search(
+    query: str,
+    limit: int = 100,
+    with_passwords: bool = False,
+    timeout: int = 20,
+) -> str:
+    """Search public Wi-Fi hotspots around a city, address or ``lat, lng``.
+
+    Args:
+        query: City, address or "lat, lng" pair
+        limit: Maximum hotspots to return (1-1000)
+        with_passwords: Resolve published passwords (default false)
+        timeout: Network timeout in seconds
+    """
+    engine = _make_wifi_map()
+    result = await engine.search_async(
+        query,
+        limit=_clamp_int(limit, 1, 1000),
+        timeout=_clamp_int(timeout, 1, 120),
+        with_passwords=with_passwords,
+    )
+    return _extract_json(result)
+
+
+@mcp.tool()
+async def skyfall_wifi_map_bbox(
+    south: float,
+    north: float,
+    west: float,
+    east: float,
+    limit: int = 100,
+    with_passwords: bool = False,
+    timeout: int = 20,
+) -> str:
+    """List public Wi-Fi hotspots inside a bounding box."""
+    engine = _make_wifi_map()
+    result = await engine.search_bbox_async(
+        (south, north, west, east),
+        limit=_clamp_int(limit, 1, 1000),
+        timeout=_clamp_int(timeout, 1, 120),
+        with_passwords=with_passwords,
+    )
+    return _extract_json(result)
+
+
+@mcp.tool()
+async def skyfall_wifi_map_ssid(
+    ssid: str,
+    limit: int = 100,
+    with_passwords: bool = False,
+    timeout: int = 20,
+) -> str:
+    """Find public hotspots whose SSID contains the given text."""
+    engine = _make_wifi_map()
+    result = await engine.search_by_ssid_async(
+        ssid,
+        limit=_clamp_int(limit, 1, 1000),
+        timeout=_clamp_int(timeout, 1, 120),
+        with_passwords=with_passwords,
+    )
+    return _extract_json(result)
+
+
+@mcp.tool()
+async def skyfall_wifi_map_world(limit: int = 500, timeout: int = 20) -> str:
+    """Return a worldwide sample of public Wi-Fi hotspots."""
+    engine = _make_wifi_map()
+    result = await engine.search_world_async(
+        limit=_clamp_int(limit, 1, 10000),
+        timeout=_clamp_int(timeout, 1, 120),
+    )
+    return _extract_json(result)
+
+
 # ── Username Search ───────────────────────────────────────────────────
 
 
@@ -755,6 +1609,55 @@ async def skyfall_instagram_profile(username: str) -> str:
     engine = SocialSearch()
     data = await engine.instagram_profile(username)
     return _extract_json(data)
+
+
+@mcp.tool()
+async def skyfall_bluesky_profile(handle: str) -> str:
+    """Fetch a public Bluesky profile by handle (e.g. ``alice.bsky.social``)."""
+    from src.modules.social_search import SocialSearch
+
+    engine = SocialSearch()
+    data = await engine.bluesky_profile(handle)
+    return _extract_json(data if data is not None else {"error": "Profile not found"})
+
+
+@mcp.tool()
+async def skyfall_bluesky_search(query: str, limit: int = 10) -> str:
+    """Search public Bluesky accounts by name or handle."""
+    from src.modules.social_search import SocialSearch
+
+    engine = SocialSearch()
+    data = await engine.bluesky_search(query, limit=_clamp_int(limit, 1, 100))
+    return _extract_json({"count": len(data), "accounts": data})
+
+
+@mcp.tool()
+async def skyfall_mastodon_lookup(username: str, instance: str = "") -> str:
+    """Look up a Mastodon account on an instance (default mastodon.social).
+
+    Args:
+        username: Account name without the leading @
+        instance: Mastodon host, e.g. \"mastodon.social\"
+    """
+    from src.modules.social_search import SocialSearch
+
+    engine = SocialSearch(instance or "mastodon.social")
+    data = await engine.mastodon_lookup(username, instance or None)
+    return _extract_json(data if data is not None else {"error": "Account not found"})
+
+
+@mcp.tool()
+async def skyfall_mastodon_search(
+    query: str, instance: str = "", limit: int = 10
+) -> str:
+    """Search Mastodon accounts on an instance."""
+    from src.modules.social_search import SocialSearch
+
+    engine = SocialSearch(instance or "mastodon.social")
+    data = await engine.mastodon_search(
+        query, instance or None, limit=_clamp_int(limit, 1, 100)
+    )
+    return _extract_json({"count": len(data), "accounts": data})
 
 
 # ── Reddit OSINT ──────────────────────────────────────────────────────
@@ -1134,6 +2037,53 @@ async def skyfall_infostealer_search(target: str) -> str:
     return _extract_json(data)
 
 
+@mcp.tool()
+async def skyfall_leakcheck(target: str, api_key: str = "") -> str:
+    """Query LeakCheck for breach records (uses the saved API key by default).
+
+    Args:
+        target: Email, username, domain or phone number
+        api_key: Optional LeakCheck API key override
+    """
+    from src.modules.leak_search import LeakSearch
+
+    engine = LeakSearch()
+    key = api_key or str(_settings.get("leakcheck_api_key", "") or "")
+    return _extract_json(await engine.leakcheck(target, key))
+
+
+@mcp.tool()
+async def skyfall_hibp(email: str, api_key: str = "") -> str:
+    """Check Have I Been Pwned for an email address.
+
+    Args:
+        email: Email address to check
+        api_key: Optional HIBP API key override
+    """
+    from src.modules.leak_search import LeakSearch
+
+    engine = LeakSearch()
+    key = api_key or str(_settings.get("hibp_api_key", "") or "")
+    return _extract_json(await engine.hibp(email, key))
+
+
+@mcp.tool()
+async def skyfall_dehashed(target: str, email: str = "", api_key: str = "") -> str:
+    """Query Dehashed for breach records.
+
+    Args:
+        target: Email, username, domain or other search term
+        email: Optional Dehashed account email override
+        api_key: Optional Dehashed API key override
+    """
+    from src.modules.leak_search import LeakSearch
+
+    engine = LeakSearch()
+    account = email or str(_settings.get("dehashed_email", "") or "")
+    key = api_key or str(_settings.get("dehashed_api_key", "") or "")
+    return _extract_json(await engine.dehashed(target, account, key))
+
+
 # ── Phone Search ──────────────────────────────────────────────────────
 
 
@@ -1377,6 +2327,93 @@ def skyfall_mac_locate(mac: str, providers: str = "all") -> str:
 
 
 @mcp.tool()
+def skyfall_mac_vendor(mac: str) -> str:
+    """Look up the registered vendor for a MAC address."""
+    import requests
+
+    from src.modules.wigle_db import MAC_RE, normalize_mac
+
+    normalized = normalize_mac(mac)
+    if not MAC_RE.fullmatch(normalized):
+        return _extract_json({"error": "Invalid MAC address."})
+
+    try:
+        response = requests.get(
+            f"https://api.macvendors.com/{normalized}",
+            timeout=10,
+        )
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        logger.warning(f"MAC vendor MCP lookup failed for {normalized}: {exc}")
+        return _extract_json({"error": f"MAC vendor lookup failed: {exc}"})
+
+    vendor = response.text.strip()
+    return _extract_json(
+        {
+            "mac": normalized,
+            "vendor": vendor or None,
+            "found": bool(vendor),
+        }
+    )
+
+
+@mcp.tool()
+def skyfall_wifi_database_search(
+    query: str, search_by: str = "bssid", limit: int = 50
+) -> str:
+    """Search the user-configured WiGLE database by BSSID or SSID.
+
+    Password fields from imported records are deliberately omitted.
+    """
+    from src.modules.wigle_db import WigleDb
+
+    source = str(_settings.get("custom_db_wigle", "") or "").strip()
+    if not source:
+        return _extract_json(
+            {"error": "Configure a WiGLE database in Settings → CUSTOM DB first."}
+        )
+    query = str(query or "").strip()
+    if not query:
+        return _extract_json({"error": "Search query must not be empty."})
+    search_by = (search_by or "").strip().lower()
+    if search_by not in {"bssid", "ssid"}:
+        return _extract_json({"error": "search_by must be 'bssid' or 'ssid'."})
+
+    db = WigleDb(source)
+    matches = (
+        db.by_bssid(query, limit=max(1, min(100, limit)))
+        if search_by == "bssid"
+        else db.by_ssid(query, limit=max(1, min(100, limit)))
+    )
+    if db.error:
+        return _extract_json({"error": f"Could not load WiGLE database: {db.error}"})
+
+    safe_fields = (
+        "id",
+        "ssid",
+        "bssid",
+        "security",
+        "has_password",
+        "country",
+        "city",
+        "lat",
+        "lng",
+        "last_seen",
+        "source",
+    )
+    hotspots = [{key: hotspot.get(key) for key in safe_fields} for hotspot in matches]
+    return _extract_json(
+        {
+            "source": "configured_wigle_db",
+            "search_by": search_by,
+            "query": query,
+            "count": len(hotspots),
+            "hotspots": hotspots,
+        }
+    )
+
+
+@mcp.tool()
 def skyfall_geo_sun_shadow(latitude: float, longitude: float) -> str:
     """Compute sun position and cast-shadow geometry for a coordinate (UTC now).
 
@@ -1450,6 +2487,37 @@ async def skyfall_gdacs_disasters(
     return _extract_json(data)
 
 
+@mcp.tool()
+async def skyfall_geo_report(
+    latitude: float,
+    longitude: float,
+    when: str = "",
+    firms_delta: float = 2.0,
+) -> str:
+    """Build the full Geo Analysis report for a coordinate.
+
+    Combines sun/shadow geometry with nearby NASA FIRMS fire detections.
+
+    Args:
+        latitude: Latitude in decimal degrees
+        longitude: Longitude in decimal degrees
+        when: Observation time (ISO 8601). Defaults to now (UTC).
+        firms_delta: Bounding-box half-size in degrees for FIRMS (default 2.0)
+    """
+    from src.modules.geo_analysis import GeoAnalysis
+
+    engine = GeoAnalysis()
+    timestamp = datetime.fromisoformat(when) if when else None
+    data = await engine.report(
+        latitude,
+        longitude,
+        when=timestamp,
+        firms_key=str(_settings.get("firms_map_key", "") or ""),
+        firms_delta=max(0.1, min(20.0, float(firms_delta))),
+    )
+    return _extract_json(data)
+
+
 # ── Archive / Evidence ────────────────────────────────────────────────
 
 
@@ -1482,6 +2550,38 @@ async def skyfall_archive_save(url: str) -> str:
 
     engine = ArchiveSearch()
     return _extract_json(await engine.save(url))
+
+
+@mcp.tool()
+async def skyfall_archive_availability(url: str, timestamp: str = "") -> str:
+    """Find the closest Wayback Machine snapshot for a URL.
+
+    Args:
+        url: URL to look up
+        timestamp: Optional target timestamp (YYYYMMDDhhmmss)
+    """
+    from src.modules.archive_search import ArchiveSearch
+
+    engine = ArchiveSearch()
+    return _extract_json(await engine.availability(url, timestamp))
+
+
+@mcp.tool()
+async def skyfall_archive_today(url: str) -> str:
+    """Check archive.today for an archived copy of a URL."""
+    from src.modules.archive_search import ArchiveSearch
+
+    engine = ArchiveSearch()
+    return _extract_json(await engine.archive_today(url))
+
+
+@mcp.tool()
+async def skyfall_archive_check(url: str) -> str:
+    """Check both the Wayback Machine and archive.today in one call."""
+    from src.modules.archive_search import ArchiveSearch
+
+    engine = ArchiveSearch()
+    return _extract_json(await engine.check(url))
 
 
 # ── File Analysis ──────────────────────────────────────────────────────
@@ -1623,6 +2723,977 @@ async def skyfall_steganography_ela(filepath: str, quality: int = 90) -> str:
     return await sa.analyze_ela(filepath, quality=quality)
 
 
+# ── Telegram OSINT / Analyzer / Downloader ────────────────────────────
+
+_TG_ANALYZER_FORMATS = {
+    "graphml",
+    "gexf",
+    "json",
+    "csv-nodes",
+    "csv-edges",
+    "png",
+    "html",
+    "obsidian",
+}
+
+
+def _tg_formats(value: str) -> list[str]:
+    requested = _split_csv(value)
+    if not requested:
+        return ["graphml", "png"]
+    unknown = [item for item in requested if item not in _TG_ANALYZER_FORMATS]
+    if unknown:
+        raise ValueError(
+            f"Unknown format(s): {', '.join(unknown)}. "
+            f"Allowed: {', '.join(sorted(_TG_ANALYZER_FORMATS))}"
+        )
+    return requested
+
+
+async def _tg_osint_result(method: str, *args, **kwargs) -> dict:
+    logs: list[str] = []
+    try:
+        engine = _make_tg_osint(logs.append)
+    except Exception as exc:
+        return {"error": f"Telegram OSINT unavailable: {exc}"}
+    try:
+        result = await getattr(engine, method)(*args, **kwargs)
+    except Exception as exc:
+        return {"error": str(exc), "logs": logs[-100:]}
+    finally:
+        await engine.close()
+    payload: dict = {"logs": logs[-100:]}
+    if result is None:
+        payload["error"] = (
+            "Telegram could not resolve the value. Check API_ID/API_HASH and "
+            "that an authorized .session file exists in ~/.skyfall/data."
+        )
+    else:
+        payload["result"] = result
+    return payload
+
+
+@mcp.tool()
+async def skyfall_telegram_id_by_username(username: str, marked: bool = False) -> str:
+    """Resolve a Telegram username to its numeric user/channel ID.
+
+    Requires API_ID/API_HASH in Settings and an authorized Telethon session.
+
+    Args:
+        username: Public username (with or without @, or a t.me link)
+        marked: Return the marked peer ID (-100...) instead of the raw ID
+    """
+    return _extract_json(
+        await _tg_osint_result("get_id_by_username", username, marked=marked)
+    )
+
+
+@mcp.tool()
+async def skyfall_telegram_username_by_id(user_id: str) -> str:
+    """Resolve a Telegram user/channel ID to its public username.
+
+    Requires API_ID/API_HASH in Settings and an authorized Telethon session.
+    """
+    return _extract_json(await _tg_osint_result("get_username_by_id", user_id))
+
+
+@mcp.tool()
+async def skyfall_telegram_username_by_bot_token(bot_token: str) -> str:
+    """Validate a Telegram bot token and return the bot's username.
+
+    Requires API_ID/API_HASH in Settings.
+    """
+    return _extract_json(await _tg_osint_result("get_username_by_bot_token", bot_token))
+
+
+def _tg_analyzer_params(
+    db_path: str,
+    channels: str,
+    min_replies: int,
+    include_forwarded: bool,
+    include_links: bool,
+    start_date: str,
+    end_date: str,
+    formats: str,
+) -> dict:
+    return {
+        "db_path": db_path,
+        "channels": _split_csv(channels) or None,
+        "min_replies": _clamp_int(min_replies, 0, 1000),
+        "include_forwarded": bool(include_forwarded),
+        "include_links": bool(include_links),
+        "start_date": start_date or None,
+        "end_date": end_date or None,
+        "formats": _tg_formats(formats),
+    }
+
+
+def _tg_analyzer_graph_sync(
+    params: dict,
+    max_nodes: int,
+    log,
+) -> dict:
+    from src.modules.graph_io import tg_networkx_to_skyfall
+    from src.modules.tg_analyzer import TgAnalyzer
+
+    analyzer = TgAnalyzer()
+    graph = analyzer.build_graph(
+        db_path=params["db_path"],
+        channels=params["channels"],
+        min_replies=params["min_replies"],
+        include_forwarded=params["include_forwarded"],
+        include_links=params["include_links"],
+        start_date=params["start_date"],
+        end_date=params["end_date"],
+        log_callback=log,
+    )
+    data = tg_networkx_to_skyfall(graph, max_nodes=max_nodes)
+    node_types: dict[str, int] = {}
+    for _, attrs in graph.nodes(data=True):
+        node_type = str(attrs.get("node_type") or "unknown")
+        node_types[node_type] = node_types.get(node_type, 0) + 1
+    return {
+        "db_path": params["db_path"],
+        "nodes": graph.number_of_nodes(),
+        "edges": graph.number_of_edges(),
+        "node_types": node_types,
+        "imported_nodes": len(data.get("nodes", [])),
+        "imported_edges": len(data.get("edges", [])),
+        "data": data,
+    }
+
+
+@mcp.tool()
+async def skyfall_telegram_analyzer_channels(db_path: str) -> str:
+    """List channels collected in a SkyFall Telegram database.
+
+    Args:
+        db_path: Path to SkyFall_TG.db or to the directory containing it
+    """
+    from src.modules.tg_analyzer import TgAnalyzer
+
+    try:
+        path = _resolve_tg_db(db_path)
+    except (OSError, ValueError) as exc:
+        return _extract_json({"error": str(exc)})
+    try:
+        channels = await anyio.to_thread.run_sync(
+            lambda: TgAnalyzer().get_channels(path)
+        )
+    except Exception as exc:
+        return _extract_json({"error": str(exc)})
+    return _extract_json(
+        {"db_path": path, "count": len(channels), "channels": channels}
+    )
+
+
+@mcp.tool()
+async def skyfall_telegram_analyzer_graph(
+    db_path: str,
+    channels: str = "",
+    min_replies: int = 2,
+    include_forwarded: bool = True,
+    include_links: bool = False,
+    start_date: str = "",
+    end_date: str = "",
+    max_nodes: int = 3000,
+    include_data: bool = False,
+    import_to_graph: bool = False,
+) -> str:
+    """Build the Telegram interaction graph and optionally import it into the GUI.
+
+    Args:
+        db_path: Path to SkyFall_TG.db or its directory
+        channels: Comma-separated channel usernames (default: all)
+        min_replies: Minimum replies for a discussion edge
+        include_forwarded: Include forwarded-message edges
+        include_links: Include extracted link/domain nodes
+        start_date: Start date filter (YYYY-MM-DD)
+        end_date: End date filter (YYYY-MM-DD)
+        max_nodes: Cap imported nodes (1-20000, default 3000)
+        include_data: Return the full SkyFall node/edge payload
+        import_to_graph: Import the graph into the running GUI canvas
+    """
+    try:
+        path = _resolve_tg_db(db_path)
+        params = _tg_analyzer_params(
+            path,
+            channels,
+            min_replies,
+            include_forwarded,
+            include_links,
+            start_date,
+            end_date,
+            "graphml",
+        )
+    except (OSError, ValueError) as exc:
+        return _extract_json({"error": str(exc)})
+
+    logs: list[str] = []
+    try:
+        result = await anyio.to_thread.run_sync(
+            lambda: _tg_analyzer_graph_sync(
+                params,
+                _clamp_int(max_nodes, 1, 20000),
+                logs.append,
+            )
+        )
+    except Exception as exc:
+        return _extract_json({"error": str(exc), "logs": logs[-100:]})
+
+    data = result.pop("data", {"nodes": [], "edges": []})
+    result["logs"] = logs[-100:]
+    if include_data:
+        result["data"] = data
+    if import_to_graph:
+        if not _graph_bridge_available():
+            result["import_error"] = _graph_not_available_bridge()
+        else:
+            bridge = _graph_bridge()
+            if bridge is None:
+                result["import_error"] = _graph_not_available_bridge()
+            else:
+                result["import"] = await _graph_bridge_call(bridge, "import_dict", data)
+    return _extract_json(result)
+
+
+@mcp.tool()
+async def skyfall_telegram_analyzer_run(
+    db_path: str,
+    channels: str = "",
+    min_replies: int = 2,
+    include_forwarded: bool = True,
+    include_links: bool = False,
+    start_date: str = "",
+    end_date: str = "",
+    formats: str = "graphml,png",
+) -> str:
+    """Run the full Telegram analysis and export all requested formats.
+
+    This call blocks until the analysis finishes; for long runs prefer
+    ``skyfall_telegram_analyzer_start`` and poll the job status.
+
+    Args:
+        db_path: Path to SkyFall_TG.db or its directory
+        channels: Comma-separated channel usernames (default: all)
+        min_replies: Minimum replies for a discussion edge
+        include_forwarded: Include forwarded-message edges
+        include_links: Include extracted link/domain nodes
+        start_date: Start date filter (YYYY-MM-DD)
+        end_date: End date filter (YYYY-MM-DD)
+        formats: Comma list: graphml, gexf, json, csv-nodes, csv-edges,
+                 png, html, obsidian
+    """
+    from src.modules.tg_analyzer import TgAnalyzer
+
+    try:
+        path = _resolve_tg_db(db_path)
+        params = _tg_analyzer_params(
+            path,
+            channels,
+            min_replies,
+            include_forwarded,
+            include_links,
+            start_date,
+            end_date,
+            formats,
+        )
+    except (OSError, ValueError) as exc:
+        return _extract_json({"error": str(exc)})
+
+    logs: list[str] = []
+    try:
+        await anyio.to_thread.run_sync(
+            lambda: TgAnalyzer().run_analysis(params, log_callback=logs.append)
+        )
+    except Exception as exc:
+        return _extract_json({"error": str(exc), "logs": logs[-200:]})
+    output_dir = path if Path(path).is_dir() else str(Path(path).parent)
+    files = sorted(
+        str(item) for item in Path(output_dir).glob("graph*") if item.is_file()
+    )
+    return _extract_json(
+        {
+            "db_path": path,
+            "output_dir": output_dir,
+            "formats": params["formats"],
+            "files": files,
+            "logs": logs[-200:],
+        }
+    )
+
+
+@mcp.tool()
+def skyfall_telegram_analyzer_start(
+    db_path: str,
+    channels: str = "",
+    min_replies: int = 2,
+    include_forwarded: bool = True,
+    include_links: bool = False,
+    start_date: str = "",
+    end_date: str = "",
+    formats: str = "graphml,png",
+) -> str:
+    """Start a background Telegram analysis job and return its job id.
+
+    Use ``skyfall_telegram_job`` to poll progress/logs and
+    ``skyfall_telegram_job_cancel`` to stop it.
+    """
+    from src.modules.tg_analyzer import TgAnalyzer
+
+    try:
+        path = _resolve_tg_db(db_path)
+        params = _tg_analyzer_params(
+            path,
+            channels,
+            min_replies,
+            include_forwarded,
+            include_links,
+            start_date,
+            end_date,
+            formats,
+        )
+    except (OSError, ValueError) as exc:
+        return _extract_json({"error": str(exc)})
+
+    async def factory(log, progress):
+        await anyio.to_thread.run_sync(
+            lambda: TgAnalyzer().run_analysis(
+                params, log_callback=log, progress_callback=progress
+            )
+        )
+        output_dir = path if Path(path).is_dir() else str(Path(path).parent)
+        files = sorted(
+            str(item) for item in Path(output_dir).glob("graph*") if item.is_file()
+        )
+        return {"output_dir": output_dir, "files": files}
+
+    job_id = _start_tg_job("telegram_analyzer", f"Analyze {Path(path).name}", factory)
+    return _extract_json({"job_id": job_id, "status": "running"})
+
+
+def _tg_downloader_config(
+    path: str,
+    channel: str,
+    collect_members: bool,
+    collect_links: bool,
+    download_media: bool,
+    multi_acc: bool,
+    use_proxy: bool,
+    base_delay: int,
+    member_delay: int,
+    max_requests: int,
+    pause_duration: int,
+) -> dict:
+    target = Path(path or (Path.home() / ".skyfall" / "data" / "telegram"))
+    target = target.expanduser().resolve()
+    target.mkdir(parents=True, exist_ok=True)
+    api_id, api_hash = _tg_credentials()
+    proxy = _default_proxy() if use_proxy else ""
+    return {
+        "api_id": api_id,
+        "api_hash": api_hash,
+        "channel": str(channel or "").strip().lstrip("@"),
+        "path": str(target),
+        "session_path": str(target),
+        "collect_members": bool(collect_members),
+        "collect_links": bool(collect_links),
+        "download_media": bool(download_media),
+        "multi_acc": bool(multi_acc),
+        "use_proxy": bool(use_proxy),
+        "proxy_list": proxy or "",
+        "base_delay": _clamp_int(base_delay, 0, 120),
+        "member_delay": _clamp_int(member_delay, 0, 120),
+        "max_requests": _clamp_int(max_requests, 1, 100000),
+        "pause_duration": _clamp_int(pause_duration, 0, 3600),
+    }
+
+
+def _make_tg_downloader(config: dict, log, progress):
+    from src.modules.file_analyzer import FileAnalyzer
+    from src.modules.tg_downloader import TgDownloader
+
+    return TgDownloader(
+        config,
+        log_callback=log,
+        progress_callback=progress,
+        file_analyzer=FileAnalyzer(
+            virustotal_api_key=str(_settings.get("virustotal_api_key", "") or "")
+        ),
+    )
+
+
+async def _run_tg_downloader(config: dict, avatars: bool) -> dict:
+    logs: list[str] = []
+    progress: list[dict] = []
+
+    def log(message) -> None:
+        logs.append(str(message))
+
+    def on_progress(*args) -> None:
+        if len(args) == 1 and isinstance(args[0], (tuple, list)):
+            stage, value = args[0][0], args[0][-1]
+        elif len(args) >= 2:
+            stage, value = args[0], args[-1]
+        else:
+            return
+        try:
+            progress.append({"stage": str(stage), "progress": int(value)})
+        except (TypeError, ValueError):
+            pass
+
+    downloader = _make_tg_downloader(config, log, on_progress)
+    if avatars:
+        await downloader.download_avatars()
+    else:
+        await downloader.run()
+    return {
+        "path": config["path"],
+        "channel": config["channel"],
+        "logs": logs[-500:],
+        "progress": progress[-200:],
+        "requests": downloader.state.request_counter,
+        "proxy": _redact_proxy(str(downloader.state.current_proxy or "")),
+    }
+
+
+@mcp.tool()
+async def skyfall_telegram_downloader_run(
+    channel: str,
+    path: str = "",
+    collect_members: bool = True,
+    collect_links: bool = True,
+    download_media: bool = True,
+    multi_acc: bool = False,
+    use_proxy: bool = False,
+    base_delay: int = 2,
+    member_delay: int = 3,
+    max_requests: int = 100,
+    pause_duration: int = 60,
+) -> str:
+    """Collect a Telegram channel into a local SkyFall database (blocking).
+
+    Requires API_ID/API_HASH in Settings and an authorized Telethon session in
+    the target directory. For long collections prefer
+    ``skyfall_telegram_downloader_start``.
+
+    Args:
+        channel: Channel username or t.me link
+        path: Output directory (default ~/.skyfall/data/telegram)
+        collect_members: Collect channel members
+        collect_links: Extract links from posts
+        download_media: Download photos, videos and documents
+        multi_acc: Rotate multiple authorized sessions
+        use_proxy: Use the configured proxy
+        base_delay: Delay between requests in seconds
+        member_delay: Delay between member requests in seconds
+        max_requests: Requests before a long pause
+        pause_duration: Long pause duration in seconds
+    """
+    config = _tg_downloader_config(
+        path,
+        channel,
+        collect_members,
+        collect_links,
+        download_media,
+        multi_acc,
+        use_proxy,
+        base_delay,
+        member_delay,
+        max_requests,
+        pause_duration,
+    )
+    try:
+        return _extract_json(await _run_tg_downloader(config, avatars=False))
+    except Exception as exc:
+        return _extract_json({"error": str(exc)})
+
+
+@mcp.tool()
+def skyfall_telegram_downloader_start(
+    channel: str,
+    path: str = "",
+    collect_members: bool = True,
+    collect_links: bool = True,
+    download_media: bool = True,
+    multi_acc: bool = False,
+    use_proxy: bool = False,
+    base_delay: int = 2,
+    member_delay: int = 3,
+    max_requests: int = 100,
+    pause_duration: int = 60,
+) -> str:
+    """Start a background Telegram channel collection job.
+
+    Returns a job id; poll it with ``skyfall_telegram_job``.
+    """
+    try:
+        config = _tg_downloader_config(
+            path,
+            channel,
+            collect_members,
+            collect_links,
+            download_media,
+            multi_acc,
+            use_proxy,
+            base_delay,
+            member_delay,
+            max_requests,
+            pause_duration,
+        )
+    except Exception as exc:
+        return _extract_json({"error": str(exc)})
+
+    async def factory(log, progress):
+        return await _run_tg_downloader(config, avatars=False)
+
+    job_id = _start_tg_job(
+        "telegram_downloader", f"Collect @{config['channel']}", factory
+    )
+    return _extract_json({"job_id": job_id, "status": "running"})
+
+
+@mcp.tool()
+async def skyfall_telegram_avatars_run(path: str = "") -> str:
+    """Download missing avatars for all users in a SkyFall Telegram database.
+
+    Requires API_ID/API_HASH and an authorized session in ``path``.
+    """
+    try:
+        config = _tg_downloader_config(
+            path,
+            "",
+            False,
+            False,
+            False,
+            False,
+            False,
+            0,
+            0,
+            100,
+            60,
+        )
+        return _extract_json(await _run_tg_downloader(config, avatars=True))
+    except Exception as exc:
+        return _extract_json({"error": str(exc)})
+
+
+@mcp.tool()
+def skyfall_telegram_avatars_start(path: str = "") -> str:
+    """Start a background avatar-download job for a Telegram database."""
+    try:
+        config = _tg_downloader_config(
+            path,
+            "",
+            False,
+            False,
+            False,
+            False,
+            False,
+            0,
+            0,
+            100,
+            60,
+        )
+    except Exception as exc:
+        return _extract_json({"error": str(exc)})
+
+    async def factory(log, progress):
+        return await _run_tg_downloader(config, avatars=True)
+
+    job_id = _start_tg_job("telegram_avatars", "Download avatars", factory)
+    return _extract_json({"job_id": job_id, "status": "running"})
+
+
+@mcp.tool()
+def skyfall_telegram_jobs() -> str:
+    """List all Telegram jobs started in this MCP process."""
+    return _extract_json([_job_view(job, log_limit=5) for job in _TG_JOBS.values()])
+
+
+@mcp.tool()
+def skyfall_telegram_job(job_id: str, log_limit: int = 100) -> str:
+    """Get the status, progress, result and logs of a Telegram job."""
+    job = _TG_JOBS.get(job_id)
+    if job is None:
+        return _extract_json({"error": f"Unknown job id: {job_id}"})
+    return _extract_json(_job_view(job, log_limit))
+
+
+@mcp.tool()
+def skyfall_telegram_job_cancel(job_id: str) -> str:
+    """Cancel a running Telegram job."""
+    job = _TG_JOBS.get(job_id)
+    if job is None:
+        return _extract_json({"error": f"Unknown job id: {job_id}"})
+    task = _TG_TASKS.get(job_id)
+    if task is None or task.done():
+        return _extract_json({"job_id": job_id, "status": job["status"]})
+    task.cancel()
+    return _extract_json({"job_id": job_id, "status": "cancelling"})
+
+
+# ── IP Logger ─────────────────────────────────────────────────────────
+
+
+@mcp.tool()
+async def skyfall_ip_logger_templates() -> str:
+    """List available IP Logger page templates and the selected one."""
+    engine = _get_ip_logger()
+    templates = engine.refresh_templates()
+    current = engine.current_template
+    return _extract_json(
+        {
+            "count": len(templates),
+            "templates": [
+                {"index": index, "label": template.label, "path": str(template.path)}
+                for index, template in enumerate(templates)
+            ],
+            "current": current.label if current is not None else "",
+        }
+    )
+
+
+@mcp.tool()
+async def skyfall_ip_logger_select_template(index: int = 0, label: str = "") -> str:
+    """Select the IP Logger page template by index or label.
+
+    Args:
+        index: Template index from skyfall_ip_logger_templates
+        label: Template label (takes precedence over index when non-empty)
+    """
+    engine = _get_ip_logger()
+    templates = engine.refresh_templates()
+    selected = None
+    if label:
+        selected = next(
+            (i for i, tpl in enumerate(templates) if tpl.label == label), None
+        )
+        if selected is None:
+            return _extract_json({"error": f"Template not found: {label}"})
+    else:
+        selected = _clamp_int(index, 0, max(0, len(templates) - 1))
+    if not engine.select_template(selected):
+        return _extract_json({"error": "Could not select template"})
+    current = engine.current_template
+    return _extract_json(
+        {
+            "index": selected,
+            "current": current.label if current is not None else "",
+        }
+    )
+
+
+@mcp.tool()
+async def skyfall_ip_logger_start(
+    port: int = 8080, resolve_public_ip: bool = True
+) -> str:
+    """Start the IP Logger HTTP server and return its tracking URLs.
+
+    Args:
+        port: Listening port (1-65535, default 8080)
+        resolve_public_ip: Resolve the public IP for the returned URLs
+    """
+    engine = _get_ip_logger()
+    if engine.is_running:
+        return _extract_json(
+            {"error": "IP Logger is already running", "status": _ip_logger_view()}
+        )
+    try:
+        result = await engine.start_server(_clamp_int(port, 1, 65535))
+    except Exception as exc:
+        return _extract_json({"error": str(exc), "status": _ip_logger_view()})
+    if resolve_public_ip:
+        try:
+            await engine.resolve_public_ip()
+        except Exception as exc:
+            logger.debug(f"IP Logger public IP resolution failed: {exc}")
+    return _extract_json({"started": result, "status": _ip_logger_view()})
+
+
+@mcp.tool()
+async def skyfall_ip_logger_stop() -> str:
+    """Stop the IP Logger HTTP server."""
+    engine = _get_ip_logger()
+    if not engine.is_running:
+        return _extract_json({"error": "IP Logger is not running"})
+    await engine.stop()
+    return _extract_json({"stopped": True, "status": _ip_logger_view()})
+
+
+@mcp.tool()
+async def skyfall_ip_logger_status() -> str:
+    """Show whether the IP Logger is running, its URLs and hit count."""
+    return _extract_json(_ip_logger_view())
+
+
+@mcp.tool()
+async def skyfall_ip_logger_hits(limit: int = 100, offset: int = 0) -> str:
+    """Return captured IP Logger hits, newest first.
+
+    Args:
+        limit: Maximum hits to return (1-1000)
+        offset: Result offset for pagination
+    """
+    engine = _get_ip_logger()
+    hits = list(reversed(engine.hits))
+    offset = _clamp_int(offset, 0, max(0, len(hits)))
+    limit = _clamp_int(limit, 1, 1000)
+    page = hits[offset : offset + limit]
+    return _extract_json(
+        {
+            "total": len(hits),
+            "offset": offset,
+            "limit": limit,
+            "hits": page,
+        }
+    )
+
+
+# ── Proxy / Downloads ─────────────────────────────────────────────────
+
+
+def _proxy_file() -> Path:
+    return Path.home() / ".skyfall" / "proxies.txt"
+
+
+def _read_proxy_lines() -> list[str]:
+    path = _proxy_file()
+    try:
+        return [
+            line.strip()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+    except OSError:
+        return []
+
+
+@mcp.tool()
+def skyfall_proxy_list(reveal: bool = False) -> str:
+    """List proxies from ~/.skyfall/proxies.txt.
+
+    Args:
+        reveal: Return full proxy URLs including credentials (default false)
+    """
+    proxies = _read_proxy_lines()
+    return _extract_json(
+        {
+            "file": str(_proxy_file()),
+            "count": len(proxies),
+            "proxies": proxies if reveal else [_redact_proxy(p) for p in proxies],
+        }
+    )
+
+
+@mcp.tool()
+def skyfall_proxy_get(reveal: bool = False) -> str:
+    """Return the proxy SkyFall would use (system proxy or first configured).
+
+    Args:
+        reveal: Return the full proxy URL including credentials
+    """
+    source = "none"
+    proxy = None
+    if _settings.get("use_system_proxy") or _settings.get("telegram_use_proxy"):
+        try:
+            from src.modules.system_proxy import get_system_proxy
+
+            proxy = get_system_proxy()
+            source = "system"
+        except Exception:
+            proxy = None
+    if not proxy:
+        proxy = _first_proxy_from_file()
+        source = "file" if proxy else "none"
+    return _extract_json(
+        {
+            "source": source,
+            "proxy": (proxy if reveal or not proxy else _redact_proxy(proxy)),
+        }
+    )
+
+
+@mcp.tool()
+def skyfall_proxy_save(proxies: str) -> str:
+    """Replace the proxy list in ~/.skyfall/proxies.txt.
+
+    Args:
+        proxies: Newline-separated proxy URLs (comments with # are allowed)
+    """
+    import tempfile
+
+    text = str(proxies or "").replace("\x00", "")
+    lines = [line.rstrip() for line in text.splitlines()]
+    path = _proxy_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write("\n".join(lines).strip() + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        restrict_file(path)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+    return _extract_json(
+        {"saved": True, "file": str(path), "count": len(_read_proxy_lines())}
+    )
+
+
+@mcp.tool()
+def skyfall_system_proxy_get(reveal: bool = False) -> str:
+    """Read the operating-system proxy configuration."""
+    from src.modules.system_proxy import get_system_proxy
+
+    proxy = get_system_proxy()
+    return _extract_json(
+        {
+            "proxy": proxy if reveal or not proxy else _redact_proxy(proxy),
+            "configured": bool(proxy),
+        }
+    )
+
+
+@mcp.tool()
+async def skyfall_download(
+    url: str,
+    dest_dir: str = "",
+    proxy: str = "",
+    use_proxy: bool = False,
+) -> str:
+    """Download a file, GitHub repository, or YouTube media.
+
+    Args:
+        url: HTTP(S) URL, GitHub repository URL, or YouTube URL
+        dest_dir: Destination directory (default ~/.skyfall/data/downloads)
+        proxy: Explicit proxy URL
+        use_proxy: Use the configured SkyFall proxy when ``proxy`` is empty
+    """
+    from src.modules.downloader import DownloadManager
+
+    destination = Path(
+        dest_dir or (Path.home() / ".skyfall" / "data" / "downloads")
+    ).expanduser()
+    destination = destination.resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    if not destination.is_dir():
+        return _extract_json({"error": "Destination is not a directory"})
+
+    proxy_url = str(proxy or "").strip() or (_default_proxy() if use_proxy else None)
+    logs: list[str] = []
+    progress: list[dict] = []
+
+    def log(message) -> None:
+        logs.append(str(message))
+
+    def on_progress(done, total, percent) -> None:
+        progress.append(
+            {
+                "downloaded": done,
+                "total": total,
+                "percent": percent,
+            }
+        )
+
+    try:
+        path = await DownloadManager().download(
+            url,
+            str(destination),
+            proxy=proxy_url,
+            log_callback=log,
+            progress_callback=on_progress,
+        )
+    except Exception as exc:
+        return _extract_json({"error": str(exc), "logs": logs[-200:]})
+    return _extract_json(
+        {
+            "url": url,
+            "path": path,
+            "dest_dir": str(destination),
+            "logs": logs[-200:],
+            "progress": progress[-100:],
+        }
+    )
+
+
+# ── Metadata cleaning ─────────────────────────────────────────────────
+
+
+@mcp.tool()
+def skyfall_metadata_formats() -> str:
+    """List file extensions supported by the metadata cleaner."""
+    from src.modules.metadata_cleaner import METADATA_SUPPORTED_EXTENSIONS
+
+    return _extract_json(
+        {
+            "count": len(METADATA_SUPPORTED_EXTENSIONS),
+            "extensions": sorted(METADATA_SUPPORTED_EXTENSIONS),
+        }
+    )
+
+
+@mcp.tool()
+async def skyfall_metadata_remove(filepath: str, backup: bool = False) -> str:
+    """Strip metadata from a supported file in place.
+
+    Args:
+        filepath: Path to the file (inside the investigation root)
+        backup: Keep a ``.bak`` copy before modifying the file
+    """
+    from src.modules.metadata_cleaner import (
+        METADATA_SUPPORTED_EXTENSIONS,
+        remove_metadata,
+    )
+
+    try:
+        path = _resolve_investigation_file(filepath)
+    except Exception as exc:
+        return _extract_json({"error": str(exc)})
+    if path.suffix.lower() not in METADATA_SUPPORTED_EXTENSIONS:
+        return _extract_json(
+            {
+                "error": f"Unsupported extension: {path.suffix or '(none)'}",
+                "supported": sorted(METADATA_SUPPORTED_EXTENSIONS),
+            }
+        )
+
+    backup_path = ""
+    if backup:
+        import shutil
+
+        candidate = path.with_name(path.name + ".bak")
+        counter = 1
+        while candidate.exists():
+            candidate = path.with_name(f"{path.name}.{counter}.bak")
+            counter += 1
+        shutil.copy2(path, candidate)
+        backup_path = str(candidate)
+
+    size_before = path.stat().st_size
+    try:
+        removed = await anyio.to_thread.run_sync(lambda: remove_metadata(str(path)))
+    except Exception as exc:
+        return _extract_json({"error": str(exc), "backup": backup_path})
+    size_after = path.stat().st_size if path.exists() else 0
+    return _extract_json(
+        {
+            "file": str(path),
+            "removed": bool(removed),
+            "size_before": size_before,
+            "size_after": size_after,
+            "backup": backup_path,
+        }
+    )
+
+
 # ── Dorking ────────────────────────────────────────────────────────────────
 
 
@@ -1638,6 +3709,55 @@ async def skyfall_dorking_search(dork: str, use_searxng: bool = False) -> str:
 
     de = DorksSearchEngine()
     return await de.search_dork(dork, use_searxng=use_searxng)
+
+
+def _google_dorks_db():
+    from src.modules.google_dorks import GoogleDorksDB
+
+    database = GoogleDorksDB()
+    database.dorks_db_path = str(
+        Path(__file__).resolve().parent.parent / "data" / "dorks.json"
+    )
+    return database
+
+
+@mcp.tool()
+def skyfall_dork_categories() -> str:
+    """List the categories in SkyFall's bundled Google dorks database."""
+    database = _google_dorks_db()
+    try:
+        categories = database.get_all_categories()
+    except (FileNotFoundError, ValueError) as exc:
+        return _extract_json({"error": str(exc)})
+    return _extract_json({"count": len(categories), "categories": categories})
+
+
+@mcp.tool()
+def skyfall_dork_category(category: str, limit: int = 100, offset: int = 0) -> str:
+    """Return ready-to-use dorks from one bundled category.
+
+    Args:
+        category: Category name from skyfall_dork_categories
+        limit: Maximum dorks to return (1-1000)
+        offset: Result offset for pagination
+    """
+    database = _google_dorks_db()
+    try:
+        dorks = database.get_dorks_by_category(category)
+    except (FileNotFoundError, ValueError) as exc:
+        return _extract_json({"error": str(exc)})
+    offset = _clamp_int(offset, 0, max(0, len(dorks)))
+    limit = _clamp_int(limit, 1, 1000)
+    page = dorks[offset : offset + limit]
+    return _extract_json(
+        {
+            "category": category,
+            "total": len(dorks),
+            "offset": offset,
+            "limit": limit,
+            "dorks": page,
+        }
+    )
 
 
 # ── Graph (requires GUI) ──────────────────────────────────────────────────────
@@ -2004,7 +4124,274 @@ async def skyfall_graph_export_image(filepath: str) -> str:
     return await _graph_bridge_send(bridge, "export_image", filepath)
 
 
+@mcp.tool()
+async def skyfall_graph_transforms(node_id: str = "", entity_type: str = "") -> str:
+    """List graph transforms available for a node or an entity type.
+
+    Built-in transforms cover domain, IP, username, email, phone, crypto,
+    MAC, URL, ASN and other entity types; user plugins from
+    ``~/.skyfall/transforms`` are included automatically.
+
+    Args:
+        node_id: List transforms for this graph node (recommended)
+        entity_type: List transforms for a type when no node id is given
+    """
+    if not _graph_bridge_available():
+        return _graph_not_available_bridge()
+    bridge = _graph_bridge()
+    if bridge is None:
+        return _graph_not_available_bridge()
+    return await _graph_bridge_send(bridge, "list_transforms", node_id, entity_type)
+
+
+@mcp.tool()
+async def skyfall_graph_run_transform(node_id: str, transform: str) -> str:
+    """Run a graph transform on a node and materialise the result as children.
+
+    Use ``skyfall_graph_transforms`` to discover transform names. Slow network
+    handlers run outside the UI thread; the resulting child nodes and edges are
+    added to the graph in one undoable step.
+
+    Args:
+        node_id: ID of the source node
+        transform: Transform name, e.g. "Shodan Host Lookup"
+    """
+    if not _graph_bridge_available():
+        return _graph_not_available_bridge()
+    bridge = _graph_bridge()
+    if bridge is None:
+        return _graph_not_available_bridge()
+    return await _graph_bridge_send(bridge, "run_transform", node_id, transform)
+
+
 # ── Case Management ──────────────────────────────────────────────────────────
+
+_CASE_CATEGORIES = {
+    "domains",
+    "telegram",
+    "username",
+    "email",
+    "social",
+    "reddit",
+    "leaks",
+    "geo",
+    "archive",
+    "github",
+    "shodan",
+    "phone",
+    "mac",
+    "wifi",
+    "blockchain",
+    "files",
+    "steganography",
+    "reports",
+    "dorking",
+    "downloads",
+    "graph",
+}
+
+
+@mcp.tool()
+def skyfall_case_create(name: str, path: str = "") -> str:
+    """Create a new investigation case with the standard category folders.
+
+    Args:
+        name: Case name (used as the folder name under ~/.skyfall/data)
+        path: Optional custom folder inside ~/.skyfall/data
+    """
+    try:
+        if path:
+            case_dir = Path(path).expanduser().resolve()
+            if not case_dir.is_relative_to(_case_root()):
+                return _extract_json(
+                    {"error": "Case path must be inside ~/.skyfall/data"}
+                )
+            if not case_dir.name or case_dir.name in {".", ".."}:
+                return _extract_json({"error": "Invalid case path"})
+            name = case_dir.name
+        else:
+            case_dir = _case_dir(name)
+        case_dir.mkdir(parents=True, exist_ok=True)
+        for category in sorted(_CASE_CATEGORIES):
+            (case_dir / category).mkdir(exist_ok=True)
+    except (OSError, ValueError) as exc:
+        return _extract_json({"error": str(exc)})
+    return _extract_json(
+        {
+            "name": name,
+            "path": str(case_dir),
+            "categories": sorted(_CASE_CATEGORIES),
+        }
+    )
+
+
+def _safe_case_filename(filename: str) -> str:
+    import re
+
+    raw = str(filename or "").strip()
+    if not raw:
+        raise ValueError("Filename is required")
+    basename = Path(raw).name
+    if basename in {"", ".", ".."} or "\\" in raw or "/" in raw:
+        raise ValueError("Invalid filename")
+    if not re.fullmatch(r"[A-Za-z0-9._ -]{1,128}", basename):
+        raise ValueError(
+            "Filename may only contain letters, digits, spaces, dots, "
+            "underscores and hyphens"
+        )
+    if not Path(basename).suffix:
+        basename += ".md"
+    return basename
+
+
+@mcp.tool()
+def skyfall_case_save(
+    name: str,
+    category: str,
+    filename: str,
+    content: str,
+    append: bool = False,
+) -> str:
+    """Save text content into a case category folder.
+
+    Args:
+        name: Case folder name
+        category: Category folder (domains, email, reports, graph, ...)
+        filename: File name; .md is added when no extension is given
+        content: UTF-8 text content
+        append: Append instead of overwriting
+    """
+    category = str(category or "").strip()
+    if category not in _CASE_CATEGORIES:
+        return _extract_json(
+            {
+                "error": f"Unknown category: {category}",
+                "categories": sorted(_CASE_CATEGORIES),
+            }
+        )
+    try:
+        case_dir = _case_dir(name, must_exist=True)
+        filename = _safe_case_filename(filename)
+        target = (case_dir / category / filename).resolve()
+        if not target.is_relative_to(case_dir):
+            raise ValueError("Invalid target path")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("a" if append else "w", encoding="utf-8") as stream:
+            stream.write(str(content or ""))
+    except (OSError, ValueError) as exc:
+        return _extract_json({"error": str(exc)})
+    return _extract_json(
+        {
+            "case": name,
+            "category": category,
+            "file": str(target),
+            "bytes": target.stat().st_size,
+            "appended": bool(append),
+        }
+    )
+
+
+@mcp.tool()
+def skyfall_case_read(name: str, category: str, filename: str) -> str:
+    """Read a saved text file from a case category folder."""
+    category = str(category or "").strip()
+    if category not in _CASE_CATEGORIES:
+        return _extract_json({"error": f"Unknown category: {category}"})
+    try:
+        case_dir = _case_dir(name, must_exist=True)
+        filename = _safe_case_filename(filename)
+        target = (case_dir / category / filename).resolve()
+        if not target.is_relative_to(case_dir):
+            raise ValueError("Invalid target path")
+        if not target.is_file():
+            raise FileNotFoundError(f"File not found: {filename}")
+        content = target.read_text(encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        return _extract_json({"error": str(exc)})
+    return _extract_json(
+        {
+            "case": name,
+            "category": category,
+            "file": str(target),
+            "content": content,
+        }
+    )
+
+
+@mcp.tool()
+def skyfall_settings_get(mask: bool = True) -> str:
+    """Return SkyFall settings (secrets masked by default).
+
+    Args:
+        mask: Mask API keys/tokens in the response (default true)
+    """
+    merged = dict(_SETTINGS_DEFAULTS)
+    merged.update(_settings)
+    return _extract_json(_mask_settings(merged, mask))
+
+
+@mcp.tool()
+def skyfall_settings_set(updates: str) -> str:
+    """Update SkyFall settings and persist them to ~/.skyfall/settings.json.
+
+    Args:
+        updates: JSON object with setting names and values, e.g.
+                 {"shodan_api_key": "...", "use_system_proxy": true}
+    """
+    try:
+        parsed = json.loads(updates)
+    except json.JSONDecodeError as exc:
+        return _extract_json({"error": f"updates must be JSON: {exc}"})
+    if not isinstance(parsed, dict):
+        return _extract_json({"error": "updates must be a JSON object"})
+
+    unknown = sorted(set(parsed) - _SETTINGS_KEYS)
+    if unknown:
+        return _extract_json({"error": f"Unknown setting(s): {', '.join(unknown)}"})
+
+    cleaned: dict = {}
+    for key, value in parsed.items():
+        default = _SETTINGS_DEFAULTS[key]
+        if isinstance(default, bool):
+            if isinstance(value, str):
+                lowered = value.strip().lower()
+                if lowered not in {"true", "false", "1", "0", "yes", "no"}:
+                    return _extract_json({"error": f"{key} must be a boolean"})
+                value = lowered in {"true", "1", "yes"}
+            elif not isinstance(value, bool):
+                return _extract_json({"error": f"{key} must be a boolean"})
+        elif key == "font_size_pt":
+            value = _clamp_int(value, 6, 24)
+        elif key == "trusted_proxies":
+            if isinstance(value, str):
+                value = _split_csv(value)
+            elif isinstance(value, list):
+                value = [str(item).strip() for item in value if str(item).strip()]
+            else:
+                return _extract_json(
+                    {"error": "trusted_proxies must be a list or CSV string"}
+                )
+        else:
+            value = "" if value is None else str(value)
+        cleaned[key] = value
+
+    try:
+        merged = _save_settings_file(cleaned)
+    except Exception as exc:
+        return _extract_json({"error": f"Could not save settings: {exc}"})
+
+    global _TRANSFORM_MODULES
+    _TRANSFORM_MODULES = None
+    if "ollama_model" in cleaned:
+        _ollama.set_model(cleaned["ollama_model"])
+    if "ip2locationio_api_key" in cleaned and _IP_LOGGER is not None:
+        _IP_LOGGER.set_api_key(cleaned["ip2locationio_api_key"])
+    return _extract_json(
+        {
+            "saved": sorted(cleaned),
+            "settings": _mask_settings({**dict(_SETTINGS_DEFAULTS), **merged}, True),
+        }
+    )
 
 
 @mcp.tool()
@@ -2122,28 +4509,48 @@ def skyfall_generate_report(data: str, language: str = "Russian") -> str:
 def resource_modules() -> str:
     """List all available MCP tools/modules in SkyFall."""
     tools = [
-        "Domain Analysis: skyfall_domain_* (16 tools: ip, dns, whois, ssl, headers, "
-        "web_stack, nmap, waf, malware, threat_intel, js_secrets, subdomains, "
-        "robots, security_txt, social_tags) + skyfall_ip_domains",
+        "Domain/IP Analysis: skyfall_domain_* (DNS, WHOIS, TLS, WAF, subdomains, "
+        "cookies, certificate transparency, hosts, JS secrets), skyfall_ip_domains, "
+        "skyfall_reverse_whois, skyfall_reverse_whois_query, skyfall_ip_security, "
+        "skyfall_ip_ip2location",
+        "Shodan: skyfall_shodan_* (host, search, count, facets, filters, tokens, "
+        "queries, domain info, honeyscore, exploits, scans, alerts, catalog)",
         "Username Search: skyfall_username_search, skyfall_maigret_search, "
         "skyfall_username_merged (confirmed by both engines)",
-        "Social: skyfall_social_search (Bluesky/Mastodon), skyfall_instagram_profile",
+        "Social: skyfall_social_search, skyfall_bluesky_*, skyfall_mastodon_*, "
+        "skyfall_instagram_profile",
+        "Telegram: skyfall_telegram_* (OSINT id/username/bot token, analyzer "
+        "channels/graph/run/start, downloader and avatar jobs)",
         "Reddit OSINT: skyfall_reddit_* (report, posts, comments, removed, "
         "identifiers, activity, affiliations, archive_search)",
         "Email Search: skyfall_email_* (IntelX, HIBP, combined, headers/EML)",
-        "Leaks: skyfall_leak_check, skyfall_infostealer_search (Hudson Rock)",
+        "Leaks: skyfall_leak_check, skyfall_infostealer_search, skyfall_leakcheck, "
+        "skyfall_hibp, skyfall_dehashed",
         "Geo: skyfall_geo_sun_shadow, skyfall_shadow_geolocate, skyfall_firms_fires, "
-        "skyfall_gdacs_disasters",
-        "Archive: skyfall_archive_url, skyfall_archive_snapshots, skyfall_archive_save",
+        "skyfall_gdacs_disasters, skyfall_geo_report",
+        "Archive: skyfall_archive_url, skyfall_archive_availability, "
+        "skyfall_archive_today, skyfall_archive_check, skyfall_archive_snapshots, "
+        "skyfall_archive_save",
         "Phone OSINT: skyfall_phone_* (parse, reverse lookup, leaks, 7tel.ru)",
         "GitHub OSINT: skyfall_github_* (user, repos, commits, secrets, dork)",
         "Blockchain: skyfall_blockchain_search (10 chains)",
-        "MAC Geolocation: skyfall_mac_locate (5 providers)",
+        "MAC: skyfall_mac_locate (5 providers), skyfall_mac_vendor (OUI vendor)",
+        "Wi-Fi: skyfall_wifi_database_search (configured WiGLE DB; BSSID/SSID; "
+        "passwords omitted), skyfall_wifi_map_* (public hotspot map)",
+        "Camera Inventory: skyfall_camera_inventory (camlist.net, cached)",
+        "IP Logger: skyfall_ip_logger_* (templates, start/stop, status, hits)",
+        "Proxy / Downloads: skyfall_proxy_*, skyfall_system_proxy_get, "
+        "skyfall_download",
         "File Analysis: skyfall_file_* (info, metadata, VT, tail, strings)",
+        "Metadata: skyfall_metadata_formats, skyfall_metadata_remove",
         "Steganography: skyfall_steganography_* (LSB, spectral, EOI, tail, ELA, full)",
-        "Dorking: skyfall_dorking_search (DDG/SearXNG)",
-        "Graph: skyfall_graph_* (nodes/edges, TG import, PNG/SVG export, GUI)",
-        "Cases: skyfall_cases_*, skyfall_case_get",
+        "Dorking: skyfall_dorking_search (DDG/SearXNG), skyfall_dork_categories, "
+        "skyfall_dork_category",
+        "Graph: skyfall_graph_* (nodes/edges, TG import, transforms, "
+        "PNG/SVG export, GUI)",
+        "Cases: skyfall_cases_list, skyfall_case_get, skyfall_case_create, "
+        "skyfall_case_save, skyfall_case_read",
+        "Settings: skyfall_settings_get, skyfall_settings_set",
         "Report: skyfall_generate_report (via Ollama)",
         "Ollama: skyfall_ollama_* (list, set model, set URL)",
     ]

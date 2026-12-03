@@ -378,7 +378,15 @@ class WifiMapController:
                 for h in published
             ]
             out += self._table(
-                ["SSID", "SECURITY", "PASSWORD", "LAST SEEN", "LOCATION", "COORDS", "MAC"],
+                [
+                    "SSID",
+                    "SECURITY",
+                    "PASSWORD",
+                    "LAST SEEN",
+                    "LOCATION",
+                    "COORDS",
+                    "MAC",
+                ],
                 rows,
                 [24, 9, 14, 10, 22, 18, 32],
             )
@@ -393,7 +401,7 @@ class WifiMapController:
                 self._seen(h),
                 self._location(h),
                 self._coords(h),
-                h.get("bssid") or h.get("mac") or "unknown"
+                h.get("bssid") or h.get("mac") or "unknown",
             )
             for h in others
         ]

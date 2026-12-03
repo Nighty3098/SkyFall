@@ -12,8 +12,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from src import graph_bridge  # noqa: E402
+from src.controllers.graph_transform_controller import (
+    GraphTransformController,  # noqa: E402
+)
 from src.graph_bridge import GraphBridgeServer  # noqa: E402
 from src.libs.graph_lib import EdgeItem, GraphWidget, NodeItem  # noqa: E402
+from src.transforms import ChildNodeDef, TransformDef, TransformResult  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
 
@@ -284,6 +288,129 @@ class GraphBridgeServerTest(unittest.TestCase):
             self.assertEqual(self.server._clients, {})
             self.assertEqual(client.recv(1), b"")
             client.close()
+
+
+class _FakeTransformRegistry:
+    def __init__(self, transforms):
+        self._transforms = transforms
+
+    def get_transforms(self, entity_type):
+        return [
+            transform
+            for transform in self._transforms
+            if entity_type in transform.input_types
+        ]
+
+    def get_all_types(self):
+        return sorted(
+            {etype for transform in self._transforms for etype in transform.input_types}
+        )
+
+
+class GraphBridgeTransformTest(unittest.TestCase):
+    def setUp(self):
+        self.gw = GraphWidget()
+        self.server = GraphBridgeServer()
+        self.server._graph_widget = self.gw
+        self.server._node_item_cls = NodeItem
+        self.controller = GraphTransformController(self.gw, {}, plugin_dir=None)
+        self.controller._registry = _FakeTransformRegistry(
+            [
+                TransformDef(
+                    name="Fake Lookup",
+                    description="Fake transform for bridge tests",
+                    input_types=["Domain"],
+                    output_type="Custom",
+                    relationship="related_to",
+                    handler=self._handler,
+                )
+            ]
+        )
+        self.server._transform_controller = self.controller
+
+    def tearDown(self):
+        self.server.stop()
+
+    async def _handler(self, value, modules):
+        return TransformResult(
+            children=[
+                ChildNodeDef(
+                    title=f"child of {value}",
+                    entity_type="Custom",
+                    content=value,
+                    evidence=["https://example.com"],
+                )
+            ],
+            content="ok",
+            evidence=["https://example.com"],
+        )
+
+    def _add_domain(self):
+        return self.server._add_node({"title": "example.com", "entity_type": "domain"})[
+            "node_id"
+        ]
+
+    def test_list_transforms_for_node(self):
+        node_id = self._add_domain()
+        listing = self.server._list_transforms({"node_id": node_id})
+        self.assertEqual(listing["entity_type"], "Domain")
+        self.assertEqual(
+            [item["name"] for item in listing["transforms"]], ["Fake Lookup"]
+        )
+
+    def test_list_transforms_for_entity_type_and_all_types(self):
+        by_type = self.server._list_transforms({"entity_type": "Domain"})
+        self.assertEqual(by_type["entity_type"], "Domain")
+        self.assertEqual(len(by_type["transforms"]), 1)
+        all_types = self.server._list_transforms({})
+        self.assertEqual(list(all_types["entity_types"]), ["Domain"])
+
+    def test_list_transforms_requires_controller(self):
+        self.server._transform_controller = None
+        self.assertIn("error", self.server._list_transforms({}))
+
+    def test_run_transform_materializes_children(self):
+        node_id = self._add_domain()
+        with mock.patch.object(
+            self.server,
+            "_invoke_on_main",
+            side_effect=lambda func, *args: func(*args),
+        ):
+            result = self.server._run_transform(
+                {"node_id": node_id, "transform": "Fake Lookup"}
+            )
+        self.assertEqual(result["created"], 1)
+        self.assertEqual(result["children"][0]["title"], "child of example.com")
+
+        nodes = [item for item in self.gw._scene.items() if isinstance(item, NodeItem)]
+        edges = [item for item in self.gw._scene.items() if isinstance(item, EdgeItem)]
+        self.assertEqual(len(nodes), 2)
+        self.assertEqual(len(edges), 1)
+        child = next(node for node in nodes if node.id != node_id)
+        self.assertEqual(child.title, "child of example.com")
+        self.assertEqual(child.evidence, ["https://example.com"])
+        self.assertEqual(edges[0].relationship_type, "related_to")
+
+    def test_client_run_transform_uses_extended_timeout(self):
+        from src.graph_bridge import TRANSFORM_TIMEOUT, GraphBridgeClient
+
+        client = GraphBridgeClient(token="test-token")
+        with mock.patch.object(client, "send", return_value={}) as send:
+            client.run_transform("node-id", "Fake Lookup")
+        self.assertEqual(send.call_args.kwargs["timeout"], TRANSFORM_TIMEOUT)
+
+    def test_run_transform_rejects_unknown_transform(self):
+        node_id = self._add_domain()
+        with mock.patch.object(
+            self.server,
+            "_invoke_on_main",
+            side_effect=lambda func, *args: func(*args),
+        ):
+            result = self.server._run_transform(
+                {"node_id": node_id, "transform": "Missing"}
+            )
+        self.assertIn("error", result)
+        self.assertIn("Missing", result["error"])
 
 
 if __name__ == "__main__":

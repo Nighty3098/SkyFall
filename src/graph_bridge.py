@@ -1,3 +1,5 @@
+import asyncio
+import inspect
 import json
 import socket
 import struct
@@ -15,6 +17,7 @@ MAX_CLIENTS = 16
 CLIENT_READ_TIMEOUT = 10.0
 FRAME_READ_TIMEOUT = 10.0
 MAIN_THREAD_INVOKE_TIMEOUT = 15.0
+TRANSFORM_TIMEOUT = 300.0
 
 
 def _recv_exact(
@@ -49,8 +52,8 @@ def _send_msg(sock: socket.socket, data: dict):
     sock.sendall(struct.pack("!I", len(raw)) + raw)
 
 
-def _recv_msg(sock: socket.socket) -> dict | None:
-    deadline = time.monotonic() + FRAME_READ_TIMEOUT
+def _recv_msg(sock: socket.socket, timeout: float | None = None) -> dict | None:
+    deadline = time.monotonic() + (FRAME_READ_TIMEOUT if timeout is None else timeout)
     header = _recv_exact(sock, 4, deadline)
     if header is None:
         return None
@@ -97,6 +100,8 @@ class GraphBridgeServer:
     def __init__(self):
         self._graph_widget = None
         self._node_item_cls = None
+        self._transform_controller = None
+        self._loop = None
         self._server_sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
         self._running = False
@@ -106,11 +111,22 @@ class GraphBridgeServer:
         self._client_lock = threading.Lock()
         self._clients: dict[socket.socket, threading.Thread] = {}
 
-    def start(self, graph_widget, node_item_cls, token: str = ""):
+    def start(
+        self,
+        graph_widget,
+        node_item_cls,
+        token: str = "",
+        transform_controller=None,
+    ):
         from PySide6.QtCore import QObject, Signal, Slot
 
         self._graph_widget = graph_widget
         self._node_item_cls = node_item_cls
+        self._transform_controller = transform_controller
+        try:
+            self._loop = asyncio.get_running_loop()
+        except RuntimeError:
+            self._loop = None
         self._token = token or read_token()
 
         class Worker(QObject):
@@ -273,6 +289,10 @@ class GraphBridgeServer:
                 return self._invoke_on_main(self._import_dict, msg)
             if action == "export_image":
                 return self._invoke_on_main(self._export_image, msg)
+            if action == "list_transforms":
+                return self._invoke_on_main(self._list_transforms, msg)
+            if action == "run_transform":
+                return self._run_transform(msg)
             return {"error": f"Unknown action: {action}"}
         except Exception as e:
             logger.error(f"Graph bridge dispatch error: {e}")
@@ -741,6 +761,183 @@ class GraphBridgeServer:
         except Exception as e:
             return {"error": str(e)}
 
+    @staticmethod
+    def _transform_payload(transforms) -> list[dict]:
+        return [
+            {
+                "name": transform.name,
+                "description": transform.description,
+                "input_types": list(transform.input_types),
+                "output_type": transform.output_type,
+                "relationship": transform.relationship,
+                "use_content": bool(transform.use_content),
+            }
+            for transform in transforms
+        ]
+
+    def _list_transforms(self, msg: dict) -> dict:
+        from types import SimpleNamespace
+
+        controller = self._transform_controller
+        if controller is None:
+            return {
+                "error": "Graph transforms are not available. "
+                "Start SkyFall from the GUI with MCP support enabled."
+            }
+        node_id = str(msg.get("node_id", "") or "")
+        if node_id:
+            node = self._find_node(node_id)
+            if node is None:
+                return {"error": "Node not found"}
+            return {
+                "node_id": node.id,
+                "entity_type": node.entity_type,
+                "transforms": self._transform_payload(controller.get_transforms(node)),
+            }
+        entity_type = str(msg.get("entity_type", "") or "")
+        if entity_type:
+            probe = SimpleNamespace(entity_type=entity_type)
+            return {
+                "entity_type": entity_type,
+                "transforms": self._transform_payload(controller.get_transforms(probe)),
+            }
+        return {
+            "entity_types": {
+                etype: self._transform_payload(
+                    controller.get_transforms(SimpleNamespace(entity_type=etype))
+                )
+                for etype in controller.get_all_types()
+            }
+        }
+
+    def _prepare_transform(self, msg: dict) -> dict:
+        from src.transforms.helpers import _transform_input
+
+        controller = self._transform_controller
+        if controller is None:
+            return {"error": "Graph transforms are not available"}
+        node = self._find_node(str(msg.get("node_id", "") or ""))
+        if node is None:
+            return {"error": "Node not found"}
+        name = str(msg.get("transform", "") or "").strip()
+        transform_def = next(
+            (
+                candidate
+                for candidate in controller.get_transforms(node)
+                if candidate.name == name
+            ),
+            None,
+        )
+        if transform_def is None:
+            return {
+                "error": f"Unknown transform {name!r} for {node.entity_type}",
+                "available": [
+                    candidate.name for candidate in controller.get_transforms(node)
+                ],
+            }
+        if not callable(transform_def.handler):
+            return {"error": f"Transform {name!r} has no handler"}
+
+        title = (node.title or "").strip()
+        content = (node.content or "").strip()
+        input_value = _transform_input(
+            node,
+            node.entity_type,
+            title,
+            content,
+            f"New {node.entity_type}",
+        )
+        if transform_def.use_content and content:
+            input_value = content
+        if not input_value:
+            return {"error": f"Transform {name!r} has no usable input value"}
+        return {
+            "node_id": node.id,
+            "transform": transform_def,
+            "input": input_value,
+        }
+
+    def _run_transform(self, msg: dict) -> dict:
+        from src.transforms.models import coerce_transform_result
+
+        prepared = self._invoke_on_main(self._prepare_transform, msg)
+        if prepared.get("error"):
+            return prepared
+        transform_def = prepared["transform"]
+        try:
+            raw_result = transform_def.handler(
+                prepared["input"], self._transform_controller.modules
+            )
+            if inspect.isawaitable(raw_result):
+                loop = self._loop
+                if loop is not None and loop.is_running():
+                    future = asyncio.run_coroutine_threadsafe(raw_result, loop)
+                    raw_result = future.result(timeout=TRANSFORM_TIMEOUT)
+                else:
+                    raw_result = asyncio.run(raw_result)
+            result = coerce_transform_result(raw_result)
+        except Exception as exc:
+            return {"error": f"{transform_def.name} failed: {exc}"}
+
+        payload = {
+            "content": result.content,
+            "evidence": list(result.evidence),
+            "children": [
+                {
+                    "title": child.title,
+                    "entity_type": child.entity_type,
+                    "content": child.content,
+                    "evidence": list(child.evidence),
+                }
+                for child in result.children
+            ],
+        }
+        return self._invoke_on_main(
+            self._materialize_transform,
+            prepared["node_id"],
+            transform_def.name,
+            payload,
+        )
+
+    def _materialize_transform(
+        self, node_id: str, transform_name: str, payload: dict
+    ) -> dict:
+        from src.transforms.models import ChildNodeDef, TransformResult
+
+        controller = self._transform_controller
+        if controller is None:
+            return {"error": "Graph transforms are not available"}
+        node = self._find_node(node_id)
+        if node is None:
+            return {"error": "Node not found"}
+        transform_def = next(
+            (
+                candidate
+                for candidate in controller.get_transforms(node)
+                if candidate.name == transform_name
+            ),
+            None,
+        )
+        if transform_def is None:
+            return {"error": f"Unknown transform {transform_name!r}"}
+        try:
+            children = [ChildNodeDef(**child) for child in payload.get("children", [])]
+        except TypeError as exc:
+            return {"error": f"Invalid transform result: {exc}"}
+        result = TransformResult(
+            children=children,
+            content=str(payload.get("content", "") or ""),
+            evidence=[str(item) for item in payload.get("evidence", [])],
+        )
+        created = controller.apply_result(node, transform_def, result)
+        return {
+            "transform": transform_name,
+            "node_id": node_id,
+            "created": created,
+            "content": result.content,
+            "children": payload.get("children", []),
+        }
+
     def _find_duplicates(self, msg: dict) -> dict:
         from src.modules.entity_resolution import summarize_groups
 
@@ -849,18 +1046,20 @@ class GraphBridgeClient:
         self._sock: socket.socket | None = None
         self._token = token or read_token()
 
-    def _connect(self) -> socket.socket:
+    def _connect(self, timeout: float = 10.0) -> socket.socket:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(10)
+        sock.settimeout(timeout)
         sock.connect((GRAPH_BRIDGE_HOST, GRAPH_BRIDGE_PORT))
         return sock
 
-    def send(self, msg: dict) -> dict:
+    def send(self, msg: dict, timeout: float = FRAME_READ_TIMEOUT) -> dict:
         msg = {**msg, "token": self._token}
-        sock = self._connect()
+        sock = self._connect(timeout)
         try:
             _send_msg(sock, msg)
-            return _recv_msg(sock) or {"error": "No response from graph bridge"}
+            return _recv_msg(sock, timeout) or {
+                "error": "No response from graph bridge"
+            }
         finally:
             sock.close()
 
@@ -993,3 +1192,22 @@ class GraphBridgeClient:
 
     def export_image(self, path: str) -> dict:
         return self.send({"action": "export_image", "path": path})
+
+    def list_transforms(self, node_id: str = "", entity_type: str = "") -> dict:
+        return self.send(
+            {
+                "action": "list_transforms",
+                "node_id": node_id,
+                "entity_type": entity_type,
+            }
+        )
+
+    def run_transform(self, node_id: str, transform: str) -> dict:
+        return self.send(
+            {
+                "action": "run_transform",
+                "node_id": node_id,
+                "transform": transform,
+            },
+            timeout=TRANSFORM_TIMEOUT,
+        )

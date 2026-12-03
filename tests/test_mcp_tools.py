@@ -10,11 +10,14 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
+
+import requests
 
 import src.skyfall_mcp_server as mcp_mod
 
-EXPECTED_TOOL_COUNT = 98
+EXPECTED_TOOL_COUNT = 181
 
 NEW_TOOLS = [
     "skyfall_domain_whois_history",
@@ -35,6 +38,102 @@ NEW_TOOLS = [
     "skyfall_graph_layout",
     "skyfall_graph_find_duplicates",
     "skyfall_graph_merge_duplicates",
+    "skyfall_mac_vendor",
+    "skyfall_wifi_database_search",
+    # Domain/IP extras
+    "skyfall_domain_cookies",
+    "skyfall_domain_cert_transparency",
+    "skyfall_domain_hosts",
+    "skyfall_ip_ip2location",
+    "skyfall_reverse_whois_query",
+    # Shodan
+    "skyfall_shodan_info",
+    "skyfall_shodan_my_ip",
+    "skyfall_shodan_host",
+    "skyfall_shodan_search",
+    "skyfall_shodan_count",
+    "skyfall_shodan_facets",
+    "skyfall_shodan_filters",
+    "skyfall_shodan_tokens",
+    "skyfall_shodan_queries",
+    "skyfall_shodan_domain_info",
+    "skyfall_shodan_honeyscore",
+    "skyfall_shodan_exploits",
+    "skyfall_shodan_exploits_count",
+    "skyfall_shodan_scan",
+    "skyfall_shodan_scan_status",
+    "skyfall_shodan_scans",
+    "skyfall_shodan_alerts",
+    "skyfall_shodan_create_alert",
+    "skyfall_shodan_delete_alert",
+    "skyfall_shodan_edit_alert",
+    "skyfall_shodan_alert_triggers",
+    "skyfall_shodan_add_alert_notifier",
+    "skyfall_shodan_remove_alert_notifier",
+    "skyfall_shodan_catalog",
+    # Camera inventory / Wi-Fi map
+    "skyfall_camera_inventory",
+    "skyfall_wifi_map_search",
+    "skyfall_wifi_map_bbox",
+    "skyfall_wifi_map_ssid",
+    "skyfall_wifi_map_world",
+    # Social
+    "skyfall_bluesky_profile",
+    "skyfall_bluesky_search",
+    "skyfall_mastodon_lookup",
+    "skyfall_mastodon_search",
+    # Leaks
+    "skyfall_leakcheck",
+    "skyfall_hibp",
+    "skyfall_dehashed",
+    # Geo / archive
+    "skyfall_geo_report",
+    "skyfall_archive_availability",
+    "skyfall_archive_today",
+    "skyfall_archive_check",
+    # Telegram
+    "skyfall_telegram_id_by_username",
+    "skyfall_telegram_username_by_id",
+    "skyfall_telegram_username_by_bot_token",
+    "skyfall_telegram_analyzer_channels",
+    "skyfall_telegram_analyzer_graph",
+    "skyfall_telegram_analyzer_run",
+    "skyfall_telegram_analyzer_start",
+    "skyfall_telegram_downloader_run",
+    "skyfall_telegram_downloader_start",
+    "skyfall_telegram_avatars_run",
+    "skyfall_telegram_avatars_start",
+    "skyfall_telegram_jobs",
+    "skyfall_telegram_job",
+    "skyfall_telegram_job_cancel",
+    # IP Logger
+    "skyfall_ip_logger_templates",
+    "skyfall_ip_logger_select_template",
+    "skyfall_ip_logger_start",
+    "skyfall_ip_logger_stop",
+    "skyfall_ip_logger_status",
+    "skyfall_ip_logger_hits",
+    # Proxy / downloads
+    "skyfall_proxy_list",
+    "skyfall_proxy_get",
+    "skyfall_proxy_save",
+    "skyfall_system_proxy_get",
+    "skyfall_download",
+    # Metadata
+    "skyfall_metadata_formats",
+    "skyfall_metadata_remove",
+    # Dorking
+    "skyfall_dork_categories",
+    "skyfall_dork_category",
+    # Graph transforms
+    "skyfall_graph_transforms",
+    "skyfall_graph_run_transform",
+    # Cases / settings
+    "skyfall_case_create",
+    "skyfall_case_save",
+    "skyfall_case_read",
+    "skyfall_settings_get",
+    "skyfall_settings_set",
 ]
 
 
@@ -207,6 +306,79 @@ class MergedUsernameToolTest(unittest.TestCase):
         data = json.loads(out)
         self.assertEqual(data["confirmed_count"], 1)
         self.assertEqual(data["confirmed"][0]["site"], "GitHub")
+
+
+class UserDatabaseMcpToolTest(unittest.TestCase):
+    def test_wifi_search_uses_configured_database_and_omits_password(self):
+        class FakeWigleDb:
+            def __init__(self, source):
+                self.source = source
+                self.error = None
+
+            def by_bssid(self, query, limit=None):
+                self.query = query
+                self.limit = limit
+                return [
+                    {
+                        "id": "row-1",
+                        "ssid": "Office",
+                        "bssid": query,
+                        "password": "do-not-export",
+                        "lat": 1.0,
+                        "lng": 2.0,
+                    }
+                ]
+
+            def by_ssid(self, query, limit=None):
+                return []
+
+        with (
+            patch.dict(mcp_mod._settings, {"custom_db_wigle": "/tmp/wigle.csv"}),
+            patch("src.modules.wigle_db.WigleDb", FakeWigleDb),
+        ):
+            data = json.loads(mcp_mod.skyfall_wifi_database_search("aa:bb:cc:dd:ee:ff"))
+
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["source"], "configured_wigle_db")
+        self.assertNotIn("password", data["hotspots"][0])
+
+    def test_wifi_search_requires_configured_database(self):
+        with patch.dict(mcp_mod._settings, {"custom_db_wigle": ""}):
+            data = json.loads(mcp_mod.skyfall_wifi_database_search("aa:bb:cc:dd:ee:ff"))
+        self.assertIn("error", data)
+
+    def test_mac_vendor_normalizes_address(self):
+        with patch(
+            "requests.get",
+            return_value=SimpleNamespace(
+                text="Example Inc.", raise_for_status=lambda: None
+            ),
+        ) as get:
+            data = json.loads(mcp_mod.skyfall_mac_vendor("AA-BB-CC-DD-EE-FF"))
+        self.assertEqual(
+            get.call_args.args[0], "https://api.macvendors.com/aa:bb:cc:dd:ee:ff"
+        )
+        self.assertEqual(data["mac"], "aa:bb:cc:dd:ee:ff")
+        self.assertEqual(data["vendor"], "Example Inc.")
+
+    def test_mac_vendor_rejects_invalid_address(self):
+        with patch("requests.get") as get_vendor:
+            data = json.loads(mcp_mod.skyfall_mac_vendor("not-a-mac"))
+        self.assertIn("error", data)
+        get_vendor.assert_not_called()
+
+    def test_mac_vendor_reports_request_errors(self):
+        with patch("requests.get", side_effect=requests.Timeout("offline")):
+            data = json.loads(mcp_mod.skyfall_mac_vendor("aa:bb:cc:dd:ee:ff"))
+        self.assertIn("error", data)
+
+    def test_module_resource_lists_new_tools(self):
+        data = mcp_mod.resource_modules()
+        self.assertIn("skyfall_wifi_database_search", data)
+        self.assertIn("skyfall_mac_vendor", data)
+        self.assertIn("Domain/IP Analysis", data)
+        self.assertIn("Shodan", data)
+        self.assertIn("Telegram", data)
 
 
 if __name__ == "__main__":

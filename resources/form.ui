@@ -75,7 +75,7 @@
          <enum>QTabWidget::TabPosition::North</enum>
         </property>
         <property name="currentIndex">
-         <number>24</number>
+         <number>17</number>
         </property>
         <property name="tabBarAutoHide">
          <bool>true</bool>
@@ -180,6 +180,1070 @@
              </widget>
             </item>
            </layout>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="graphTab">
+         <attribute name="title">
+          <string>GRAPH</string>
+         </attribute>
+         <layout class="QVBoxLayout" name="graphMainLayout">
+          <property name="spacing">
+           <number>8</number>
+          </property>
+          <property name="leftMargin">
+           <number>12</number>
+          </property>
+          <property name="topMargin">
+           <number>12</number>
+          </property>
+          <property name="rightMargin">
+           <number>12</number>
+          </property>
+          <property name="bottomMargin">
+           <number>12</number>
+          </property>
+          <item>
+           <widget class="QSplitter" name="graphSplitter">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <widget class="QWidget" name="entityPanel" native="true">
+             <layout class="QVBoxLayout" name="entityLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QLabel" name="entityPanelCaption">
+                <property name="text">
+                 <string>ENTITY LIBRARY</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLineEdit" name="entitySearchEdit">
+                <property name="placeholderText">
+                 <string>Filter entity types</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="EntityPalette" name="entityPalette" native="true">
+                <property name="minimumSize">
+                 <size>
+                  <width>200</width>
+                  <height>0</height>
+                 </size>
+                </property>
+                <layout class="QVBoxLayout" name="verticalLayout_23">
+                 <property name="spacing">
+                  <number>8</number>
+                 </property>
+                 <property name="leftMargin">
+                  <number>0</number>
+                 </property>
+                 <property name="topMargin">
+                  <number>0</number>
+                 </property>
+                 <property name="rightMargin">
+                  <number>0</number>
+                 </property>
+                 <property name="bottomMargin">
+                  <number>0</number>
+                 </property>
+                </layout>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="graphStatsRelationshipsCaption">
+                <property name="text">
+                 <string>RELATIONSHIPS</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QListWidget" name="graphStatsRelationshipList">
+                <property name="minimumSize">
+                 <size>
+                  <width>0</width>
+                  <height>200</height>
+                 </size>
+                </property>
+                <property name="maximumSize">
+                 <size>
+                  <width>16777215</width>
+                  <height>200</height>
+                 </size>
+                </property>
+                <property name="focusPolicy">
+                 <enum>Qt::FocusPolicy::NoFocus</enum>
+                </property>
+                <property name="horizontalScrollBarPolicy">
+                 <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+                </property>
+                <property name="selectionMode">
+                 <enum>QAbstractItemView::SelectionMode::NoSelection</enum>
+                </property>
+                <property name="iconSize">
+                 <size>
+                  <width>12</width>
+                  <height>12</height>
+                 </size>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="graphStatsEntitiesCaption">
+                <property name="text">
+                 <string>ENTITIES</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QListWidget" name="graphStatsEntityList">
+                <property name="minimumSize">
+                 <size>
+                  <width>0</width>
+                  <height>200</height>
+                 </size>
+                </property>
+                <property name="maximumSize">
+                 <size>
+                  <width>16777215</width>
+                  <height>200</height>
+                 </size>
+                </property>
+                <property name="focusPolicy">
+                 <enum>Qt::FocusPolicy::NoFocus</enum>
+                </property>
+                <property name="horizontalScrollBarPolicy">
+                 <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+                </property>
+                <property name="selectionMode">
+                 <enum>QAbstractItemView::SelectionMode::NoSelection</enum>
+                </property>
+                <property name="iconSize">
+                 <size>
+                  <width>12</width>
+                  <height>12</height>
+                 </size>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </widget>
+            <widget class="QWidget" name="graphCenterPanel" native="true">
+             <layout class="QVBoxLayout" name="graphCenterLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <layout class="QHBoxLayout" name="graphHeaderLayout">
+                <property name="spacing">
+                 <number>8</number>
+                </property>
+                <property name="leftMargin">
+                 <number>0</number>
+                </property>
+                <property name="topMargin">
+                 <number>0</number>
+                </property>
+                <property name="rightMargin">
+                 <number>0</number>
+                </property>
+                <property name="bottomMargin">
+                 <number>0</number>
+                </property>
+                <item>
+                 <widget class="QLabel" name="graphCenterCaption">
+                  <property name="text">
+                   <string>LINK ANALYSIS</string>
+                  </property>
+                  <property name="role" stdset="0">
+                   <string>panelCaption</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <spacer name="graphHeaderSpacer">
+                  <property name="orientation">
+                   <enum>Qt::Orientation::Horizontal</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>40</width>
+                    <height>20</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+                <item>
+                 <widget class="QLabel" name="graphHintLabel">
+                  <property name="text">
+                   <string>Drag entities onto the canvas · scroll to zoom</string>
+                  </property>
+                  <property name="role" stdset="0">
+                   <string>muted</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="graphSearchLayout">
+                <property name="spacing">
+                 <number>8</number>
+                </property>
+                <property name="leftMargin">
+                 <number>0</number>
+                </property>
+                <property name="topMargin">
+                 <number>0</number>
+                </property>
+                <property name="rightMargin">
+                 <number>0</number>
+                </property>
+                <property name="bottomMargin">
+                 <number>0</number>
+                </property>
+                <item>
+                 <widget class="QLineEdit" name="graphSearchEdit">
+                  <property name="placeholderText">
+                   <string>Search nodes...</string>
+                  </property>
+                  <property name="clearButtonEnabled">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="graphClearFilterButton">
+                  <property name="minimumSize">
+                   <size>
+                    <width>150</width>
+                    <height>0</height>
+                   </size>
+                  </property>
+                  <property name="text">
+                   <string>Clear</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QComboBox" name="graphFilterCombo">
+                  <property name="minimumSize">
+                   <size>
+                    <width>150</width>
+                    <height>0</height>
+                   </size>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+              <item>
+               <widget class="GraphWidget" name="graphWidget">
+                <property name="styleSheet">
+                 <string notr="true">border: none;</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="horizontalLayout_12">
+                <property name="sizeConstraint">
+                 <enum>QLayout::SizeConstraint::SetMinimumSize</enum>
+                </property>
+                <property name="topMargin">
+                 <number>0</number>
+                </property>
+                <item>
+                 <widget class="QLabel" name="graphStatsSummary">
+                  <property name="maximumSize">
+                   <size>
+                    <width>16777215</width>
+                    <height>20</height>
+                   </size>
+                  </property>
+                  <property name="text">
+                   <string>0 nodes · 0 edges · 0 evidence</string>
+                  </property>
+                  <property name="alignment">
+                   <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
+                  </property>
+                  <property name="wordWrap">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QLabel" name="graphStatsMeta">
+                  <property name="maximumSize">
+                   <size>
+                    <width>16777215</width>
+                    <height>20</height>
+                   </size>
+                  </property>
+                  <property name="text">
+                   <string>0 of 0 visible · 0 selected · 0 isolated</string>
+                  </property>
+                  <property name="wordWrap">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+             </layout>
+            </widget>
+            <widget class="QWidget" name="verticalWidget" native="true">
+             <property name="minimumSize">
+              <size>
+               <width>0</width>
+               <height>0</height>
+              </size>
+             </property>
+             <property name="maximumSize">
+              <size>
+               <width>16777215</width>
+               <height>16777215</height>
+              </size>
+             </property>
+             <layout class="QVBoxLayout" name="verticalLayout_13">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QLabel" name="selectionPanelCaption">
+                <property name="text">
+                 <string>SELECTION</string>
+                </property>
+                <property name="role" stdset="0">
+                 <string>panelCaption</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="graphNodeTitleCaption">
+                <property name="text">
+                 <string>TITLE</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLineEdit" name="nodeTitleEdit">
+                <property name="placeholderText">
+                 <string>Title</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="graphNodeTypeCaption">
+                <property name="text">
+                 <string>TYPE</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QComboBox" name="nodeTypeCombo"/>
+              </item>
+              <item>
+               <widget class="QLabel" name="graphNodeContentCaption">
+                <property name="text">
+                 <string>CONTENT</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPlainTextEdit" name="nodeContentEdit">
+                <property name="minimumSize">
+                 <size>
+                  <width>250</width>
+                  <height>80</height>
+                 </size>
+                </property>
+                <property name="placeholderText">
+                 <string>Content</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="graphNodeEvidenceCaption">
+                <property name="text">
+                 <string>EVIDENCE</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QListWidget" name="nodeEvidenceList"/>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="nodeEvidenceBtnLayout">
+                <property name="spacing">
+                 <number>8</number>
+                </property>
+                <property name="leftMargin">
+                 <number>0</number>
+                </property>
+                <property name="topMargin">
+                 <number>0</number>
+                </property>
+                <property name="rightMargin">
+                 <number>0</number>
+                </property>
+                <property name="bottomMargin">
+                 <number>0</number>
+                </property>
+                <item>
+                 <widget class="QPushButton" name="nodeEvidenceAddFileBtn">
+                  <property name="text">
+                   <string>Add File</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="nodeEvidenceAddUrlBtn">
+                  <property name="text">
+                   <string>Add URL</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="nodeEvidenceRemoveBtn">
+                  <property name="text">
+                   <string>Remove</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+             </layout>
+            </widget>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="usernameSearchTab">
+         <attribute name="title">
+          <string>USERNAME</string>
+         </attribute>
+         <layout class="QGridLayout" name="gridLayout_8">
+          <property name="leftMargin">
+           <number>12</number>
+          </property>
+          <property name="topMargin">
+           <number>12</number>
+          </property>
+          <property name="rightMargin">
+           <number>12</number>
+          </property>
+          <property name="bottomMargin">
+           <number>12</number>
+          </property>
+          <property name="spacing">
+           <number>8</number>
+          </property>
+          <item row="2" column="0" colspan="2">
+           <widget class="QPlainTextEdit" name="usernameResultsDebug">
+            <property name="placeholderText">
+             <string>Username results (Sherlock + Maigret)</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="0" colspan="2">
+           <layout class="QHBoxLayout" name="horizontalLayout_8">
+            <property name="spacing">
+             <number>8</number>
+            </property>
+            <property name="leftMargin">
+             <number>0</number>
+            </property>
+            <property name="topMargin">
+             <number>0</number>
+            </property>
+            <property name="rightMargin">
+             <number>0</number>
+            </property>
+            <property name="bottomMargin">
+             <number>0</number>
+            </property>
+            <item>
+             <widget class="QLineEdit" name="usernameEdit">
+              <property name="placeholderText">
+               <string>Username</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="searchUsernameButton">
+              <property name="minimumSize">
+               <size>
+                <width>200</width>
+                <height>0</height>
+               </size>
+              </property>
+              <property name="text">
+               <string>Search</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item row="3" column="0" colspan="2">
+           <widget class="QProgressBar" name="usernameSearchProgress">
+            <property name="value">
+             <number>0</number>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="mailToolsTab">
+         <attribute name="title">
+          <string>MAIL</string>
+         </attribute>
+         <layout class="QHBoxLayout" name="horizontalLayout_4">
+          <property name="spacing">
+           <number>8</number>
+          </property>
+          <property name="leftMargin">
+           <number>12</number>
+          </property>
+          <property name="topMargin">
+           <number>12</number>
+          </property>
+          <property name="rightMargin">
+           <number>12</number>
+          </property>
+          <property name="bottomMargin">
+           <number>12</number>
+          </property>
+          <item>
+           <widget class="QSplitter" name="mailSplitter">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <widget class="QWidget" name="mailSettingsSection">
+             <layout class="QVBoxLayout" name="verticalLayout_19">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QLineEdit" name="mailEdit">
+                <property name="placeholderText">
+                 <string>Mail</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="startMailSearchButton">
+                <property name="text">
+                 <string>IntelX Search</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="startHibpCheckButton">
+                <property name="text">
+                 <string>HIBP Check</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="analyzeEmlButton">
+                <property name="text">
+                 <string>EML / Headers</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="emailAccountsButton">
+                <property name="text">
+                 <string>Registered Accounts</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <spacer name="verticalSpacer_6">
+                <property name="orientation">
+                 <enum>Qt::Orientation::Vertical</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>20</width>
+                  <height>40</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+             </layout>
+            </widget>
+            <widget class="QWidget" name="mailDebugSection">
+             <layout class="QVBoxLayout" name="verticalLayout_20">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QSplitter" name="mailDebugSplitter">
+                <property name="orientation">
+                 <enum>Qt::Orientation::Vertical</enum>
+                </property>
+                <widget class="QPlainTextEdit" name="mailSearchDebug">
+                 <property name="plainText">
+                  <string/>
+                 </property>
+                 <property name="placeholderText">
+                  <string>INTELX</string>
+                 </property>
+                </widget>
+                <widget class="QPlainTextEdit" name="hibpDebug">
+                 <property name="plainText">
+                  <string/>
+                 </property>
+                 <property name="placeholderText">
+                  <string>HIBP</string>
+                 </property>
+                </widget>
+                <widget class="QPlainTextEdit" name="emailHeaderDebug">
+                 <property name="plainText">
+                  <string/>
+                 </property>
+                 <property name="placeholderText">
+                  <string>EML HEADERS</string>
+                 </property>
+                </widget>
+                <widget class="QPlainTextEdit" name="emailAccountsDebug">
+                 <property name="plainText">
+                  <string/>
+                 </property>
+                 <property name="placeholderText">
+                  <string>REGISTERED ACCOUNTS</string>
+                 </property>
+                </widget>
+               </widget>
+              </item>
+             </layout>
+            </widget>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="redditOsintTab">
+         <attribute name="title">
+          <string>REDDIT</string>
+         </attribute>
+         <layout class="QHBoxLayout" name="redditHorizontalLayout">
+          <property name="spacing">
+           <number>8</number>
+          </property>
+          <property name="leftMargin">
+           <number>12</number>
+          </property>
+          <property name="topMargin">
+           <number>12</number>
+          </property>
+          <property name="rightMargin">
+           <number>12</number>
+          </property>
+          <property name="bottomMargin">
+           <number>12</number>
+          </property>
+          <item>
+           <widget class="QSplitter" name="redditSplitter">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <widget class="QWidget" name="redditSettingsSection">
+             <layout class="QVBoxLayout" name="redditSettingsLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QLineEdit" name="redditUsernameEdit">
+                <property name="placeholderText">
+                 <string>Reddit username (without u/)</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QComboBox" name="redditSourceCombo">
+                <item>
+                 <property name="text">
+                  <string>Both archives</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>Arctic Shift</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>PullPush</string>
+                 </property>
+                </item>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLineEdit" name="redditSubredditEdit">
+                <property name="placeholderText">
+                 <string>Subreddit filter (optional, without r/)</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLineEdit" name="redditKeywordsEdit">
+                <property name="placeholderText">
+                 <string>Keywords for archive search (optional)</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QComboBox" name="redditNsfwCombo">
+                <item>
+                 <property name="text">
+                  <string>Any</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>Safe only</string>
+                 </property>
+                </item>
+                <item>
+                 <property name="text">
+                  <string>NSFW only</string>
+                 </property>
+                </item>
+               </widget>
+              </item>
+              <item>
+               <widget class="QSpinBox" name="redditMaxPagesSpin">
+                <property name="toolTip">
+                 <string>Maximum archive pages per feed (100 items each)</string>
+                </property>
+                <property name="minimum">
+                 <number>1</number>
+                </property>
+                <property name="maximum">
+                 <number>200</number>
+                </property>
+                <property name="value">
+                 <number>40</number>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="redditFullReportButton">
+                <property name="text">
+                 <string>Full Report</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="redditPostsButton">
+                <property name="text">
+                 <string>Posts</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="redditCommentsButton">
+                <property name="text">
+                 <string>Comments</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="redditRemovedButton">
+                <property name="text">
+                 <string>Removed / Deleted</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="redditIdentifiersButton">
+                <property name="text">
+                 <string>Identifiers</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="redditActivityButton">
+                <property name="text">
+                 <string>Activity &amp; Timezone</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="redditAffiliationsButton">
+                <property name="text">
+                 <string>Subreddits &amp; Tech</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="redditArchiveSearchButton">
+                <property name="text">
+                 <string>Archive Search</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QProgressBar" name="redditProgressBar">
+                <property name="maximum">
+                 <number>100</number>
+                </property>
+                <property name="value">
+                 <number>0</number>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <spacer name="redditVerticalSpacer">
+                <property name="orientation">
+                 <enum>Qt::Orientation::Vertical</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>20</width>
+                  <height>40</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+             </layout>
+            </widget>
+            <widget class="QWidget" name="redditDebugSection">
+             <layout class="QVBoxLayout" name="redditDebugLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QPlainTextEdit" name="redditOsintDebug">
+                <property name="placeholderText">
+                 <string>REDDIT OSINT</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </widget>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="socialToolsTab">
+         <attribute name="title">
+          <string>SOCIAL</string>
+         </attribute>
+         <layout class="QHBoxLayout" name="socialHorizontalLayout">
+          <property name="spacing">
+           <number>8</number>
+          </property>
+          <property name="leftMargin">
+           <number>12</number>
+          </property>
+          <property name="topMargin">
+           <number>12</number>
+          </property>
+          <property name="rightMargin">
+           <number>12</number>
+          </property>
+          <property name="bottomMargin">
+           <number>12</number>
+          </property>
+          <item>
+           <widget class="QSplitter" name="socialSplitter">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <widget class="QWidget" name="socialSettingsSection">
+             <layout class="QVBoxLayout" name="socialSettingsLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QLineEdit" name="socialUsernameEdit">
+                <property name="placeholderText">
+                 <string>Username / handle</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLineEdit" name="socialInstanceEdit">
+                <property name="text">
+                 <string>mastodon.social</string>
+                </property>
+                <property name="placeholderText">
+                 <string>Mastodon instance</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="socialSearchButton">
+                <property name="text">
+                 <string>Search All</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="socialBlueskyButton">
+                <property name="text">
+                 <string>Bluesky</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="socialMastodonButton">
+                <property name="text">
+                 <string>Mastodon</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="socialInstagramButton">
+                <property name="text">
+                 <string>Instagram</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <spacer name="socialVerticalSpacer">
+                <property name="orientation">
+                 <enum>Qt::Orientation::Vertical</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>20</width>
+                  <height>40</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+             </layout>
+            </widget>
+            <widget class="QWidget" name="socialDebugSection">
+             <layout class="QVBoxLayout" name="socialDebugLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QPlainTextEdit" name="socialDebug">
+                <property name="placeholderText">
+                 <string>SOCIAL / MASTODON</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </widget>
+           </widget>
           </item>
          </layout>
         </widget>
@@ -784,11 +1848,73 @@
           </item>
          </layout>
         </widget>
-        <widget class="QWidget" name="usernameSearchTab">
+        <widget class="QWidget" name="ip_logger">
          <attribute name="title">
-          <string>USERNAME</string>
+          <string>IP LOGGER</string>
          </attribute>
-         <layout class="QGridLayout" name="gridLayout_8">
+         <layout class="QGridLayout" name="gridLayout_13">
+          <item row="3" column="0" colspan="3">
+           <widget class="QSplitter" name="ipLoggerSplitter">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <widget class="QPlainTextEdit" name="ipLoggerDebug"/>
+            <widget class="QWebEngineView" name="ipLoggerMap">
+             <property name="url">
+              <url>
+               <string>about:blank</string>
+              </url>
+             </property>
+            </widget>
+           </widget>
+          </item>
+          <item row="1" column="0" colspan="3">
+           <layout class="QHBoxLayout" name="horizontalLayout_3">
+            <property name="topMargin">
+             <number>0</number>
+            </property>
+            <item>
+             <widget class="QComboBox" name="ipLoggerSiteSelector">
+              <property name="minimumSize">
+               <size>
+                <width>200</width>
+                <height>0</height>
+               </size>
+              </property>
+              <property name="toolTip">
+               <string>HTML site served on the port (src/templates or ~/.skyfall/data/www_templates)</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLineEdit" name="ipLoggerPortEdit">
+              <property name="placeholderText">
+               <string>PORT</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="ipLoggerStartButton">
+              <property name="minimumSize">
+               <size>
+                <width>200</width>
+                <height>0</height>
+               </size>
+              </property>
+              <property name="text">
+               <string>START SERVER</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="s4facesTab">
+         <attribute name="title">
+          <string>SEARCH4FACES</string>
+         </attribute>
+         <layout class="QGridLayout" name="gridLayout_10">
           <property name="leftMargin">
            <number>12</number>
           </property>
@@ -804,15 +1930,45 @@
           <property name="spacing">
            <number>8</number>
           </property>
-          <item row="2" column="0" colspan="2">
-           <widget class="QPlainTextEdit" name="usernameResultsDebug">
-            <property name="placeholderText">
-             <string>Username results (Sherlock + Maigret)</string>
-            </property>
+          <item row="2" column="0">
+           <widget class="DropWidget" name="s4fFileDropWidget" native="true">
+            <layout class="QVBoxLayout" name="verticalLayout_24">
+             <property name="spacing">
+              <number>8</number>
+             </property>
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <widget class="QLabel" name="label_9">
+               <property name="minimumSize">
+                <size>
+                 <width>300</width>
+                 <height>0</height>
+                </size>
+               </property>
+               <property name="text">
+                <string>DROP</string>
+               </property>
+               <property name="alignment">
+                <set>Qt::AlignmentFlag::AlignCenter</set>
+               </property>
+              </widget>
+             </item>
+            </layout>
            </widget>
           </item>
-          <item row="0" column="0" colspan="2">
-           <layout class="QHBoxLayout" name="horizontalLayout_8">
+          <item row="3" column="0">
+           <layout class="QHBoxLayout" name="horizontalLayout_11">
             <property name="spacing">
              <number>8</number>
             </property>
@@ -829,63 +1985,27 @@
              <number>0</number>
             </property>
             <item>
-             <widget class="QLineEdit" name="usernameEdit">
-              <property name="placeholderText">
-               <string>Username</string>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QPushButton" name="searchUsernameButton">
+             <widget class="QPushButton" name="runS4FButton">
               <property name="minimumSize">
                <size>
-                <width>200</width>
+                <width>150</width>
                 <height>0</height>
                </size>
               </property>
               <property name="text">
-               <string>Search</string>
+               <string>Run</string>
               </property>
              </widget>
             </item>
            </layout>
           </item>
-          <item row="3" column="0" colspan="2">
-           <widget class="QProgressBar" name="usernameSearchProgress">
-            <property name="value">
-             <number>0</number>
+          <item row="1" column="1" rowspan="3">
+           <widget class="QScrollArea" name="s4fResultsScrollArea">
+            <property name="widgetResizable">
+             <bool>true</bool>
             </property>
-           </widget>
-          </item>
-         </layout>
-        </widget>
-        <widget class="QWidget" name="mailToolsTab">
-         <attribute name="title">
-          <string>MAIL</string>
-         </attribute>
-         <layout class="QHBoxLayout" name="horizontalLayout_4">
-          <property name="spacing">
-           <number>8</number>
-          </property>
-          <property name="leftMargin">
-           <number>12</number>
-          </property>
-          <property name="topMargin">
-           <number>12</number>
-          </property>
-          <property name="rightMargin">
-           <number>12</number>
-          </property>
-          <property name="bottomMargin">
-           <number>12</number>
-          </property>
-          <item>
-           <widget class="QSplitter" name="mailSplitter">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-            <widget class="QWidget" name="mailSettingsSection">
-             <layout class="QVBoxLayout" name="verticalLayout_19">
+            <widget class="QWidget" name="s4fResultsContainer">
+             <layout class="QVBoxLayout" name="verticalLayout_26">
               <property name="spacing">
                <number>8</number>
               </property>
@@ -902,42 +2022,142 @@
                <number>0</number>
               </property>
               <item>
-               <widget class="QLineEdit" name="mailEdit">
+               <layout class="QVBoxLayout" name="s4fResultsLayout">
+                <property name="spacing">
+                 <number>8</number>
+                </property>
+                <property name="leftMargin">
+                 <number>0</number>
+                </property>
+                <property name="topMargin">
+                 <number>0</number>
+                </property>
+                <property name="rightMargin">
+                 <number>0</number>
+                </property>
+                <property name="bottomMargin">
+                 <number>0</number>
+                </property>
+               </layout>
+              </item>
+             </layout>
+            </widget>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QLineEdit" name="s4fSearchEdit">
+            <property name="placeholderText">
+             <string>Search</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="0" rowspan="2">
+           <widget class="QLabel" name="s4fTargetLabel">
+            <property name="minimumSize">
+             <size>
+              <width>400</width>
+              <height>0</height>
+             </size>
+            </property>
+            <property name="maximumSize">
+             <size>
+              <width>400</width>
+              <height>16777215</height>
+             </size>
+            </property>
+            <property name="text">
+             <string/>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="phoneTab">
+         <attribute name="title">
+          <string>PHONE</string>
+         </attribute>
+         <layout class="QHBoxLayout" name="phoneHorizontalLayout">
+          <property name="spacing">
+           <number>8</number>
+          </property>
+          <property name="leftMargin">
+           <number>12</number>
+          </property>
+          <property name="topMargin">
+           <number>12</number>
+          </property>
+          <property name="rightMargin">
+           <number>12</number>
+          </property>
+          <property name="bottomMargin">
+           <number>12</number>
+          </property>
+          <item>
+           <widget class="QSplitter" name="phoneSplitter">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <widget class="QWidget" name="phoneSettingsSection">
+             <layout class="QVBoxLayout" name="phoneSettingsLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>12</number>
+              </property>
+              <property name="topMargin">
+               <number>12</number>
+              </property>
+              <property name="rightMargin">
+               <number>12</number>
+              </property>
+              <property name="bottomMargin">
+               <number>12</number>
+              </property>
+              <item>
+               <widget class="QLineEdit" name="phoneNumberEdit">
                 <property name="placeholderText">
-                 <string>Mail</string>
+                 <string>Phone number (+1234567890)</string>
                 </property>
                </widget>
               </item>
               <item>
-               <widget class="QPushButton" name="startMailSearchButton">
+               <widget class="QLineEdit" name="phoneRegionEdit">
+                <property name="placeholderText">
+                 <string>Region code (US, RU, DE... optional)</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="phoneParseBtn">
                 <property name="text">
-                 <string>IntelX Search</string>
+                 <string>Parse / Validate</string>
                 </property>
                </widget>
               </item>
               <item>
-               <widget class="QPushButton" name="startHibpCheckButton">
+               <widget class="QPushButton" name="phoneLookupBtn">
                 <property name="text">
-                 <string>HIBP Check</string>
+                 <string>Reverse Lookup</string>
                 </property>
                </widget>
               </item>
               <item>
-               <widget class="QPushButton" name="analyzeEmlButton">
+               <widget class="QPushButton" name="phoneLeakBtn">
                 <property name="text">
-                 <string>EML / Headers</string>
+                 <string>Check Leaks</string>
                 </property>
                </widget>
               </item>
               <item>
-               <widget class="QPushButton" name="emailAccountsButton">
+               <widget class="QPushButton" name="phone7telBtn">
                 <property name="text">
-                 <string>Registered Accounts</string>
+                 <string>7tel.ru Search</string>
                 </property>
                </widget>
               </item>
               <item>
-               <spacer name="verticalSpacer_6">
+               <spacer name="phoneVerticalSpacer">
                 <property name="orientation">
                  <enum>Qt::Orientation::Vertical</enum>
                 </property>
@@ -949,550 +2169,36 @@
                 </property>
                </spacer>
               </item>
-             </layout>
-            </widget>
-            <widget class="QWidget" name="mailDebugSection">
-             <layout class="QVBoxLayout" name="verticalLayout_20">
-              <property name="spacing">
-               <number>8</number>
-              </property>
-              <property name="leftMargin">
-               <number>0</number>
-              </property>
-              <property name="topMargin">
-               <number>0</number>
-              </property>
-              <property name="rightMargin">
-               <number>0</number>
-              </property>
-              <property name="bottomMargin">
-               <number>0</number>
-              </property>
               <item>
-               <widget class="QSplitter" name="mailDebugSplitter">
-                <property name="orientation">
-                 <enum>Qt::Orientation::Vertical</enum>
-                </property>
-                <widget class="QPlainTextEdit" name="mailSearchDebug">
-                 <property name="plainText">
-                  <string/>
-                 </property>
-                 <property name="placeholderText">
-                  <string>INTELX</string>
-                 </property>
-                </widget>
-                <widget class="QPlainTextEdit" name="hibpDebug">
-                 <property name="plainText">
-                  <string/>
-                 </property>
-                 <property name="placeholderText">
-                  <string>HIBP</string>
-                 </property>
-                </widget>
-                <widget class="QPlainTextEdit" name="emailHeaderDebug">
-                 <property name="plainText">
-                  <string/>
-                 </property>
-                 <property name="placeholderText">
-                  <string>EML HEADERS</string>
-                 </property>
-                </widget>
-                <widget class="QPlainTextEdit" name="emailAccountsDebug">
-                 <property name="plainText">
-                  <string/>
-                 </property>
-                 <property name="placeholderText">
-                  <string>REGISTERED ACCOUNTS</string>
-                 </property>
-                </widget>
-               </widget>
-              </item>
-             </layout>
-            </widget>
-           </widget>
-          </item>
-         </layout>
-        </widget>
-        <widget class="QWidget" name="socialToolsTab">
-         <attribute name="title">
-          <string>SOCIAL</string>
-         </attribute>
-         <layout class="QHBoxLayout" name="socialHorizontalLayout">
-          <property name="spacing">
-           <number>8</number>
-          </property>
-          <property name="leftMargin">
-           <number>12</number>
-          </property>
-          <property name="topMargin">
-           <number>12</number>
-          </property>
-          <property name="rightMargin">
-           <number>12</number>
-          </property>
-          <property name="bottomMargin">
-           <number>12</number>
-          </property>
-          <item>
-           <widget class="QSplitter" name="socialSplitter">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-            <widget class="QWidget" name="socialSettingsSection">
-             <layout class="QVBoxLayout" name="socialSettingsLayout">
-              <property name="spacing">
-               <number>8</number>
-              </property>
-              <property name="leftMargin">
-               <number>0</number>
-              </property>
-              <property name="topMargin">
-               <number>0</number>
-              </property>
-              <property name="rightMargin">
-               <number>0</number>
-              </property>
-              <property name="bottomMargin">
-               <number>0</number>
-              </property>
-              <item>
-               <widget class="QLineEdit" name="socialUsernameEdit">
-                <property name="placeholderText">
-                 <string>Username / handle</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QLineEdit" name="socialInstanceEdit">
-                <property name="text">
-                 <string>mastodon.social</string>
-                </property>
-                <property name="placeholderText">
-                 <string>Mastodon instance</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="socialSearchButton">
-                <property name="text">
-                 <string>Search All</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="socialBlueskyButton">
-                <property name="text">
-                 <string>Bluesky</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="socialMastodonButton">
-                <property name="text">
-                 <string>Mastodon</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="socialInstagramButton">
-                <property name="text">
-                 <string>Instagram</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <spacer name="socialVerticalSpacer">
-                <property name="orientation">
-                 <enum>Qt::Orientation::Vertical</enum>
-                </property>
-                <property name="sizeHint" stdset="0">
-                 <size>
-                  <width>20</width>
-                  <height>40</height>
-                 </size>
-                </property>
-               </spacer>
-              </item>
-             </layout>
-            </widget>
-            <widget class="QWidget" name="socialDebugSection">
-             <layout class="QVBoxLayout" name="socialDebugLayout">
-              <property name="spacing">
-               <number>8</number>
-              </property>
-              <property name="leftMargin">
-               <number>0</number>
-              </property>
-              <property name="topMargin">
-               <number>0</number>
-              </property>
-              <property name="rightMargin">
-               <number>0</number>
-              </property>
-              <property name="bottomMargin">
-               <number>0</number>
-              </property>
-              <item>
-               <widget class="QPlainTextEdit" name="socialDebug">
-                <property name="placeholderText">
-                 <string>SOCIAL / MASTODON</string>
-                </property>
-               </widget>
-              </item>
-             </layout>
-            </widget>
-           </widget>
-          </item>
-         </layout>
-        </widget>
-        <widget class="QWidget" name="redditOsintTab">
-         <attribute name="title">
-          <string>REDDIT</string>
-         </attribute>
-         <layout class="QHBoxLayout" name="redditHorizontalLayout">
-          <property name="spacing">
-           <number>8</number>
-          </property>
-          <property name="leftMargin">
-           <number>12</number>
-          </property>
-          <property name="topMargin">
-           <number>12</number>
-          </property>
-          <property name="rightMargin">
-           <number>12</number>
-          </property>
-          <property name="bottomMargin">
-           <number>12</number>
-          </property>
-          <item>
-           <widget class="QSplitter" name="redditSplitter">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-            <widget class="QWidget" name="redditSettingsSection">
-             <layout class="QVBoxLayout" name="redditSettingsLayout">
-              <property name="spacing">
-               <number>8</number>
-              </property>
-              <property name="leftMargin">
-               <number>0</number>
-              </property>
-              <property name="topMargin">
-               <number>0</number>
-              </property>
-              <property name="rightMargin">
-               <number>0</number>
-              </property>
-              <property name="bottomMargin">
-               <number>0</number>
-              </property>
-              <item>
-               <widget class="QLineEdit" name="redditUsernameEdit">
-                <property name="placeholderText">
-                 <string>Reddit username (without u/)</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QComboBox" name="redditSourceCombo">
-                <item>
-                 <property name="text">
-                  <string>Both archives</string>
-                 </property>
-                </item>
-                <item>
-                 <property name="text">
-                  <string>Arctic Shift</string>
-                 </property>
-                </item>
-                <item>
-                 <property name="text">
-                  <string>PullPush</string>
-                 </property>
-                </item>
-               </widget>
-              </item>
-              <item>
-               <widget class="QLineEdit" name="redditSubredditEdit">
-                <property name="placeholderText">
-                 <string>Subreddit filter (optional, without r/)</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QLineEdit" name="redditKeywordsEdit">
-                <property name="placeholderText">
-                 <string>Keywords for archive search (optional)</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QComboBox" name="redditNsfwCombo">
-                <item>
-                 <property name="text">
-                  <string>Any</string>
-                 </property>
-                </item>
-                <item>
-                 <property name="text">
-                  <string>Safe only</string>
-                 </property>
-                </item>
-                <item>
-                 <property name="text">
-                  <string>NSFW only</string>
-                 </property>
-                </item>
-               </widget>
-              </item>
-              <item>
-               <widget class="QSpinBox" name="redditMaxPagesSpin">
-                <property name="toolTip">
-                 <string>Maximum archive pages per feed (100 items each)</string>
-                </property>
-                <property name="minimum">
-                 <number>1</number>
-                </property>
-                <property name="maximum">
-                 <number>200</number>
-                </property>
-                <property name="value">
-                 <number>40</number>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="redditFullReportButton">
-                <property name="text">
-                 <string>Full Report</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="redditPostsButton">
-                <property name="text">
-                 <string>Posts</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="redditCommentsButton">
-                <property name="text">
-                 <string>Comments</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="redditRemovedButton">
-                <property name="text">
-                 <string>Removed / Deleted</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="redditIdentifiersButton">
-                <property name="text">
-                 <string>Identifiers</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="redditActivityButton">
-                <property name="text">
-                 <string>Activity &amp; Timezone</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="redditAffiliationsButton">
-                <property name="text">
-                 <string>Subreddits &amp; Tech</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="redditArchiveSearchButton">
-                <property name="text">
-                 <string>Archive Search</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QProgressBar" name="redditProgressBar">
-                <property name="maximum">
-                 <number>100</number>
-                </property>
+               <widget class="QProgressBar" name="phoneProgress">
                 <property name="value">
                  <number>0</number>
                 </property>
                </widget>
               </item>
-              <item>
-               <spacer name="redditVerticalSpacer">
-                <property name="orientation">
-                 <enum>Qt::Orientation::Vertical</enum>
-                </property>
-                <property name="sizeHint" stdset="0">
-                 <size>
-                  <width>20</width>
-                  <height>40</height>
-                 </size>
-                </property>
-               </spacer>
-              </item>
              </layout>
             </widget>
-            <widget class="QWidget" name="redditDebugSection">
-             <layout class="QVBoxLayout" name="redditDebugLayout">
+            <widget class="QWidget" name="phoneDebugSection">
+             <layout class="QVBoxLayout" name="phoneDebugLayout">
               <property name="spacing">
                <number>8</number>
               </property>
               <property name="leftMargin">
-               <number>0</number>
+               <number>12</number>
               </property>
               <property name="topMargin">
-               <number>0</number>
+               <number>12</number>
               </property>
               <property name="rightMargin">
-               <number>0</number>
+               <number>12</number>
               </property>
               <property name="bottomMargin">
-               <number>0</number>
+               <number>12</number>
               </property>
               <item>
-               <widget class="QPlainTextEdit" name="redditOsintDebug">
-                <property name="placeholderText">
-                 <string>REDDIT OSINT</string>
-                </property>
-               </widget>
-              </item>
-             </layout>
-            </widget>
-           </widget>
-          </item>
-         </layout>
-        </widget>
-        <widget class="QWidget" name="leaksTab">
-         <attribute name="title">
-          <string>LEAKS</string>
-         </attribute>
-         <layout class="QHBoxLayout" name="leaksHorizontalLayout">
-          <property name="spacing">
-           <number>8</number>
-          </property>
-          <property name="leftMargin">
-           <number>12</number>
-          </property>
-          <property name="topMargin">
-           <number>12</number>
-          </property>
-          <property name="rightMargin">
-           <number>12</number>
-          </property>
-          <property name="bottomMargin">
-           <number>12</number>
-          </property>
-          <item>
-           <widget class="QSplitter" name="leaksSplitter">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-            <widget class="QWidget" name="leaksSettingsSection">
-             <layout class="QVBoxLayout" name="leaksSettingsLayout">
-              <property name="spacing">
-               <number>8</number>
-              </property>
-              <property name="leftMargin">
-               <number>0</number>
-              </property>
-              <property name="topMargin">
-               <number>0</number>
-              </property>
-              <property name="rightMargin">
-               <number>0</number>
-              </property>
-              <property name="bottomMargin">
-               <number>0</number>
-              </property>
-              <item>
-               <widget class="QLineEdit" name="leakTargetEdit">
-                <property name="placeholderText">
-                 <string>Email / username / domain</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="leakSearchAllButton">
-                <property name="text">
-                 <string>Search All</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="leakInfostealerButton">
-                <property name="text">
-                 <string>Infostealer (Hudson Rock)</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="leakLeakCheckButton">
-                <property name="text">
-                 <string>LeakCheck</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="leakHibpButton">
-                <property name="text">
-                 <string>Have I Been Pwned</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="leakDehashedButton">
-                <property name="text">
-                 <string>Dehashed</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <spacer name="leaksVerticalSpacer">
-                <property name="orientation">
-                 <enum>Qt::Orientation::Vertical</enum>
-                </property>
-                <property name="sizeHint" stdset="0">
-                 <size>
-                  <width>20</width>
-                  <height>40</height>
-                 </size>
-                </property>
-               </spacer>
-              </item>
-             </layout>
-            </widget>
-            <widget class="QWidget" name="leaksDebugSection">
-             <layout class="QVBoxLayout" name="leaksDebugLayout">
-              <property name="spacing">
-               <number>8</number>
-              </property>
-              <property name="leftMargin">
-               <number>0</number>
-              </property>
-              <property name="topMargin">
-               <number>0</number>
-              </property>
-              <property name="rightMargin">
-               <number>0</number>
-              </property>
-              <property name="bottomMargin">
-               <number>0</number>
-              </property>
-              <item>
-               <widget class="QPlainTextEdit" name="leakDebug">
-                <property name="placeholderText">
-                 <string>LEAKS / INFOSTEALERS</string>
+               <widget class="QPlainTextEdit" name="phoneDebug">
+                <property name="readOnly">
+                 <bool>true</bool>
                 </property>
                </widget>
               </item>
@@ -1649,6 +2355,135 @@
                <widget class="QPlainTextEdit" name="geoDebug">
                 <property name="placeholderText">
                  <string>GEO / SATELLITE / SHADOW</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </widget>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+        <widget class="QWidget" name="leaksTab">
+         <attribute name="title">
+          <string>LEAKS</string>
+         </attribute>
+         <layout class="QHBoxLayout" name="leaksHorizontalLayout">
+          <property name="spacing">
+           <number>8</number>
+          </property>
+          <property name="leftMargin">
+           <number>12</number>
+          </property>
+          <property name="topMargin">
+           <number>12</number>
+          </property>
+          <property name="rightMargin">
+           <number>12</number>
+          </property>
+          <property name="bottomMargin">
+           <number>12</number>
+          </property>
+          <item>
+           <widget class="QSplitter" name="leaksSplitter">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+            <widget class="QWidget" name="leaksSettingsSection">
+             <layout class="QVBoxLayout" name="leaksSettingsLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QLineEdit" name="leakTargetEdit">
+                <property name="placeholderText">
+                 <string>Email / username / domain</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="leakSearchAllButton">
+                <property name="text">
+                 <string>Search All</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="leakInfostealerButton">
+                <property name="text">
+                 <string>Infostealer (Hudson Rock)</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="leakLeakCheckButton">
+                <property name="text">
+                 <string>LeakCheck</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="leakHibpButton">
+                <property name="text">
+                 <string>Have I Been Pwned</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="leakDehashedButton">
+                <property name="text">
+                 <string>Dehashed</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <spacer name="leaksVerticalSpacer">
+                <property name="orientation">
+                 <enum>Qt::Orientation::Vertical</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>20</width>
+                  <height>40</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+             </layout>
+            </widget>
+            <widget class="QWidget" name="leaksDebugSection">
+             <layout class="QVBoxLayout" name="leaksDebugLayout">
+              <property name="spacing">
+               <number>8</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QPlainTextEdit" name="leakDebug">
+                <property name="placeholderText">
+                 <string>LEAKS / INFOSTEALERS</string>
                 </property>
                </widget>
               </item>
@@ -3472,179 +4307,6 @@
           </item>
          </layout>
         </widget>
-        <widget class="QWidget" name="metadataTab">
-         <attribute name="title">
-          <string>FILE ANALYZE</string>
-         </attribute>
-         <layout class="QGridLayout" name="gridLayout_7">
-          <property name="leftMargin">
-           <number>12</number>
-          </property>
-          <property name="topMargin">
-           <number>12</number>
-          </property>
-          <property name="rightMargin">
-           <number>12</number>
-          </property>
-          <property name="bottomMargin">
-           <number>12</number>
-          </property>
-          <property name="spacing">
-           <number>8</number>
-          </property>
-          <item row="1" column="1" rowspan="3">
-           <widget class="QPlainTextEdit" name="metadataDebug">
-            <property name="placeholderText">
-             <string>METADATA</string>
-            </property>
-           </widget>
-          </item>
-          <item row="1" column="3" rowspan="3">
-           <widget class="QPlainTextEdit" name="stringsFileDebug">
-            <property name="placeholderText">
-             <string>STRINGS</string>
-            </property>
-           </widget>
-          </item>
-          <item row="0" column="2">
-           <widget class="QCheckBox" name="fileVirustotalCheck">
-            <property name="text">
-             <string>Check</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item row="1" column="2" rowspan="3">
-           <widget class="QPlainTextEdit" name="virustotalFileDebug">
-            <property name="placeholderText">
-             <string>VIRUSTOTAL</string>
-            </property>
-           </widget>
-          </item>
-          <item row="0" column="1">
-           <widget class="QCheckBox" name="fileMetadataCheck">
-            <property name="text">
-             <string>Check</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item row="2" column="0">
-           <widget class="QPushButton" name="getMetadataButton">
-            <property name="maximumSize">
-             <size>
-              <width>400</width>
-              <height>16777215</height>
-             </size>
-            </property>
-            <property name="text">
-             <string>Analyze</string>
-            </property>
-           </widget>
-          </item>
-          <item row="0" column="3">
-           <widget class="QCheckBox" name="fileStringsCheck">
-            <property name="text">
-             <string>Check</string>
-            </property>
-            <property name="checked">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item row="0" column="0" rowspan="2">
-           <widget class="DropWidget" name="metadataFileDropWidget" native="true">
-            <property name="minimumSize">
-             <size>
-              <width>300</width>
-              <height>0</height>
-             </size>
-            </property>
-            <property name="maximumSize">
-             <size>
-              <width>300</width>
-              <height>16777215</height>
-             </size>
-            </property>
-            <layout class="QVBoxLayout" name="verticalLayout">
-             <property name="spacing">
-              <number>8</number>
-             </property>
-             <property name="leftMargin">
-              <number>0</number>
-             </property>
-             <property name="topMargin">
-              <number>0</number>
-             </property>
-             <property name="rightMargin">
-              <number>0</number>
-             </property>
-             <property name="bottomMargin">
-              <number>0</number>
-             </property>
-             <item>
-              <widget class="QLabel" name="metadataStatusLabel">
-               <property name="font">
-                <font>
-                 <pointsize>30</pointsize>
-                 <italic>true</italic>
-                 <bold>true</bold>
-                </font>
-               </property>
-               <property name="text">
-                <string>DROP</string>
-               </property>
-               <property name="alignment">
-                <set>Qt::AlignmentFlag::AlignCenter</set>
-               </property>
-               <property name="wordWrap">
-                <bool>true</bool>
-               </property>
-              </widget>
-             </item>
-            </layout>
-           </widget>
-          </item>
-          <item row="3" column="0">
-           <widget class="QPushButton" name="cleanMetadataButton">
-            <property name="text">
-             <string>Clean Metadata</string>
-            </property>
-           </widget>
-          </item>
-          <item row="0" column="4" rowspan="4">
-           <widget class="QWebEngineView" name="metadataMapView">
-            <property name="minimumSize">
-             <size>
-              <width>400</width>
-              <height>0</height>
-             </size>
-            </property>
-            <property name="maximumSize">
-             <size>
-              <width>400</width>
-              <height>16777215</height>
-             </size>
-            </property>
-            <property name="visible">
-             <bool>false</bool>
-            </property>
-            <property name="styleSheet">
-             <string notr="true"/>
-            </property>
-            <property name="url">
-             <url>
-              <string>about:blank</string>
-             </url>
-            </property>
-           </widget>
-          </item>
-         </layout>
-        </widget>
         <widget class="QWidget" name="githubTab">
          <attribute name="title">
           <string>GITHUB</string>
@@ -3893,142 +4555,6 @@
               </property>
               <item>
                <widget class="QPlainTextEdit" name="githubDebug">
-                <property name="readOnly">
-                 <bool>true</bool>
-                </property>
-               </widget>
-              </item>
-             </layout>
-            </widget>
-           </widget>
-          </item>
-         </layout>
-        </widget>
-        <widget class="QWidget" name="phoneTab">
-         <attribute name="title">
-          <string>PHONE</string>
-         </attribute>
-         <layout class="QHBoxLayout" name="phoneHorizontalLayout">
-          <property name="spacing">
-           <number>8</number>
-          </property>
-          <property name="leftMargin">
-           <number>12</number>
-          </property>
-          <property name="topMargin">
-           <number>12</number>
-          </property>
-          <property name="rightMargin">
-           <number>12</number>
-          </property>
-          <property name="bottomMargin">
-           <number>12</number>
-          </property>
-          <item>
-           <widget class="QSplitter" name="phoneSplitter">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-            <widget class="QWidget" name="phoneSettingsSection">
-             <layout class="QVBoxLayout" name="phoneSettingsLayout">
-              <property name="spacing">
-               <number>8</number>
-              </property>
-              <property name="leftMargin">
-               <number>12</number>
-              </property>
-              <property name="topMargin">
-               <number>12</number>
-              </property>
-              <property name="rightMargin">
-               <number>12</number>
-              </property>
-              <property name="bottomMargin">
-               <number>12</number>
-              </property>
-              <item>
-               <widget class="QLineEdit" name="phoneNumberEdit">
-                <property name="placeholderText">
-                 <string>Phone number (+1234567890)</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QLineEdit" name="phoneRegionEdit">
-                <property name="placeholderText">
-                 <string>Region code (US, RU, DE... optional)</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="phoneParseBtn">
-                <property name="text">
-                 <string>Parse / Validate</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="phoneLookupBtn">
-                <property name="text">
-                 <string>Reverse Lookup</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="phoneLeakBtn">
-                <property name="text">
-                 <string>Check Leaks</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="phone7telBtn">
-                <property name="text">
-                 <string>7tel.ru Search</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <spacer name="phoneVerticalSpacer">
-                <property name="orientation">
-                 <enum>Qt::Orientation::Vertical</enum>
-                </property>
-                <property name="sizeHint" stdset="0">
-                 <size>
-                  <width>20</width>
-                  <height>40</height>
-                 </size>
-                </property>
-               </spacer>
-              </item>
-              <item>
-               <widget class="QProgressBar" name="phoneProgress">
-                <property name="value">
-                 <number>0</number>
-                </property>
-               </widget>
-              </item>
-             </layout>
-            </widget>
-            <widget class="QWidget" name="phoneDebugSection">
-             <layout class="QVBoxLayout" name="phoneDebugLayout">
-              <property name="spacing">
-               <number>8</number>
-              </property>
-              <property name="leftMargin">
-               <number>12</number>
-              </property>
-              <property name="topMargin">
-               <number>12</number>
-              </property>
-              <property name="rightMargin">
-               <number>12</number>
-              </property>
-              <property name="bottomMargin">
-               <number>12</number>
-              </property>
-              <item>
-               <widget class="QPlainTextEdit" name="phoneDebug">
                 <property name="readOnly">
                  <bool>true</bool>
                 </property>
@@ -4716,11 +5242,11 @@
           </item>
          </layout>
         </widget>
-        <widget class="QWidget" name="s4facesTab">
+        <widget class="QWidget" name="metadataTab">
          <attribute name="title">
-          <string>SEARCH4FACES</string>
+          <string>FILE ANALYZE</string>
          </attribute>
-         <layout class="QGridLayout" name="gridLayout_10">
+         <layout class="QGridLayout" name="gridLayout_7">
           <property name="leftMargin">
            <number>12</number>
           </property>
@@ -4736,9 +5262,85 @@
           <property name="spacing">
            <number>8</number>
           </property>
+          <item row="1" column="1" rowspan="3">
+           <widget class="QPlainTextEdit" name="metadataDebug">
+            <property name="placeholderText">
+             <string>METADATA</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="3" rowspan="3">
+           <widget class="QPlainTextEdit" name="stringsFileDebug">
+            <property name="placeholderText">
+             <string>STRINGS</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="2">
+           <widget class="QCheckBox" name="fileVirustotalCheck">
+            <property name="text">
+             <string>Check</string>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="2" rowspan="3">
+           <widget class="QPlainTextEdit" name="virustotalFileDebug">
+            <property name="placeholderText">
+             <string>VIRUSTOTAL</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QCheckBox" name="fileMetadataCheck">
+            <property name="text">
+             <string>Check</string>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
           <item row="2" column="0">
-           <widget class="DropWidget" name="s4fFileDropWidget" native="true">
-            <layout class="QVBoxLayout" name="verticalLayout_24">
+           <widget class="QPushButton" name="getMetadataButton">
+            <property name="maximumSize">
+             <size>
+              <width>400</width>
+              <height>16777215</height>
+             </size>
+            </property>
+            <property name="text">
+             <string>Analyze</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="3">
+           <widget class="QCheckBox" name="fileStringsCheck">
+            <property name="text">
+             <string>Check</string>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="0" rowspan="2">
+           <widget class="DropWidget" name="metadataFileDropWidget" native="true">
+            <property name="minimumSize">
+             <size>
+              <width>300</width>
+              <height>0</height>
+             </size>
+            </property>
+            <property name="maximumSize">
+             <size>
+              <width>300</width>
+              <height>16777215</height>
+             </size>
+            </property>
+            <layout class="QVBoxLayout" name="verticalLayout">
              <property name="spacing">
               <number>8</number>
              </property>
@@ -4755,12 +5357,13 @@
               <number>0</number>
              </property>
              <item>
-              <widget class="QLabel" name="label_9">
-               <property name="minimumSize">
-                <size>
-                 <width>300</width>
-                 <height>0</height>
-                </size>
+              <widget class="QLabel" name="metadataStatusLabel">
+               <property name="font">
+                <font>
+                 <pointsize>30</pointsize>
+                 <italic>true</italic>
+                 <bold>true</bold>
+                </font>
                </property>
                <property name="text">
                 <string>DROP</string>
@@ -4768,97 +5371,23 @@
                <property name="alignment">
                 <set>Qt::AlignmentFlag::AlignCenter</set>
                </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
               </widget>
              </item>
             </layout>
            </widget>
           </item>
           <item row="3" column="0">
-           <layout class="QHBoxLayout" name="horizontalLayout_11">
-            <property name="spacing">
-             <number>8</number>
-            </property>
-            <property name="leftMargin">
-             <number>0</number>
-            </property>
-            <property name="topMargin">
-             <number>0</number>
-            </property>
-            <property name="rightMargin">
-             <number>0</number>
-            </property>
-            <property name="bottomMargin">
-             <number>0</number>
-            </property>
-            <item>
-             <widget class="QPushButton" name="runS4FButton">
-              <property name="minimumSize">
-               <size>
-                <width>150</width>
-                <height>0</height>
-               </size>
-              </property>
-              <property name="text">
-               <string>Run</string>
-              </property>
-             </widget>
-            </item>
-           </layout>
-          </item>
-          <item row="1" column="1" rowspan="3">
-           <widget class="QScrollArea" name="s4fResultsScrollArea">
-            <property name="widgetResizable">
-             <bool>true</bool>
-            </property>
-            <widget class="QWidget" name="s4fResultsContainer">
-             <layout class="QVBoxLayout" name="verticalLayout_26">
-              <property name="spacing">
-               <number>8</number>
-              </property>
-              <property name="leftMargin">
-               <number>0</number>
-              </property>
-              <property name="topMargin">
-               <number>0</number>
-              </property>
-              <property name="rightMargin">
-               <number>0</number>
-              </property>
-              <property name="bottomMargin">
-               <number>0</number>
-              </property>
-              <item>
-               <layout class="QVBoxLayout" name="s4fResultsLayout">
-                <property name="spacing">
-                 <number>8</number>
-                </property>
-                <property name="leftMargin">
-                 <number>0</number>
-                </property>
-                <property name="topMargin">
-                 <number>0</number>
-                </property>
-                <property name="rightMargin">
-                 <number>0</number>
-                </property>
-                <property name="bottomMargin">
-                 <number>0</number>
-                </property>
-               </layout>
-              </item>
-             </layout>
-            </widget>
-           </widget>
-          </item>
-          <item row="0" column="1">
-           <widget class="QLineEdit" name="s4fSearchEdit">
-            <property name="placeholderText">
-             <string>Search</string>
+           <widget class="QPushButton" name="cleanMetadataButton">
+            <property name="text">
+             <string>Clean Metadata</string>
             </property>
            </widget>
           </item>
-          <item row="0" column="0" rowspan="2">
-           <widget class="QLabel" name="s4fTargetLabel">
+          <item row="0" column="4" rowspan="4">
+           <widget class="QWebEngineView" name="metadataMapView">
             <property name="minimumSize">
              <size>
               <width>400</width>
@@ -4871,72 +5400,18 @@
               <height>16777215</height>
              </size>
             </property>
-            <property name="text">
-             <string/>
+            <property name="visible">
+             <bool>false</bool>
+            </property>
+            <property name="styleSheet">
+             <string notr="true"/>
+            </property>
+            <property name="url">
+             <url>
+              <string>about:blank</string>
+             </url>
             </property>
            </widget>
-          </item>
-         </layout>
-        </widget>
-        <widget class="QWidget" name="ip_logger">
-         <attribute name="title">
-          <string>IP LOGGER</string>
-         </attribute>
-         <layout class="QGridLayout" name="gridLayout_13">
-          <item row="3" column="0" colspan="3">
-           <widget class="QSplitter" name="ipLoggerSplitter">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-            <widget class="QPlainTextEdit" name="ipLoggerDebug"/>
-            <widget class="QWebEngineView" name="ipLoggerMap">
-             <property name="url">
-              <url>
-               <string>about:blank</string>
-              </url>
-             </property>
-            </widget>
-           </widget>
-          </item>
-          <item row="1" column="0" colspan="3">
-           <layout class="QHBoxLayout" name="horizontalLayout_3">
-            <property name="topMargin">
-             <number>0</number>
-            </property>
-            <item>
-             <widget class="QComboBox" name="ipLoggerSiteSelector">
-              <property name="minimumSize">
-               <size>
-                <width>200</width>
-                <height>0</height>
-               </size>
-              </property>
-              <property name="toolTip">
-               <string>HTML site served on the port (src/templates or ~/.skyfall/data/www_templates)</string>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QLineEdit" name="ipLoggerPortEdit">
-              <property name="placeholderText">
-               <string>PORT</string>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QPushButton" name="ipLoggerStartButton">
-              <property name="minimumSize">
-               <size>
-                <width>200</width>
-                <height>0</height>
-               </size>
-              </property>
-              <property name="text">
-               <string>START SERVER</string>
-              </property>
-             </widget>
-            </item>
-           </layout>
           </item>
          </layout>
         </widget>
@@ -5003,481 +5478,6 @@
             <property name="text">
              <string>Open file</string>
             </property>
-           </widget>
-          </item>
-         </layout>
-        </widget>
-        <widget class="QWidget" name="graphTab">
-         <attribute name="title">
-          <string>GRAPH</string>
-         </attribute>
-         <layout class="QVBoxLayout" name="graphMainLayout">
-          <property name="spacing">
-           <number>8</number>
-          </property>
-          <property name="leftMargin">
-           <number>12</number>
-          </property>
-          <property name="topMargin">
-           <number>12</number>
-          </property>
-          <property name="rightMargin">
-           <number>12</number>
-          </property>
-          <property name="bottomMargin">
-           <number>12</number>
-          </property>
-          <item>
-           <widget class="QSplitter" name="graphSplitter">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-            <widget class="QWidget" name="entityPanel" native="true">
-             <layout class="QVBoxLayout" name="entityLayout">
-              <property name="spacing">
-               <number>8</number>
-              </property>
-              <property name="leftMargin">
-               <number>0</number>
-              </property>
-              <property name="topMargin">
-               <number>0</number>
-              </property>
-              <property name="rightMargin">
-               <number>0</number>
-              </property>
-              <property name="bottomMargin">
-               <number>0</number>
-              </property>
-              <item>
-               <widget class="QLabel" name="entityPanelCaption">
-                <property name="text">
-                 <string>ENTITY LIBRARY</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QLineEdit" name="entitySearchEdit">
-                <property name="placeholderText">
-                 <string>Filter entity types</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="EntityPalette" name="entityPalette" native="true">
-                <property name="minimumSize">
-                 <size>
-                  <width>200</width>
-                  <height>0</height>
-                 </size>
-                </property>
-                <layout class="QVBoxLayout" name="verticalLayout_23">
-                 <property name="spacing">
-                  <number>8</number>
-                 </property>
-                 <property name="leftMargin">
-                  <number>0</number>
-                 </property>
-                 <property name="topMargin">
-                  <number>0</number>
-                 </property>
-                 <property name="rightMargin">
-                  <number>0</number>
-                 </property>
-                 <property name="bottomMargin">
-                  <number>0</number>
-                 </property>
-                </layout>
-               </widget>
-              </item>
-              <item>
-               <widget class="QLabel" name="graphStatsRelationshipsCaption">
-                <property name="text">
-                 <string>RELATIONSHIPS</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QListWidget" name="graphStatsRelationshipList">
-                <property name="minimumSize">
-                 <size>
-                  <width>0</width>
-                  <height>200</height>
-                 </size>
-                </property>
-                <property name="maximumSize">
-                 <size>
-                  <width>16777215</width>
-                  <height>200</height>
-                 </size>
-                </property>
-                <property name="focusPolicy">
-                 <enum>Qt::FocusPolicy::NoFocus</enum>
-                </property>
-                <property name="horizontalScrollBarPolicy">
-                 <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
-                </property>
-                <property name="selectionMode">
-                 <enum>QAbstractItemView::SelectionMode::NoSelection</enum>
-                </property>
-                <property name="iconSize">
-                 <size>
-                  <width>12</width>
-                  <height>12</height>
-                 </size>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QLabel" name="graphStatsEntitiesCaption">
-                <property name="text">
-                 <string>ENTITIES</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QListWidget" name="graphStatsEntityList">
-                <property name="minimumSize">
-                 <size>
-                  <width>0</width>
-                  <height>200</height>
-                 </size>
-                </property>
-                <property name="maximumSize">
-                 <size>
-                  <width>16777215</width>
-                  <height>200</height>
-                 </size>
-                </property>
-                <property name="focusPolicy">
-                 <enum>Qt::FocusPolicy::NoFocus</enum>
-                </property>
-                <property name="horizontalScrollBarPolicy">
-                 <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
-                </property>
-                <property name="selectionMode">
-                 <enum>QAbstractItemView::SelectionMode::NoSelection</enum>
-                </property>
-                <property name="iconSize">
-                 <size>
-                  <width>12</width>
-                  <height>12</height>
-                 </size>
-                </property>
-               </widget>
-              </item>
-             </layout>
-            </widget>
-            <widget class="QWidget" name="graphCenterPanel" native="true">
-             <layout class="QVBoxLayout" name="graphCenterLayout">
-              <property name="spacing">
-               <number>8</number>
-              </property>
-              <property name="leftMargin">
-               <number>0</number>
-              </property>
-              <property name="topMargin">
-               <number>0</number>
-              </property>
-              <property name="rightMargin">
-               <number>0</number>
-              </property>
-              <property name="bottomMargin">
-               <number>0</number>
-              </property>
-              <item>
-               <layout class="QHBoxLayout" name="graphHeaderLayout">
-                <property name="spacing">
-                 <number>8</number>
-                </property>
-                <property name="leftMargin">
-                 <number>0</number>
-                </property>
-                <property name="topMargin">
-                 <number>0</number>
-                </property>
-                <property name="rightMargin">
-                 <number>0</number>
-                </property>
-                <property name="bottomMargin">
-                 <number>0</number>
-                </property>
-                <item>
-                 <widget class="QLabel" name="graphCenterCaption">
-                  <property name="text">
-                   <string>LINK ANALYSIS</string>
-                  </property>
-                  <property name="role" stdset="0">
-                   <string>panelCaption</string>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <spacer name="graphHeaderSpacer">
-                  <property name="orientation">
-                   <enum>Qt::Orientation::Horizontal</enum>
-                  </property>
-                  <property name="sizeHint" stdset="0">
-                   <size>
-                    <width>40</width>
-                    <height>20</height>
-                   </size>
-                  </property>
-                 </spacer>
-                </item>
-                <item>
-                 <widget class="QLabel" name="graphHintLabel">
-                  <property name="text">
-                   <string>Drag entities onto the canvas · scroll to zoom</string>
-                  </property>
-                  <property name="role" stdset="0">
-                   <string>muted</string>
-                  </property>
-                 </widget>
-                </item>
-               </layout>
-              </item>
-              <item>
-               <layout class="QHBoxLayout" name="graphSearchLayout">
-                <property name="spacing">
-                 <number>8</number>
-                </property>
-                <property name="leftMargin">
-                 <number>0</number>
-                </property>
-                <property name="topMargin">
-                 <number>0</number>
-                </property>
-                <property name="rightMargin">
-                 <number>0</number>
-                </property>
-                <property name="bottomMargin">
-                 <number>0</number>
-                </property>
-                <item>
-                 <widget class="QLineEdit" name="graphSearchEdit">
-                  <property name="placeholderText">
-                   <string>Search nodes...</string>
-                  </property>
-                  <property name="clearButtonEnabled">
-                   <bool>true</bool>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QPushButton" name="graphClearFilterButton">
-                  <property name="minimumSize">
-                   <size>
-                    <width>150</width>
-                    <height>0</height>
-                   </size>
-                  </property>
-                  <property name="text">
-                   <string>Clear</string>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QComboBox" name="graphFilterCombo">
-                  <property name="minimumSize">
-                   <size>
-                    <width>150</width>
-                    <height>0</height>
-                   </size>
-                  </property>
-                 </widget>
-                </item>
-               </layout>
-              </item>
-              <item>
-               <widget class="GraphWidget" name="graphWidget">
-                <property name="styleSheet">
-                 <string notr="true">border: none;</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <layout class="QHBoxLayout" name="horizontalLayout_12">
-                <property name="sizeConstraint">
-                 <enum>QLayout::SizeConstraint::SetMinimumSize</enum>
-                </property>
-                <property name="topMargin">
-                 <number>0</number>
-                </property>
-                <item>
-                 <widget class="QLabel" name="graphStatsSummary">
-                  <property name="maximumSize">
-                   <size>
-                    <width>16777215</width>
-                    <height>20</height>
-                   </size>
-                  </property>
-                  <property name="text">
-                   <string>0 nodes · 0 edges · 0 evidence</string>
-                  </property>
-                  <property name="alignment">
-                   <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
-                  </property>
-                  <property name="wordWrap">
-                   <bool>true</bool>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QLabel" name="graphStatsMeta">
-                  <property name="maximumSize">
-                   <size>
-                    <width>16777215</width>
-                    <height>20</height>
-                   </size>
-                  </property>
-                  <property name="text">
-                   <string>0 of 0 visible · 0 selected · 0 isolated</string>
-                  </property>
-                  <property name="wordWrap">
-                   <bool>true</bool>
-                  </property>
-                 </widget>
-                </item>
-               </layout>
-              </item>
-             </layout>
-            </widget>
-            <widget class="QWidget" name="verticalWidget" native="true">
-             <property name="minimumSize">
-              <size>
-               <width>0</width>
-               <height>0</height>
-              </size>
-             </property>
-             <property name="maximumSize">
-              <size>
-               <width>16777215</width>
-               <height>16777215</height>
-              </size>
-             </property>
-             <layout class="QVBoxLayout" name="verticalLayout_13">
-              <property name="spacing">
-               <number>8</number>
-              </property>
-              <property name="leftMargin">
-               <number>0</number>
-              </property>
-              <property name="topMargin">
-               <number>0</number>
-              </property>
-              <property name="rightMargin">
-               <number>0</number>
-              </property>
-              <property name="bottomMargin">
-               <number>0</number>
-              </property>
-              <item>
-               <widget class="QLabel" name="selectionPanelCaption">
-                <property name="text">
-                 <string>SELECTION</string>
-                </property>
-                <property name="role" stdset="0">
-                 <string>panelCaption</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QLabel" name="graphNodeTitleCaption">
-                <property name="text">
-                 <string>TITLE</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QLineEdit" name="nodeTitleEdit">
-                <property name="placeholderText">
-                 <string>Title</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QLabel" name="graphNodeTypeCaption">
-                <property name="text">
-                 <string>TYPE</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QComboBox" name="nodeTypeCombo"/>
-              </item>
-              <item>
-               <widget class="QLabel" name="graphNodeContentCaption">
-                <property name="text">
-                 <string>CONTENT</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPlainTextEdit" name="nodeContentEdit">
-                <property name="minimumSize">
-                 <size>
-                  <width>250</width>
-                  <height>80</height>
-                 </size>
-                </property>
-                <property name="placeholderText">
-                 <string>Content</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QLabel" name="graphNodeEvidenceCaption">
-                <property name="text">
-                 <string>EVIDENCE</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QListWidget" name="nodeEvidenceList"/>
-              </item>
-              <item>
-               <layout class="QHBoxLayout" name="nodeEvidenceBtnLayout">
-                <property name="spacing">
-                 <number>8</number>
-                </property>
-                <property name="leftMargin">
-                 <number>0</number>
-                </property>
-                <property name="topMargin">
-                 <number>0</number>
-                </property>
-                <property name="rightMargin">
-                 <number>0</number>
-                </property>
-                <property name="bottomMargin">
-                 <number>0</number>
-                </property>
-                <item>
-                 <widget class="QPushButton" name="nodeEvidenceAddFileBtn">
-                  <property name="text">
-                   <string>Add File</string>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QPushButton" name="nodeEvidenceAddUrlBtn">
-                  <property name="text">
-                   <string>Add URL</string>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QPushButton" name="nodeEvidenceRemoveBtn">
-                  <property name="text">
-                   <string>Remove</string>
-                  </property>
-                 </widget>
-                </item>
-               </layout>
-              </item>
-             </layout>
-            </widget>
            </widget>
           </item>
          </layout>
@@ -6659,11 +6659,11 @@
                   </item>
                   <item row="1" column="2">
                    <widget class="QCheckBox" name="windowBlurCheck">
-                    <property name="text">
-                     <string>Window Blur</string>
-                    </property>
                     <property name="toolTip">
                      <string>Translucent window with a blurred background (requires compositor support on Linux)</string>
+                    </property>
+                    <property name="text">
+                     <string>Window Blur</string>
                     </property>
                    </widget>
                   </item>

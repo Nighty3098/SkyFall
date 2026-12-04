@@ -428,6 +428,8 @@ QListWidget::item {
     color: $text;
     padding: 5px;
     margin: 2px;
+    height: 15px;
+    max-height: 25px;
 }
 
 QListWidget::item:hover {

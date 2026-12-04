@@ -7,7 +7,13 @@ _EDGE_MARGIN = 6
 
 
 class WindowResizeFilter(QObject):
-    """Enable resizing a frameless window by dragging any edge or corner."""
+    """Enable resizing a frameless window by dragging any edge or corner.
+
+    Filters are installed per widget rather than on the QApplication. An
+    application-wide filter also receives events for short-lived internal
+    QObjects (property changes, animations, ...); PySide6 crashes with a
+    SIGSEGV in ``getWrapperForQObject`` while wrapping those objects.
+    """
 
     def __init__(self, window):
         super().__init__(window)
@@ -16,19 +22,15 @@ class WindowResizeFilter(QObject):
         self._cursor_shape = None
 
     def install(self):
-        app = QApplication.instance()
-        if app is not None:
-            app.installEventFilter(self)
-        self._enable_mouse_tracking(self._window)
+        self._watch(self._window)
 
-    def _enable_mouse_tracking(self, widget):
-        try:
-            widget.setMouseTracking(True)
-            for child in widget.findChildren(object):
-                if hasattr(child, "setMouseTracking"):
-                    child.setMouseTracking(True)
-        except RuntimeError:
-            pass
+    def _watch(self, widget):
+        widget.setMouseTracking(True)
+        widget.installEventFilter(self)
+        for child in widget.findChildren(
+            QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly
+        ):
+            self._watch(child)
 
     def _window_alive(self):
         try:
@@ -41,19 +43,17 @@ class WindowResizeFilter(QObject):
         window = self._window
         if not self._window_alive():
             return super().eventFilter(obj, event)
+
+        etype = event.type()
+        if etype == QEvent.Type.ChildAdded:
+            child = event.child()
+            if isinstance(child, QWidget):
+                self._watch(child)
+            return super().eventFilter(obj, event)
+
         if window.isMaximized() or window.isFullScreen():
             if self._cursor_shape is not None:
                 self._unset_cursor()
-            return super().eventFilter(obj, event)
-
-        etype = event.type()
-        if etype == QEvent.Type.ChildAdded and hasattr(event, "child"):
-            child = event.child()
-            if hasattr(child, "setMouseTracking"):
-                child.setMouseTracking(True)
-                for sub in child.findChildren(object):
-                    if hasattr(sub, "setMouseTracking"):
-                        sub.setMouseTracking(True)
             return super().eventFilter(obj, event)
 
         if etype not in (

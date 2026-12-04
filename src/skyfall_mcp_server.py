@@ -76,7 +76,7 @@ _SETTINGS_DEFAULTS = {
     "reddit_client_secret": "",
     "light_theme": False,
     "font_size_pt": 10,
-    "frameless_window": True,
+    # "frameless_window": True,  # removed: windows are always frameless
     "window_blur": True,
     "use_system_proxy": False,
     "telegram_use_proxy": False,

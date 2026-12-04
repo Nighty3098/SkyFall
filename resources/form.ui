@@ -6650,6 +6650,7 @@
                     </property>
                    </widget>
                   </item>
+                  <!-- Frameless Window toggle removed: windows are always frameless now.
                   <item row="1" column="1">
                    <widget class="QCheckBox" name="framelessCheck">
                     <property name="text">
@@ -6657,6 +6658,7 @@
                     </property>
                    </widget>
                   </item>
+                  -->
                   <item row="1" column="2">
                    <widget class="QCheckBox" name="windowBlurCheck">
                     <property name="toolTip">
@@ -7092,7 +7094,7 @@
      <bool>true</bool>
     </property>
     <property name="title">
-     <string> SkyFall</string>
+     <string>SkyFall</string>
     </property>
    </widget>
    <addaction name="menu_SkyFall"/>

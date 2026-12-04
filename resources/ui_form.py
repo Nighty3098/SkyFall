@@ -2301,10 +2301,11 @@ class Ui_MainWindow(object):
 
         self.verticalLayout_4.addWidget(self.lightThemeCheck)
 
-        self.framelessCheck = QCheckBox(self.settingsTabScrollContainer)
-        self.framelessCheck.setObjectName(u"framelessCheck")
-
-        self.verticalLayout_4.addWidget(self.framelessCheck)
+        # Frameless Window toggle removed: windows are always frameless now.
+        # self.framelessCheck = QCheckBox(self.settingsTabScrollContainer)
+        # self.framelessCheck.setObjectName(u"framelessCheck")
+        #
+        # self.verticalLayout_4.addWidget(self.framelessCheck)
 
         self.pushButton = QPushButton(self.settingsTabScrollContainer)
         self.pushButton.setObjectName(u"pushButton")
@@ -2724,7 +2725,7 @@ class Ui_MainWindow(object):
         self.mcpAuthCheck.setText(QCoreApplication.translate("MainWindow", u"MCP Auth (required)", None))
         self.mcpToggleButton.setText(QCoreApplication.translate("MainWindow", u"Start MCP Server", None))
         self.lightThemeCheck.setText(QCoreApplication.translate("MainWindow", u"Light Theme", None))
-        self.framelessCheck.setText(QCoreApplication.translate("MainWindow", u"Frameless Window", None))
+        # self.framelessCheck.setText(QCoreApplication.translate("MainWindow", u"Frameless Window", None))
         self.pushButton.setText(QCoreApplication.translate("MainWindow", u"Save", None))
         self.mainStackedWidget.setTabText(self.mainStackedWidget.indexOf(self.settingsTab), QCoreApplication.translate("MainWindow", u"SETTINGS", None))
         self.useSystemProxyCheck.setText(QCoreApplication.translate("MainWindow", u"Use system proxy", None))
@@ -2733,5 +2734,5 @@ class Ui_MainWindow(object):
         self.menuFile.setTitle(QCoreApplication.translate("MainWindow", u"File", None))
         self.menuView.setTitle(QCoreApplication.translate("MainWindow", u"View", None))
         self.menuHelp.setTitle(QCoreApplication.translate("MainWindow", u"Help", None))
-        self.menu_SkyFall.setTitle(QCoreApplication.translate("MainWindow", u" SkyFall", None))
+        self.menu_SkyFall.setTitle(QCoreApplication.translate("MainWindow", u"SkyFall", None))
     # retranslateUi

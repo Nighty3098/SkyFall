@@ -121,6 +121,8 @@ from src.ui.drop_widget import DropWidget
 from src.ui.rich_output_browser import RichOutputBrowser, is_rich_output_widget
 from src.ui.setup_blur import set_window_blur, setup_window_effects
 from src.ui.setup_ui import setup_ui
+from src.ui.window_controls import setup_window_controls
+from src.ui.window_resize import WindowResizeFilter
 
 
 class Loader(QUiLoader):
@@ -178,14 +180,18 @@ class MainWindow(QMainWindow):
 
         self.settings = Settings(self.ui)
         setup_settings_connectors(self.settings)
-        if self.settings.frameless_window:
-            self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
+        # Always frameless: the "Frameless Window" checkbox was removed from
+        # the settings UI, so there is no longer a user-controlled flag here.
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
 
         self.case_manager = CaseManager(self.ui.menu_SkyFall)
         self._init_modules()
         self.settings.on_save(self._sync_tokens)
         self.settings.on_save(self._apply_window_blur)
         setup_ui(self)
+        setup_window_controls(self)
+        self._window_resize_filter = WindowResizeFilter(self)
+        self._window_resize_filter.install()
         self.ui.actionNew_case.triggered.connect(self.case_manager.create_case)
         self.ui.actionOpen_case.triggered.connect(self.case_manager.open_case)
         self.ui.actionExit.triggered.connect(self.close)
@@ -248,11 +254,10 @@ class MainWindow(QMainWindow):
             return
 
         minimum = self.minimumSizeHint()
-        size_hint = self.sizeHint()
 
-        # Fit the window into the screen, never exceeding the available area.
-        width = min(size_hint.width(), available.width())
-        height = min(size_hint.height(), available.height())
+        # Startup size: 2/3 of screen width, 70% of screen height.
+        width = min(int(available.width() * 2 / 3), available.width())
+        height = min(int(available.height() * 0.7), available.height())
         width = max(width, min(minimum.width(), available.width()))
         height = max(height, min(minimum.height(), available.height()))
 

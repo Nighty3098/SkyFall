@@ -75,7 +75,7 @@
          <enum>QTabWidget::TabPosition::North</enum>
         </property>
         <property name="currentIndex">
-         <number>17</number>
+         <number>24</number>
         </property>
         <property name="tabBarAutoHide">
          <bool>true</bool>
@@ -6575,66 +6575,7 @@
                   <property name="spacing">
                    <number>8</number>
                   </property>
-                  <item row="0" column="1" colspan="2">
-                   <widget class="QCheckBox" name="lightThemeCheck">
-                    <property name="minimumSize">
-                     <size>
-                      <width>500</width>
-                      <height>0</height>
-                     </size>
-                    </property>
-                    <property name="text">
-                     <string>Light Theme</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item row="4" column="0">
-                   <spacer name="horizontalSpacer_4">
-                    <property name="orientation">
-                     <enum>Qt::Orientation::Horizontal</enum>
-                    </property>
-                    <property name="sizeHint" stdset="0">
-                     <size>
-                      <width>40</width>
-                      <height>20</height>
-                     </size>
-                    </property>
-                   </spacer>
-                  </item>
-                  <item row="2" column="3">
-                   <spacer name="horizontalSpacer_5">
-                    <property name="orientation">
-                     <enum>Qt::Orientation::Horizontal</enum>
-                    </property>
-                    <property name="sizeHint" stdset="0">
-                     <size>
-                      <width>40</width>
-                      <height>20</height>
-                     </size>
-                    </property>
-                   </spacer>
-                  </item>
-                  <item row="2" column="1">
-                   <widget class="QLabel" name="fontSizeLabel">
-                    <property name="text">
-                     <string>Font size</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item row="4" column="1">
-                   <spacer name="verticalSpacer">
-                    <property name="orientation">
-                     <enum>Qt::Orientation::Vertical</enum>
-                    </property>
-                    <property name="sizeHint" stdset="0">
-                     <size>
-                      <width>20</width>
-                      <height>40</height>
-                     </size>
-                    </property>
-                   </spacer>
-                  </item>
-                  <item row="2" column="2">
+                  <item row="3" column="2">
                    <widget class="QSpinBox" name="fontSizeSpinBox">
                     <property name="suffix">
                      <string> pt</string>
@@ -6650,16 +6591,66 @@
                     </property>
                    </widget>
                   </item>
-                  <!-- Frameless Window toggle removed: windows are always frameless now.
-                  <item row="1" column="1">
-                   <widget class="QCheckBox" name="framelessCheck">
+                  <item row="0" column="1" colspan="2">
+                   <widget class="QCheckBox" name="lightThemeCheck">
+                    <property name="minimumSize">
+                     <size>
+                      <width>500</width>
+                      <height>0</height>
+                     </size>
+                    </property>
                     <property name="text">
-                     <string>Frameless Window</string>
+                     <string>Light Theme</string>
                     </property>
                    </widget>
                   </item>
-                  -->
-                  <item row="1" column="2">
+                  <item row="5" column="1">
+                   <spacer name="verticalSpacer">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Vertical</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>20</width>
+                      <height>40</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                  <item row="3" column="3">
+                   <spacer name="horizontalSpacer_5">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Horizontal</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>40</width>
+                      <height>20</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                  <item row="3" column="1">
+                   <widget class="QLabel" name="fontSizeLabel">
+                    <property name="text">
+                     <string>Font size</string>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="5" column="0">
+                   <spacer name="horizontalSpacer_4">
+                    <property name="orientation">
+                     <enum>Qt::Orientation::Horizontal</enum>
+                    </property>
+                    <property name="sizeHint" stdset="0">
+                     <size>
+                      <width>40</width>
+                      <height>20</height>
+                     </size>
+                    </property>
+                   </spacer>
+                  </item>
+                  <item row="2" column="1">
                    <widget class="QCheckBox" name="windowBlurCheck">
                     <property name="toolTip">
                      <string>Translucent window with a blurred background (requires compositor support on Linux)</string>

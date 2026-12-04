@@ -57,7 +57,8 @@ DEFAULT_SETTINGS = {
     "reddit_client_secret": "",
     "light_theme": False,
     "font_size_pt": 10,
-    "frameless_window": True,
+    # "frameless_window": True,  # removed: windows are always frameless
+    "window_blur": True,
     "use_system_proxy": False,
     "telegram_use_proxy": False,
 }
@@ -133,7 +134,8 @@ class Settings:
         self.reddit_client_secret = ""
         self.light_theme = False
         self.font_size_pt = 10
-        self.frameless_window = True
+        # self.frameless_window = True  # removed: windows are always frameless
+        self.window_blur = True
         self.use_system_proxy = False
         self.telegram_use_proxy = False
         self._settings_load_failed = False
@@ -184,9 +186,14 @@ class Settings:
         if checkbox:
             checkbox.setChecked(self.light_theme)
 
-        frameless = getattr(self.ui, "framelessCheck", None)
-        if frameless:
-            frameless.setChecked(self.frameless_window)
+        # Frameless Window checkbox removed; the window is always frameless.
+        # frameless = getattr(self.ui, "framelessCheck", None)
+        # if frameless:
+        #     frameless.setChecked(self.frameless_window)
+
+        blur = getattr(self.ui, "windowBlurCheck", None)
+        if blur:
+            blur.setChecked(self.window_blur)
 
         use_system_proxy = getattr(self.ui, "useSystemProxyCheck", None)
         if use_system_proxy:
@@ -209,6 +216,7 @@ class Settings:
         apply_theme(
             "light" if self.light_theme else "dark",
             font_size=self.font_size_pt,
+            window_blur=self.window_blur,
         )
 
     @staticmethod
@@ -242,9 +250,14 @@ class Settings:
         if checkbox:
             self.light_theme = checkbox.isChecked()
 
-        frameless = getattr(self.ui, "framelessCheck", None)
-        if frameless:
-            self.frameless_window = frameless.isChecked()
+        # Frameless Window checkbox removed; the window is always frameless.
+        # frameless = getattr(self.ui, "framelessCheck", None)
+        # if frameless:
+        #     self.frameless_window = frameless.isChecked()
+
+        blur = getattr(self.ui, "windowBlurCheck", None)
+        if blur:
+            self.window_blur = blur.isChecked()
 
         use_system_proxy = getattr(self.ui, "useSystemProxyCheck", None)
         if use_system_proxy:

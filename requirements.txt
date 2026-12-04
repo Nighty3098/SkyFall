@@ -168,3 +168,5 @@ xlsxwriter==3.2.9
 XMind==1.2.0
 yarl==1.25.1
 yt-dlp==2026.7.4
+pyobjc-framework-Cocoa; sys_platform == 'darwin'
+python-magic-bin==0.4.14; sys_platform == 'win32'

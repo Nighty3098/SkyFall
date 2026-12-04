@@ -101,7 +101,7 @@ class CaseManager:
         if self.current_case_name:
             self._menu.setTitle(self.current_case_name)
         else:
-            self._menu.setTitle(" SkyFall")
+            self._menu.setTitle("SkyFall")
 
     def _ensure_structure(self):
         if not self.current_case_path:

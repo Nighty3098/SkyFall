@@ -124,7 +124,9 @@ def dialog_palette(theme: str | None = None) -> dict[str, str]:
     }
 
 
-def build_stylesheet(theme: str = "dark", font_size: int = 10) -> str:
+def build_stylesheet(
+    theme: str = "dark", font_size: int = 10, window_blur: bool = True
+) -> str:
     """Render the QSS template for the requested theme."""
     template = Template(STYLE_TEMPLATE.read_text(encoding="utf-8"))
     size = f"{max(8, min(24, int(font_size)))}pt"
@@ -135,6 +137,9 @@ def build_stylesheet(theme: str = "dark", font_size: int = 10) -> str:
         "font_size_drop": size,
         "font_size_win_title": "200px",
     }
+    palette["window_background"] = (
+        "" if window_blur else f"background: {palette['bg']};"
+    )
     return template.safe_substitute(palette)
 
 
@@ -151,7 +156,9 @@ def current_font_size(app=None) -> int:
         return 10
 
 
-def apply_theme(theme: str = "dark", app=None, font_size: int = 10) -> None:
+def apply_theme(
+    theme: str = "dark", app=None, font_size: int = 10, window_blur: bool = True
+) -> None:
     """Apply ``theme`` to the running :class:`QApplication`."""
     if app is None:
         from PySide6.QtWidgets import QApplication
@@ -163,6 +170,6 @@ def apply_theme(theme: str = "dark", app=None, font_size: int = 10) -> None:
     try:
         size = max(8, min(24, int(font_size)))
         app.setProperty("fontSizePt", size)
-        app.setStyleSheet(build_stylesheet(theme, size))
+        app.setStyleSheet(build_stylesheet(theme, size, window_blur))
     except FileNotFoundError:
         logger.warning(f"{STYLE_TEMPLATE} not found, using default theme")

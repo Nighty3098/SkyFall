@@ -2,6 +2,8 @@
 
 # `SkyFall Project`
 
+` ! For educational purposes only ! `
+
 <img src="resources/img.png" width="95%" />
 
 <br/>

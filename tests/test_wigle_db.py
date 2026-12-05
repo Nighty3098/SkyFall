@@ -9,11 +9,11 @@ from unittest import mock
 
 from src.modules.wigle_db import WigleDb
 
-CSV = """WigleWifi-1.6,appRelease=2.111,model=test
-MAC,SSID,AuthMode,CurrentLatitude,CurrentLongitude
-c0:b3:c8:cb:f0:9d,HomeNet,[WPA2-PSK-CCMP][ESS],55.03,82.97
-a8:63:7d:12:c8:ea,Cafe,[ESS],40.71,-74.00
-"""
+CSV = '''WigleWifi-1.6,appRelease=2.111,model=test
+MAC,SSID,AuthMode,CurrentLatitude,CurrentLongitude,Vendor
+c0:b3:c8:cb:f0:9d,HomeNet,[WPA2-PSK-CCMP][ESS],55.03,82.97,"LLC ""NTC Rotek"""
+a8:63:7d:12:c8:ea,Cafe,[ESS],40.71,-74.00,
+'''
 
 JSON_DATA = {
     "results": [
@@ -47,6 +47,7 @@ class CsvTest(unittest.TestCase):
         self.assertEqual(first["lat"], 55.03)
         self.assertTrue(first["id"].startswith("wigle:c0:b3:c8:cb:f0:9d:"))
         self.assertEqual(first["location"], "55.03000, 82.97000")
+        self.assertEqual(first["vendor"], 'LLC "NTC Rotek"')
         self.assertEqual(rows[1]["security"], "Open")
 
     def test_lookups(self):

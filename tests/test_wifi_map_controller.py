@@ -106,6 +106,13 @@ class ReportTest(unittest.TestCase):
         self.assertIn("COORDS", header)
         self.assertIn("52.50000,13.40000", text)
 
+    def test_other_hotspots_table_shows_vendor(self):
+        item = hotspot("VendorNet")
+        item["vendor"] = "TP-Link"
+        text = controller()._report(sample([item]))
+        self.assertIn("VENDOR", text)
+        self.assertIn("TP-Link", text)
+
 
 class PopupTest(unittest.TestCase):
     def test_popup_shows_password(self):
@@ -128,6 +135,49 @@ class PopupTest(unittest.TestCase):
         item["country"] = ""
         item["location"] = "55.03745, 82.97590"
         self.assertIn("55.03745, 82.97590", controller()._popup(item))
+
+    def test_group_popup_shows_full_details_for_every_member(self):
+        first = hotspot("Home", password="secret", city="Novosibirsk")
+        first.update(
+            {
+                "country": "Russia",
+                "bssid": "c0:25:e9:ce:eb:e2",
+                "rssi": -78.0,
+                "vendor": "Rotek",
+                "lat": 55.03453,
+                "lng": 82.97502,
+            }
+        )
+        second = hotspot("Home_5G", city="Novosibirsk")
+        second.update(
+            {
+                "country": "Russia",
+                "bssid": "c0:25:e9:ce:eb:e1",
+                "rssi": -91.0,
+                "vendor": "TP-Link",
+                "lat": 55.03453,
+                "lng": 82.97502,
+            }
+        )
+        group = {
+            "lat": 55.03451,
+            "lng": 82.97499,
+            "members": [first, second],
+        }
+
+        popup = controller()._popup(group)
+
+        self.assertIn("2 networks", popup)
+        self.assertIn("1. Home", popup)
+        self.assertIn("2. Home_5G", popup)
+        self.assertIn("Password: <b>secret</b>", popup)
+        self.assertIn("Security: WPA/WPA2", popup)
+        self.assertIn("c0:25:e9:ce:eb:e2", popup)
+        self.assertIn("c0:25:e9:ce:eb:e1", popup)
+        self.assertIn("RSSI: -78.0", popup)
+        self.assertIn("RSSI: -91.0", popup)
+        self.assertIn("Vendor: Rotek", popup)
+        self.assertIn("Vendor: TP-Link", popup)
 
 
 class FakeMapView:
@@ -203,6 +253,7 @@ class FakeWigle:
                 "bssid": "aa:bb:cc:dd:ee:ff",
                 "lat": 52.5,
                 "lng": 13.4,
+                "source": "custom",
             }
         )
 
@@ -290,7 +341,7 @@ class TriangulationTest(unittest.TestCase):
         self.assertLess(group["lat"], weak["lat"])
         popup = WifiMapController(ui=object(), wifi=object())._popup(group)
         self.assertIn("2 observations", popup)
-        self.assertIn("RSSI -40", popup)
+        self.assertIn("RSSI: -40", popup)
 
     def test_single_observation_is_unchanged(self):
         item = hotspot("OnlyOne")
@@ -340,6 +391,7 @@ class WorldMapTest(unittest.TestCase):
         self.assertIn("markerClusterGroup", ui.wifiMapView.html)
         self.assertIn("leaflet/leaflet.js", ui.wifiMapView.html)
         self.assertIn("clusterclick", ui.wifiMapView.html)
+        self.assertIn("m.wifi.popup || m.wifi.summary", ui.wifiMapView.html)
         self.assertIn("spiderfyOnMaxZoom: false", ui.wifiMapView.html)
         self.assertIn("GlobalAP", ui.wifiMapView.html)
         self.assertIn("fitBounds", ui.wifiMapView.html)
@@ -367,6 +419,20 @@ class WorldMapTest(unittest.TestCase):
         self.assertTrue(ui.wifiMapView.shown)
         self.assertIn("var initial = []", ui.wifiMapView.html)
         self.assertIn("offline", ui.wifiDebug.text)
+
+    def test_load_error_still_shows_local_wigle_db(self):
+        class FailingWifi:
+            async def search_world_async(self):
+                return {"query": "Worldwide", "error": "offline"}
+
+        ui = FakeUI()
+        ctrl = WifiMapController(ui=ui, wifi=FailingWifi(), wigle=FakeWigle())
+        asyncio.run(ctrl.show_world())
+
+        self.assertIn("offline", ui.wifiDebug.text)
+        self.assertIn("Custom DB", ui.wifiDebug.text)
+        self.assertIn("CustomNet", ui.wifiDebug.text)
+        self.assertIn("CustomNet", ui.wifiMapView.html)
 
     def test_empty_query_shows_worldwide_map(self):
         ui = FakeUI()

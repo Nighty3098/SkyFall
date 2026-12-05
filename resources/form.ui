@@ -4697,6 +4697,12 @@
              <enum>Qt::Orientation::Horizontal</enum>
             </property>
             <widget class="QPlainTextEdit" name="wifiDebug">
+             <property name="lineWrapMode">
+              <enum>QPlainTextEdit::LineWrapMode::NoWrap</enum>
+             </property>
+             <property name="horizontalScrollBarPolicy">
+              <enum>Qt::ScrollBarPolicy::ScrollBarAsNeeded</enum>
+             </property>
              <property name="placeholderText">
               <string>PUBLIC WIFI HOTSPOTS</string>
              </property>

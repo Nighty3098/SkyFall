@@ -1,7 +1,21 @@
-import csv
-import requests
-import time
-import sys
+"""
+WiGLE Wi-Fi MAC Vendor Lookup Tool
+
+Downloads the official IEEE OUI database (oui.csv), maps 6-character MAC
+prefixes from a WiGLE CSV export to their hardware manufacturers, and
+saves the enriched dataset to a new CSV file.
+
+Usage:
+    python3 get_vendors_for_db.py
+
+Inputs:
+    - Input CSV path: Path to the raw WiGLE Wi-Fi CSV file.
+    - Output CSV path: Destination path for the processed CSV file.
+
+Dependencies:
+    - pandas
+"""
+
 from pathlib import Path
 import urllib.request
 import pandas as pd
@@ -12,7 +26,9 @@ oui_db = Path("../data/oui.csv")
 def download_vendors_db():
     try:
         if oui_db.is_file():
-            print("Already downloaded")
+            oui_db.unlink()
+            print("Old file deleted:", oui_db)
+            download_vendors_db()
         else:
             req = urllib.request.Request(
                 source,

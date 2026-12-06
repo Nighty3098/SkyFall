@@ -130,7 +130,7 @@ from src.ui.setup_blur import set_window_blur, setup_window_effects
 from src.ui.setup_ui import setup_ui
 from src.ui.window_controls import setup_window_controls
 from src.ui.window_resize import WindowResizeFilter
-
+from version import app_version
 
 class Loader(QUiLoader):
     def createWidget(self, class_name, parent=None, name=""):
@@ -161,7 +161,7 @@ class Loader(QUiLoader):
 
 class MainWindow(QMainWindow):
     def __init__(self, parent=None):
-        self.__version__ = "1.0.2"
+        self.__version__ = app_version
 
         print(f"""
 ┌─────────────────────────────────────────────────────────────────┐

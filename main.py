@@ -501,27 +501,40 @@ class MainWindow(QMainWindow):
             )
 
     def _show_about(self):
+        from PySide6.QtCore import Qt
         from PySide6.QtGui import QPixmap
         from PySide6.QtWidgets import QDialog, QLabel, QSpacerItem, QVBoxLayout
 
         dlg = QDialog(self)
         dlg.setWindowTitle("About SkyFall")
-        dlg.setFixedSize(400, 500)
+        dlg.resize(400, 500)
+        dlg.setMinimumSize(300, 400)
+
+        bg_path = Path(__file__).parent / "resources" / "bg.webp"
+        bg_pixmap = QPixmap(str(bg_path)) if bg_path.exists() else QPixmap()
+
+        if not bg_pixmap.isNull():
+            from PySide6.QtGui import QColor, QPainter
+
+            def on_paint(event):
+                painter = QPainter(dlg)
+                scaled = bg_pixmap.scaled(
+                    dlg.size(),
+                    Qt.KeepAspectRatioByExpanding,
+                    Qt.SmoothTransformation,
+                )
+                x = (dlg.width() - scaled.width()) // 2
+                y = (dlg.height() - scaled.height()) // 2
+                painter.drawPixmap(x, y, scaled)
+                painter.fillRect(dlg.rect(), QColor(0, 0, 0, 140))
+
+            dlg.paintEvent = on_paint
+
 
         layout = QVBoxLayout(dlg)
         layout.setAlignment(Qt.AlignCenter)
 
-        icon_path = Path(__file__).parent / "resources" / "icon.png"
-        if icon_path.exists():
-            pixmap = QPixmap(str(icon_path))
-            icon = QLabel()
-            icon.setPixmap(
-                pixmap.scaled(256, 256, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            )
-            icon.setAlignment(Qt.AlignCenter)
-            layout.addWidget(icon)
-
-        layout.addSpacerItem(QSpacerItem(0, 50))
+        layout.addSpacerItem(QSpacerItem(0, 300))
 
         text = QLabel(
             f"""<h1>SkyFall {self.__version__}</h1>"""
@@ -529,11 +542,15 @@ class MainWindow(QMainWindow):
             "<p>Coded by <a href='https://nighty3098.vercel.app' "
             "style='color: #00BCD4; text-decoration: none;'>Nighty3098</a></p>"
         )
+        text.setMinimumWidth(300)
+        text.setMinimumHeight(100)
+        text.setStyleSheet("background-color: black; border-radius: 20px;")
         text.setAlignment(Qt.AlignCenter)
         text.setOpenExternalLinks(True)
         layout.addWidget(text)
 
         dlg.exec()
+
 
     def _open_github(self):
         from PySide6.QtCore import QUrl

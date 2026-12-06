@@ -4,21 +4,28 @@ start = time.perf_counter()
 
 import argparse
 import asyncio
-import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "thirdparty" / "txfetch"))
 
 from loguru import logger
-from PySide6.QtCore import QEvent, QLoggingCategory, Qt, QTimer
+
+from logger_setup import setup_logging
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-d", "--debug", action="store_true")
+    args = parser.parse_args()
+    setup_logging(args.debug)
+
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtUiTools import QUiLoader
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMainWindow
 from qasync import QEventLoop
 
-from logger_setup import setup_logging
 from src.case_manager import CaseManager
 from src.connectors import (
     setup_archive_connectors,
@@ -721,20 +728,6 @@ class MainWindow(QMainWindow):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("-d", "--debug", action="store_true")
-    args = parser.parse_args()
-
-    if args.debug:
-        setup_logging(True)
-    else:
-        setup_logging(False)
-
-    qt_logging_rules = os.environ.get("QT_LOGGING_RULES", "")
-    QLoggingCategory.setFilterRules(
-        f"{qt_logging_rules}\nqt.text.font.db.debug=false".strip()
-    )
-
     # QtWebEngine needs shared OpenGL contexts; without this the map view can
     # stay blank on some drivers even though the page itself loaded.
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)

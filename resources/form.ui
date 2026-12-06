@@ -75,7 +75,7 @@
          <enum>QTabWidget::TabPosition::North</enum>
         </property>
         <property name="currentIndex">
-         <number>24</number>
+         <number>0</number>
         </property>
         <property name="tabBarAutoHide">
          <bool>true</bool>
@@ -4697,11 +4697,11 @@
              <enum>Qt::Orientation::Horizontal</enum>
             </property>
             <widget class="QPlainTextEdit" name="wifiDebug">
-             <property name="lineWrapMode">
-              <enum>QPlainTextEdit::LineWrapMode::NoWrap</enum>
-             </property>
              <property name="horizontalScrollBarPolicy">
               <enum>Qt::ScrollBarPolicy::ScrollBarAsNeeded</enum>
+             </property>
+             <property name="lineWrapMode">
+              <enum>QPlainTextEdit::LineWrapMode::NoWrap</enum>
              </property>
              <property name="placeholderText">
               <string>PUBLIC WIFI HOTSPOTS</string>

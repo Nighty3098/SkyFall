@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -5,6 +6,11 @@ from loguru import logger
 
 
 def setup_logging(is_debug: bool) -> None:
+    qt_logging_rules = os.environ.get("QT_LOGGING_RULES", "")
+    os.environ["QT_LOGGING_RULES"] = (
+        f"{qt_logging_rules}\nqt.text.font.db.debug=false".strip()
+    )
+
     log_dir = Path.home() / ".skyfall" / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
 

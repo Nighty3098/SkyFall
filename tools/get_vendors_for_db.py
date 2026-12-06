@@ -53,7 +53,14 @@ def get_vendor(mac, vendors_dict):
 def process_wifi_map(input_file, output_file):
     try:
         vendors_dict = load_vendors_dict()
-        df = pd.read_csv(input_file, sep=',', skiprows=1)
+
+        with open(input_file, "r", encoding="utf-8", errors="ignore") as f:
+            first_line = f.readline().strip()
+
+        has_wigle_header = first_line.startswith("WigleWifi")
+        skip = 1 if has_wigle_header else 0
+
+        df = pd.read_csv(input_file, sep=',', skiprows=skip)
         df['Vendor'] = df['MAC'].apply(get_vendor, args=(vendors_dict,))
         df.to_csv(output_file, index=False)
 

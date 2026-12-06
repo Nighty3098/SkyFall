@@ -5,6 +5,7 @@ name = "SkyFall"
 files = [
     "logger_setup.py",
     "main.py",
+    "version.py",
     "setup_telegram.py",
     "resources/BebasNeue-Regular.ttf",
     "resources/Caveat-VariableFont_wght.ttf",

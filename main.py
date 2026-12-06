@@ -131,6 +131,7 @@ from src.ui.setup_ui import setup_ui
 from src.ui.window_controls import setup_window_controls
 from src.ui.window_resize import WindowResizeFilter
 from version import app_version
+from src.updates_manager import UpdatesManager
 
 class Loader(QUiLoader):
     def createWidget(self, class_name, parent=None, name=""):
@@ -215,6 +216,11 @@ class MainWindow(QMainWindow):
 
         self._fit_to_screen()
         setup_window_effects(self, self.settings.window_blur)
+
+        self._updates_manager = UpdatesManager()
+        is_update_available, new_version = self._updates_manager.check_version()
+        if is_update_available:
+            self._show_update_info(new_version)
 
     def _fit_to_screen(self):
         # Defer until the layout has calculated the real size hints.
@@ -506,6 +512,59 @@ class MainWindow(QMainWindow):
                 getattr(settings, "reddit_client_id", ""),
                 getattr(settings, "reddit_client_secret", ""),
             )
+
+
+    def _show_update_info(self, new_version):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QPixmap
+        from PySide6.QtWidgets import QDialog, QLabel, QSpacerItem, QVBoxLayout
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle("SkyFall Updates")
+        dlg.resize(600, 600)
+        dlg.setMinimumSize(300, 400)
+
+        bg_path = Path(__file__).parent / "resources" / "bg.webp"
+        bg_pixmap = QPixmap(str(bg_path)) if bg_path.exists() else QPixmap()
+
+        if not bg_pixmap.isNull():
+            from PySide6.QtGui import QColor, QPainter
+
+            def on_paint(event):
+                painter = QPainter(dlg)
+                scaled = bg_pixmap.scaled(
+                    dlg.size(),
+                    Qt.KeepAspectRatioByExpanding,
+                    Qt.SmoothTransformation,
+                )
+                x = (dlg.width() - scaled.width()) // 2
+                y = (dlg.height() - scaled.height()) // 2
+                painter.drawPixmap(x, y, scaled)
+                painter.fillRect(dlg.rect(), QColor(0, 0, 0, 140))
+
+            dlg.paintEvent = on_paint
+
+
+        layout = QVBoxLayout(dlg)
+        layout.setAlignment(Qt.AlignCenter)
+
+        layout.addSpacerItem(QSpacerItem(0, 300))
+
+        text = QLabel(
+            f"""<h1>SkyFall {self.__version__}</h1>"""
+            f"<p>New version available: {new_version}</p>"
+            "<p><a href='https://github.com/Nighty3098/SkyFall' "
+            "style='color: #00BCD4; text-decoration: none;'>Download new version</a></p>"
+        )
+        text.setMinimumWidth(300)
+        text.setMinimumHeight(100)
+        text.setStyleSheet("background-color: black; border-radius: 20px;")
+        text.setAlignment(Qt.AlignCenter)
+        text.setOpenExternalLinks(True)
+        layout.addWidget(text)
+
+        dlg.exec()
+
 
     def _show_about(self):
         from PySide6.QtCore import Qt

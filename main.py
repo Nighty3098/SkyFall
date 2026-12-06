@@ -4,21 +4,28 @@ start = time.perf_counter()
 
 import argparse
 import asyncio
-import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "thirdparty" / "txfetch"))
 
 from loguru import logger
-from PySide6.QtCore import QEvent, QLoggingCategory, Qt, QTimer
+
+from logger_setup import setup_logging
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-d", "--debug", action="store_true")
+    args = parser.parse_args()
+    setup_logging(args.debug)
+
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtUiTools import QUiLoader
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMainWindow
 from qasync import QEventLoop
 
-from logger_setup import setup_logging
 from src.case_manager import CaseManager
 from src.connectors import (
     setup_archive_connectors,
@@ -123,7 +130,7 @@ from src.ui.setup_blur import set_window_blur, setup_window_effects
 from src.ui.setup_ui import setup_ui
 from src.ui.window_controls import setup_window_controls
 from src.ui.window_resize import WindowResizeFilter
-
+from version import app_version
 
 class Loader(QUiLoader):
     def createWidget(self, class_name, parent=None, name=""):
@@ -154,7 +161,7 @@ class Loader(QUiLoader):
 
 class MainWindow(QMainWindow):
     def __init__(self, parent=None):
-        self.__version__ = "1.0.2"
+        self.__version__ = app_version
 
         print(f"""
 ┌─────────────────────────────────────────────────────────────────┐
@@ -501,27 +508,40 @@ class MainWindow(QMainWindow):
             )
 
     def _show_about(self):
+        from PySide6.QtCore import Qt
         from PySide6.QtGui import QPixmap
         from PySide6.QtWidgets import QDialog, QLabel, QSpacerItem, QVBoxLayout
 
         dlg = QDialog(self)
         dlg.setWindowTitle("About SkyFall")
-        dlg.setFixedSize(400, 500)
+        dlg.resize(400, 500)
+        dlg.setMinimumSize(300, 400)
+
+        bg_path = Path(__file__).parent / "resources" / "bg.webp"
+        bg_pixmap = QPixmap(str(bg_path)) if bg_path.exists() else QPixmap()
+
+        if not bg_pixmap.isNull():
+            from PySide6.QtGui import QColor, QPainter
+
+            def on_paint(event):
+                painter = QPainter(dlg)
+                scaled = bg_pixmap.scaled(
+                    dlg.size(),
+                    Qt.KeepAspectRatioByExpanding,
+                    Qt.SmoothTransformation,
+                )
+                x = (dlg.width() - scaled.width()) // 2
+                y = (dlg.height() - scaled.height()) // 2
+                painter.drawPixmap(x, y, scaled)
+                painter.fillRect(dlg.rect(), QColor(0, 0, 0, 140))
+
+            dlg.paintEvent = on_paint
+
 
         layout = QVBoxLayout(dlg)
         layout.setAlignment(Qt.AlignCenter)
 
-        icon_path = Path(__file__).parent / "resources" / "icon.png"
-        if icon_path.exists():
-            pixmap = QPixmap(str(icon_path))
-            icon = QLabel()
-            icon.setPixmap(
-                pixmap.scaled(256, 256, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            )
-            icon.setAlignment(Qt.AlignCenter)
-            layout.addWidget(icon)
-
-        layout.addSpacerItem(QSpacerItem(0, 50))
+        layout.addSpacerItem(QSpacerItem(0, 300))
 
         text = QLabel(
             f"""<h1>SkyFall {self.__version__}</h1>"""
@@ -529,11 +549,15 @@ class MainWindow(QMainWindow):
             "<p>Coded by <a href='https://nighty3098.vercel.app' "
             "style='color: #00BCD4; text-decoration: none;'>Nighty3098</a></p>"
         )
+        text.setMinimumWidth(300)
+        text.setMinimumHeight(100)
+        text.setStyleSheet("background-color: black; border-radius: 20px;")
         text.setAlignment(Qt.AlignCenter)
         text.setOpenExternalLinks(True)
         layout.addWidget(text)
 
         dlg.exec()
+
 
     def _open_github(self):
         from PySide6.QtCore import QUrl
@@ -704,20 +728,6 @@ class MainWindow(QMainWindow):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("-d", "--debug", action="store_true")
-    args = parser.parse_args()
-
-    if args.debug:
-        setup_logging(True)
-    else:
-        setup_logging(False)
-
-    qt_logging_rules = os.environ.get("QT_LOGGING_RULES", "")
-    QLoggingCategory.setFilterRules(
-        f"{qt_logging_rules}\nqt.text.font.db.debug=false".strip()
-    )
-
     # QtWebEngine needs shared OpenGL contexts; without this the map view can
     # stay blank on some drivers even though the page itself loaded.
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)

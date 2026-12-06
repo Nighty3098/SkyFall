@@ -72,7 +72,7 @@ LEAFLET_HTML = """<!DOCTYPE html>
     justify-content: center; padding: 24px; text-align: center;
     color: #555; font: 13px sans-serif; pointer-events: none;
   }}
-  .wifi-popup-list {{ max-height: 280px; overflow-y: auto; padding-right: 4px; }}
+  .wifi-popup-list {{ padding-right: 4px; }}
   .wifi-popup-item {{ padding: 5px 0; border-top: 1px solid rgba(0,0,0,.12); }}
   .wifi-popup-item:first-child {{ border-top: 0; }}
   .wifi-popup-list hr {{
@@ -116,7 +116,7 @@ LEAFLET_HTML = """<!DOCTYPE html>
     (points || []).forEach(function (h) {{
       var marker = L.marker([h.lat, h.lng]);
       marker.wifi = h;
-      marker.bindPopup(h.popup || '');
+      marker.bindPopup(h.popup || '', {{ maxWidth: 420, maxHeight: 480 }});
       marker.addTo(layer);
     }});
     if (status) {{ status.style.display = 'none'; }}
@@ -130,9 +130,10 @@ LEAFLET_HTML = """<!DOCTYPE html>
       if (e.originalEvent) {{ e.originalEvent.stopPropagation(); }}
       var markers = e.layer.getAllChildMarkers();
       var html = markers.map(function (m) {{
-        return m.wifi && m.wifi.summary ? m.wifi.summary : '';
+        if (!m.wifi) {{ return ''; }}
+        return m.wifi.popup || m.wifi.summary || '';
       }}).join('<hr>');
-      L.popup({{ maxWidth: 380, maxHeight: 360, autoPan: true }})
+      L.popup({{ maxWidth: 460, maxHeight: 480, autoPan: true }})
         .setLatLng(e.layer.getLatLng())
         .setContent('<div class="wifi-popup-list">' + html + '</div>')
         .openOn(map);
@@ -252,30 +253,40 @@ class WifiMapController:
 
     # ── Map popups ────────────────────────────────────────────────
 
-    def _popup(self, hotspot: dict) -> str:
-        members = hotspot.get("members")
-        if members and len(members) > 1:
-            return self._group_popup(hotspot, members)
-
+    @classmethod
+    def _detail_rows(cls, hotspot: dict, title: str | None = None) -> list[str]:
+        """Full popup body for one observation."""
         ssid = html.escape(hotspot.get("ssid") or "(hidden)")
-        security = html.escape(hotspot.get("security") or "unknown")
-        rows = [f"<b>{ssid}</b>", f"Security: {security}"]
+        security = html.escape(str(hotspot.get("security") or "unknown"))
+        rows = [f"<b>{title or ssid}</b>", f"Security: {security}"]
 
         password = hotspot.get("password")
         if password:
-            rows.append(f"Password: <b>{html.escape(password)}</b>")
+            rows.append(f"Password: <b>{html.escape(str(password))}</b>")
         elif hotspot.get("has_password"):
             rows.append("Password: not published")
         else:
             rows.append("Password: open network")
 
-        rows.append(html.escape(self._location(hotspot)))
+        rows.append(html.escape(cls._location(hotspot)))
         if hotspot.get("user_name"):
-            rows.append(f"Added by: {html.escape(hotspot['user_name'])}")
+            rows.append(f"Added by: {html.escape(str(hotspot['user_name']))}")
         if hotspot.get("last_seen"):
             rows.append(f"Last seen: {html.escape(str(hotspot['last_seen']))}")
+        if hotspot.get("vendor"):
+            rows.append(f"Vendor: {html.escape(str(hotspot['vendor']))}")
+        if hotspot.get("bssid"):
+            rows.append(f"BSSID: {html.escape(str(hotspot['bssid']))}")
+        if hotspot.get("rssi") is not None:
+            rows.append(f"RSSI: {html.escape(str(hotspot['rssi']))}")
         rows.append(f"{hotspot['lat']:.5f}, {hotspot['lng']:.5f}")
-        return "<br>".join(rows)
+        return rows
+
+    def _popup(self, hotspot: dict) -> str:
+        members = hotspot.get("members")
+        if members and len(members) > 1:
+            return self._group_popup(hotspot, members)
+        return "<br>".join(self._detail_rows(hotspot))
 
     @staticmethod
     def _group_title(members: list) -> str:
@@ -287,29 +298,22 @@ class WifiMapController:
         return "(hidden networks)"
 
     def _group_popup(self, hotspot: dict, members: list) -> str:
-        rows = [
-            f"<b>{self._group_title(members)}</b> — {len(members)} observations",
-            f"Triangulated: {hotspot['lat']:.5f}, {hotspot['lng']:.5f}",
-            f"Location: {html.escape(self._location(hotspot))}",
-            '<div class="wifi-popup-list">',
-        ]
+        header = "<br>".join(
+            [
+                f"<b>{self._group_title(members)}</b> — {len(members)} observations",
+                f"Triangulated: {hotspot['lat']:.5f}, {hotspot['lng']:.5f}",
+                f"Location: {html.escape(self._location(hotspot))}",
+            ]
+        )
+        items = []
         for index, member in enumerate(members, 1):
             ssid = html.escape(member.get("ssid") or "(hidden)")
-            details = [
-                f"{member['lat']:.5f}, {member['lng']:.5f}",
-                html.escape(self._seen(member)),
-            ]
-            if member.get("bssid"):
-                details.append(html.escape(member["bssid"]))
-            if member.get("rssi") is not None:
-                details.append(f"RSSI {member['rssi']}")
-            rows.append(
+            items.append(
                 '<div class="wifi-popup-item">'
-                f"<b>{index}. {ssid}</b><br>{' · '.join(details)}"
-                f"<br>{html.escape(self._location(member))}</div>"
+                + "<br>".join(self._detail_rows(member, f"{index}. {ssid}"))
+                + "</div>"
             )
-        rows.append("</div>")
-        return "<br>".join(rows)
+        return header + '<div class="wifi-popup-list">' + "".join(items) + "</div>"
 
     def _marker_summary(self, hotspot: dict) -> str:
         members = hotspot.get("members") or [hotspot]
@@ -354,6 +358,8 @@ class WifiMapController:
             f"  Total      {len(hotspots)}   open {open_count}  ·  secured {secured}",
             f"  Passwords  {len(published)} of {public_web} public hotspots",
         ]
+        if data.get("api_error"):
+            out.append(f"  API        unavailable: {data['api_error']}")
         if data.get("total_available"):
             out.append(
                 f"  Sample     {len(hotspots):,} of "
@@ -374,6 +380,7 @@ class WifiMapController:
                     self._location(h),
                     self._coords(h),
                     h.get("bssid") or h.get("mac") or "unknown",
+                    h.get("vendor") or "unknown",
                 )
                 for h in published
             ]
@@ -386,9 +393,10 @@ class WifiMapController:
                     "LOCATION",
                     "COORDS",
                     "MAC",
+                    "VENDOR",
                 ],
                 rows,
-                [24, 9, 14, 10, 22, 18, 32],
+                [24, 9, 14, 10, 22, 18, 32, 64],
             )
             out.append("")
 
@@ -402,13 +410,23 @@ class WifiMapController:
                 self._location(h),
                 self._coords(h),
                 h.get("bssid") or h.get("mac") or "unknown",
+                h.get("vendor") or "unknown",
             )
             for h in others
         ]
         out += self._table(
-            ["SSID", "SECURITY", "ACCESS", "LAST SEEN", "LOCATION", "COORDS", "MAC"],
+            [
+                "SSID",
+                "SECURITY",
+                "ACCESS",
+                "LAST SEEN",
+                "LOCATION",
+                "COORDS",
+                "MAC",
+                "VENDOR",
+            ],
             rows,
-            [24, 9, 7, 10, 22, 18, 32],
+            [24, 9, 7, 10, 22, 18, 32, 64],
         )
         return "\n".join(out)
 
@@ -761,16 +779,7 @@ class WifiMapController:
                 message or "Loading public Wi-Fi hotspots from all countries..."
             )
         data = await self.wifi.search_world_async()
-
-        if data.get("error"):
-            if widget is not None:
-                widget.setPlainText(render(data, "Public Wi-Fi hotspots"))
-            self._render_map(
-                {"bbox": (-85.0, 85.0, -180.0, 180.0), "lat": 20.0, "lng": 0.0},
-                [],
-                world=True,
-            )
-            return
+        api_error = data.get("error")
 
         custom = (
             await asyncio.to_thread(self.wigle.in_bbox, WORLD_BBOX, VIEWPORT_LIMIT)
@@ -779,7 +788,30 @@ class WifiMapController:
         )
         all_hotspots = self._dedupe(custom + data.get("hotspots", []))
         await self._resolve_custom_locations(custom)
-        data = dict(data)
+
+        if api_error and not all_hotspots:
+            if widget is not None:
+                widget.setPlainText(render(data, "Public Wi-Fi hotspots"))
+            self._render_map(
+                {"bbox": WORLD_BBOX, "lat": 20.0, "lng": 0.0},
+                [],
+                world=True,
+            )
+            return
+
+        data = (
+            dict(data)
+            if not api_error
+            else {
+                "query": "Worldwide",
+                "location": "Worldwide",
+                "lat": 20.0,
+                "lng": 0.0,
+                "bbox": WORLD_BBOX,
+                "public_web": 0,
+                "passwords": 0,
+            }
+        )
         data.update(
             {
                 "hotspots": all_hotspots,
@@ -787,6 +819,10 @@ class WifiMapController:
                 "custom_total": len(custom),
             }
         )
+        if api_error:
+            # The local WiGLE database is still useful when the public API is
+            # unavailable, so keep showing it and note the failure.
+            data["api_error"] = str(api_error)
         self._world_data = data
 
         # Keep the unfiltered rows cached so toggling "Open only" can show

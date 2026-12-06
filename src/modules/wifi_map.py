@@ -24,6 +24,8 @@ HOTSPOT_COLUMNS = (
     "public_web,user_name,country,city,lat,lng,p_internet,region_id,"
     "last_seen,last_connection_at,created_at"
 )
+# The public view does not expose a vendor column; vendor data comes from the
+# optional local WiGLE database.
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = "SkyFallWifiMap/1.0 (+https://github.com/Nighty3098/SkyFall)"
@@ -525,4 +527,5 @@ class WifiMap:
             "last_connection_at": item.get("last_connection_at") or "",
             "created_at": item.get("created_at") or "",
             "password": None,
+            "vendor": item.get("Vendor") or item.get("vendor") or "",
         }

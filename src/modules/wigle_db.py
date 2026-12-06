@@ -100,6 +100,7 @@ CITY_KEYS = ("city", "netcity", "location")
 COUNTRY_KEYS = ("country", "netcountry", "countryname")
 PASSWORD_KEYS = ("password", "pass", "pwd")
 RSSI_KEYS = ("rssi", "signal", "level", "signalstrength")
+VENDOR_KEYS = ("vendor", "Vendor", "vendors", "Vendors")
 
 MAC_RE = re.compile(r"^(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}$", re.IGNORECASE)
 HEX_MAC_RE = re.compile(r"^[0-9a-f]{12}$", re.IGNORECASE)
@@ -312,6 +313,7 @@ class WigleDb:
         bssid = normalize_mac(_lookup(row, BSSID_KEYS)) or ""
         ssid = str(_lookup(row, SSID_KEYS) or "")
         auth = _lookup(row, SECURITY_KEYS)
+        vendor = str(_lookup(row, VENDOR_KEYS))
         password = str(_lookup(row, PASSWORD_KEYS) or "")
         security = _security_name(auth)
         has_password = bool(password) or security not in {
@@ -344,6 +346,7 @@ class WigleDb:
             "rssi": rssi,
             "last_seen": str(_lookup(row, SEEN_KEYS) or ""),
             "source": "custom",
+            "vendor": vendor,
         }
 
     # ── Location resolution ────────────────────────────────────────

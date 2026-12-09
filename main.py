@@ -130,8 +130,9 @@ from src.ui.setup_blur import set_window_blur, setup_window_effects
 from src.ui.setup_ui import setup_ui
 from src.ui.window_controls import setup_window_controls
 from src.ui.window_resize import WindowResizeFilter
-from version import app_version
 from src.updates_manager import UpdatesManager
+from version import app_version
+
 
 class Loader(QUiLoader):
     def createWidget(self, class_name, parent=None, name=""):
@@ -513,7 +514,6 @@ class MainWindow(QMainWindow):
                 getattr(settings, "reddit_client_secret", ""),
             )
 
-
     def _show_update_info(self, new_version):
         from PySide6.QtCore import Qt
         from PySide6.QtGui import QPixmap
@@ -544,7 +544,6 @@ class MainWindow(QMainWindow):
 
             dlg.paintEvent = on_paint
 
-
         layout = QVBoxLayout(dlg)
         layout.setAlignment(Qt.AlignCenter)
 
@@ -554,7 +553,8 @@ class MainWindow(QMainWindow):
             f"""<h1>SkyFall {self.__version__}</h1>"""
             f"<p>New version available: {new_version}</p>"
             "<p><a href='https://github.com/Nighty3098/SkyFall' "
-            "style='color: #00BCD4; text-decoration: none;'>Download new version</a></p>"
+            "style='color: #00BCD4; text-decoration: none;'"
+            ">Download new version</a></p>"
         )
         text.setMinimumWidth(300)
         text.setMinimumHeight(100)
@@ -564,7 +564,6 @@ class MainWindow(QMainWindow):
         layout.addWidget(text)
 
         dlg.exec()
-
 
     def _show_about(self):
         from PySide6.QtCore import Qt
@@ -596,7 +595,6 @@ class MainWindow(QMainWindow):
 
             dlg.paintEvent = on_paint
 
-
         layout = QVBoxLayout(dlg)
         layout.setAlignment(Qt.AlignCenter)
 
@@ -616,7 +614,6 @@ class MainWindow(QMainWindow):
         layout.addWidget(text)
 
         dlg.exec()
-
 
     def _open_github(self):
         from PySide6.QtCore import QUrl

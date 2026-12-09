@@ -1,20 +1,24 @@
-from pathlib import Path
-import requests
-from loguru import logger
 import re
 import sys
+from pathlib import Path
+
+import requests
+from loguru import logger
+
+from version import app_version
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from version import app_version
 
 class UpdatesManager:
     def __init__(self):
         self._repo_url = "https://github.com/Nighty3098/SkyFall"
-        self._update_script = "https://raw.githubusercontent.com/Nighty3098/SkyFall/main/install.sh"
-        self._new_version_url = f"https://raw.githubusercontent.com/Nighty3098/SkyFall/refs/heads/main/version.py"
+        self._update_script = (
+            "https://raw.githubusercontent.com/Nighty3098/SkyFall/main/install.sh"
+        )
+        self._new_version_url = "https://raw.githubusercontent.com/Nighty3098/SkyFall/refs/heads/main/version.py"
 
     def _parse_new_version(self) -> str:
         try:
@@ -41,6 +45,7 @@ class UpdatesManager:
         else:
             logger.info("No updates available.")
             return False, ""
+
 
 if __name__ == "__main__":
     updates_manager = UpdatesManager()

@@ -5,6 +5,7 @@ from pathlib import Path
 import requests
 from loguru import logger
 
+from src.version_manager import Version
 from version import app_version
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -39,12 +40,22 @@ class UpdatesManager:
 
     def check_version(self) -> tuple[bool, str]:
         new_version = self._parse_new_version()
-        if new_version and new_version != app_version:
-            logger.info(f"Update available: {new_version} (current: {app_version})")
-            return True, new_version
-        else:
+        if not new_version:
             logger.info("No updates available.")
             return False, ""
+
+        try:
+            update_available = Version(new_version) > Version(app_version)
+        except ValueError as e:
+            logger.error(f"Cannot compare versions: {e}")
+            return False, ""
+
+        if update_available:
+            logger.info(f"Update available: {new_version} (current: {app_version})")
+            return True, new_version
+
+        logger.info("No updates available.")
+        return False, ""
 
 
 if __name__ == "__main__":

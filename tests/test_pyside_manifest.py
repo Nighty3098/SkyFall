@@ -12,7 +12,8 @@ class PySideManifestTest(unittest.TestCase):
         expected = {
             "main.py",
             "logger_setup.py",
-            "setup_telegram.py",
+            "tools/setup_telegram.py",
+            "version.py",
             *(
                 path.relative_to(ROOT).as_posix()
                 for path in (ROOT / "src").rglob("*.py")

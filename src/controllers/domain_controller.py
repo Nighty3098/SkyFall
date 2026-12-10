@@ -248,6 +248,17 @@ class DomainController:
                     logger.warning(f"Threat intel check failed: {e}")
                     set_output(dbg, info(f"Threat intel check failed: {e}"))
 
+        if self._is_checked("domainNetAPICheck"):
+            dbg = self._debug("serverNetAPIDebug")
+            if dbg is not None:
+                set_output(dbg, info("Loading..."))
+                try:
+                    result = await self.domain_analyzer.check_netapi(domain)
+                    set_output(dbg, self._netapi_block(result))
+                except Exception as e:
+                    logger.warning(f"NetAPI check failed: {e}")
+                    set_output(dbg, info(f"NetAPI check failed: {e}"))
+
         if self._is_checked("domainIP2LocationCheck"):
             net_dbg = self._debug("ip2locationNetworkDebug")
             threat_dbg = self._debug("ip2locationThreatDebug")
@@ -341,6 +352,34 @@ class DomainController:
         )
 
         return geo, network, threat
+
+    @staticmethod
+    def _netapi_block(result):
+        """Render a NetAPI compromised-check result as a labelled block."""
+        if not isinstance(result, dict):
+            return render(result)
+        if result.get("status") in ("ERROR", "SKIPPED"):
+            return info(result.get("note", "NetAPI unavailable"))
+
+        lines = []
+        for label, value in (
+            ("Status", result.get("status")),
+            ("Value", result.get("value")),
+            ("Type", result.get("type")),
+            ("Listed now", result.get("listed_now")),
+            ("Listed ever", result.get("listed_ever")),
+            ("Matched", result.get("matched_value")),
+            ("First seen", result.get("first_seen")),
+            ("Last seen", result.get("last_seen")),
+            ("Block reason", result.get("block_reason")),
+            ("Threat type", result.get("threat_type")),
+            ("Registrar", result.get("registrar")),
+            ("Note", result.get("note")),
+        ):
+            if value in (None, "", [], {}):
+                continue
+            lines.append(kv(label, value))
+        return "\n".join(lines)
 
     async def analyze_whois(self, domain=None):
         """WHOIS/Registration tab: basic WHOIS + history + DNS + timeline + reverse."""

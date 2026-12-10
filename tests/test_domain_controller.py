@@ -89,6 +89,24 @@ class FakeAnalyzer:
             "keyless": True,
         }
 
+    async def check_netapi(self, target):
+        self.calls.append(("netapi", target))
+        return {
+            "source": "NetAPI",
+            "status": "MALICIOUS",
+            "value": "ognyxyjnrmpe.info",
+            "type": "domain",
+            "listed_now": True,
+            "listed_ever": True,
+            "matched_value": "ognyxyjnrmpe.info",
+            "first_seen": "2026-11-21",
+            "last_seen": "2026-12-09 16:01:23 UTC",
+            "block_reason": "NetAPI: sinkholed malware domain",
+            "threat_type": "sinkhole-ns",
+            "registrar": "Registrar of Last Resort",
+            "note": "In the current compromised domain list.",
+        }
+
 
 def make_controller(url="example.com", query="", whois_domain=""):
     ui = SimpleNamespace(
@@ -235,6 +253,29 @@ class AnalyzeIP2LocationTabsTest(unittest.IsolatedAsyncioTestCase):
         await controller.analyze_security()
 
         self.assertEqual([call[0] for call in analyzer.calls].count("ip2location"), 2)
+
+
+class AnalyzeNetAPITest(unittest.IsolatedAsyncioTestCase):
+    async def test_renders_netapi_block_when_enabled(self):
+        controller, ui, analyzer = make_controller()
+        ui.domainNetAPICheck = FakeCheck(True)
+        ui.serverNetAPIDebug = FakeOutput()
+
+        await controller.analyze_security()
+
+        self.assertIn(("netapi", "example.com"), analyzer.calls)
+        self.assertIn("MALICIOUS", ui.serverNetAPIDebug.text)
+        self.assertIn("sinkholed malware domain", ui.serverNetAPIDebug.text)
+        self.assertIn("Registrar of Last Resort", ui.serverNetAPIDebug.text)
+
+    async def test_skips_netapi_when_disabled(self):
+        controller, ui, analyzer = make_controller()
+        ui.domainNetAPICheck = FakeCheck(False)
+        ui.serverNetAPIDebug = FakeOutput()
+
+        await controller.analyze_security()
+
+        self.assertNotIn("netapi", [call[0] for call in analyzer.calls])
 
 
 if __name__ == "__main__":

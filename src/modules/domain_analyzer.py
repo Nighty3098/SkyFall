@@ -990,6 +990,29 @@ class DomainAnalyzer:
         )
         return await ti.aggregate(target, resolved_ip=resolved_ip)
 
+    async def check_netapi(self, target):
+        """Check a domain or IP against the NetAPI compromised feed."""
+        logger.debug("Trying to get NetAPI data")
+        from src.modules.threat_intel import ThreatIntel
+
+        target = (
+            (target or "")
+            .strip()
+            .lower()
+            .removeprefix("http://")
+            .removeprefix("https://")
+            .split("/")[0]
+        )
+        try:
+            return await ThreatIntel().check_netapi(target)
+        except Exception as e:
+            logger.debug(f"NetAPI check failed for {target}: {e}")
+            return {
+                "source": "NetAPI",
+                "status": "ERROR",
+                "note": str(e)[:200],
+            }
+
     async def scan_js_secrets(self, domain, max_files=15):
         logger.debug("Trying to scan JS secrets")
         from src.modules.js_secrets import scan_domain_js

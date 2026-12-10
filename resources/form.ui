@@ -75,7 +75,7 @@
          <enum>QTabWidget::TabPosition::North</enum>
         </property>
         <property name="currentIndex">
-         <number>0</number>
+         <number>14</number>
         </property>
         <property name="tabBarAutoHide">
          <bool>true</bool>
@@ -2880,7 +2880,7 @@
           <item row="5" column="0">
            <widget class="QTabWidget" name="tabWidget">
             <property name="currentIndex">
-             <number>5</number>
+             <number>0</number>
             </property>
             <widget class="QWidget" name="webInfraTab">
              <attribute name="title">
@@ -3584,6 +3584,16 @@
                 </property>
                </widget>
               </item>
+              <item row="3" column="1">
+               <widget class="QCheckBox" name="domainNetAPICheck">
+                <property name="text">
+                 <string>NetAPI (compromised IPs)</string>
+                </property>
+                <property name="checked">
+                 <bool>true</bool>
+                </property>
+               </widget>
+              </item>
               <item row="2" column="1">
                <widget class="QTextBrowser" name="serverThreatIntelDebug">
                 <property name="minimumSize">
@@ -3622,7 +3632,7 @@
                 </property>
                </widget>
               </item>
-              <item row="4" column="0" colspan="2">
+              <item row="4" column="0">
                <widget class="QTextBrowser" name="ip2locationNetworkDebug">
                 <property name="minimumSize">
                  <size>
@@ -3641,8 +3651,27 @@
                 </property>
                </widget>
               </item>
-              <item row="5" column="0" colspan="2">
+              <item row="5" column="0">
                <widget class="QTextBrowser" name="ip2locationThreatDebug">
+                <property name="minimumSize">
+                 <size>
+                  <width>0</width>
+                  <height>70</height>
+                 </size>
+                </property>
+                <property name="maximumSize">
+                 <size>
+                  <width>16777215</width>
+                  <height>16777215</height>
+                 </size>
+                </property>
+                <property name="placeholderText">
+                 <string/>
+                </property>
+               </widget>
+              </item>
+              <item row="4" column="1" rowspan="2">
+               <widget class="QTextBrowser" name="serverNetAPIDebug">
                 <property name="minimumSize">
                  <size>
                   <width>0</width>

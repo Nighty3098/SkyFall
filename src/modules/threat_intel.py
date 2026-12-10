@@ -254,19 +254,112 @@ class ThreatIntel:
             logger.debug(f"URLHaus failed for {host}: {e}")
             return {"source": "URLHaus", "status": "ERROR", "note": str(e)[:200]}
 
+    async def check_netapi(self, target):
+        """Check a domain or IP against the NetAPI compromised feed."""
+        logger.debug("Trying to check NetAPI")
+        value = (
+            (target or "")
+            .strip()
+            .lower()
+            .removeprefix("http://")
+            .removeprefix("https://")
+            .split("/")[0]
+        )
+        if not value:
+            return {
+                "source": "NetAPI",
+                "status": "SKIPPED",
+                "note": "No domain or IP to check",
+            }
+
+        def _do():
+            return requests.get(
+                "https://netapi.com/api-json/",
+                params={"method": "compromised-check", "value": value},
+                timeout=15,
+            )
+
+        try:
+            resp = await asyncio.to_thread(_do)
+            if resp.status_code != 200:
+                return {
+                    "source": "NetAPI",
+                    "status": "ERROR",
+                    "note": f"HTTP {resp.status_code}",
+                }
+            try:
+                data = resp.json()
+            except ValueError:
+                return {
+                    "source": "NetAPI",
+                    "status": "ERROR",
+                    "note": "Invalid JSON response",
+                }
+            if not isinstance(data, dict):
+                return {
+                    "source": "NetAPI",
+                    "status": "ERROR",
+                    "note": "Unexpected response format",
+                }
+
+            error = data.get("error")
+            if error:
+                if isinstance(error, dict):
+                    error = (
+                        error.get("message") or error.get("error_message") or str(error)
+                    )
+                return {
+                    "source": "NetAPI",
+                    "status": "ERROR",
+                    "note": str(error)[:200],
+                }
+
+            listed_now = bool(data.get("listed_now"))
+            listed_ever = bool(data.get("listed_ever"))
+            if listed_now:
+                status = "MALICIOUS"
+            elif listed_ever:
+                status = "SUSPICIOUS"
+            else:
+                status = "CLEAN"
+
+            registrar = data.get("registrar")
+            if isinstance(registrar, dict):
+                registrar = registrar.get("name") or registrar.get("brand_name") or ""
+
+            return {
+                "source": "NetAPI",
+                "status": status,
+                "value": data.get("value", value),
+                "type": data.get("type", ""),
+                "listed_now": listed_now,
+                "listed_ever": listed_ever,
+                "matched_value": data.get("matched_value"),
+                "first_seen": data.get("first_seen"),
+                "last_seen": data.get("last_seen"),
+                "block_reason": data.get("block_reason"),
+                "threat_type": data.get("threat_type"),
+                "registrar": registrar,
+                "note": data.get("note", ""),
+            }
+        except Exception as e:
+            logger.debug(f"NetAPI failed for {value}: {e}")
+            return {"source": "NetAPI", "status": "ERROR", "note": str(e)[:200]}
+
     async def aggregate(self, target, resolved_ip=""):
         logger.debug("Trying to aggregate threat intel")
         target = (target or "").strip()
         ip = resolved_ip or (target if is_ip(target) else "")
         results = []
         if ip and is_ip(ip):
-            ab, gn, ig, i2l = await asyncio.gather(
+            ab, gn, ig, i2l, netapi = await asyncio.gather(
                 self.check_abuseipdb(ip),
                 self.check_greynoise(ip),
                 self.check_ipgeolocation(ip),
                 self.check_ip2location(ip),
+                self.check_netapi(ip),
             )
-            results += [ab, gn, ig, i2l]
+            results += [ab, gn, ig, i2l, netapi]
             results.append(await self.check_threatfox(ip))
         else:
             results.append(

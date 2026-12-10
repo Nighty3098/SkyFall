@@ -137,6 +137,7 @@ class ReportController:
             "ip2location_geo": getattr(self.ui, "ip2locationGeoDebug", None),
             "ip2location_network": getattr(self.ui, "ip2locationNetworkDebug", None),
             "ip2location_threat": getattr(self.ui, "ip2locationThreatDebug", None),
+            "netapi": getattr(self.ui, "serverNetAPIDebug", None),
             "js_secrets": getattr(self.ui, "serverJsSecretsDebug", None),
             "cert_transparency": self.ui.certTrDebug,
             "metadata": self.ui.metadataDebug,

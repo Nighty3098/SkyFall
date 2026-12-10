@@ -345,9 +345,10 @@ The WEB tab is split into category sub-tabs. Each sub-tab has its own domain inp
 
 | Checkbox | Panel | What it does |
 |---|---|---|
-| `domainMalwareCheck` | `serverMalwareDebug` | Reputation (aggregator): VirusTotal + Google Safe Browsing + CRDF Labs + AbuseIPDB + GreyNoise + IPGeolocation.io + IP2Location.io + ThreatFox + URLHaus, overall verdict |
-| `domainThreatIntelCheck` | `serverThreatIntelDebug` | One-click Threat Intel: AbuseIPDB + GreyNoise + IPGeolocation.io + IP2Location.io + ThreatFox + URLHaus with automatic domain-to-IP resolution |
+| `domainMalwareCheck` | `serverMalwareDebug` | Reputation (aggregator): VirusTotal + Google Safe Browsing + CRDF Labs + AbuseIPDB + GreyNoise + IPGeolocation.io + IP2Location.io + NetAPI + ThreatFox + URLHaus, overall verdict |
+| `domainThreatIntelCheck` | `serverThreatIntelDebug` | One-click Threat Intel: AbuseIPDB + GreyNoise + IPGeolocation.io + IP2Location.io + NetAPI + ThreatFox + URLHaus with automatic domain-to-IP resolution |
 | `domainIP2LocationCheck` | `ip2locationNetworkDebug`, `ip2locationThreatDebug` | IP2Location.io network/ASN and proxy/fraud blocks (the geolocation block lives on the Infra tab; optional key, keyless works) |
+| `domainNetAPICheck` | `serverNetAPIDebug` | NetAPI compromised domain/IP feed: current and historical listings, first/last seen, block reason, threat type, registrar |
 
 **WHOIS** (`whoisDomainEdit` + `reverseWhoisQueryEdit` + `runWhoisAnalyze`) — WhoisFreaks WHOIS history, historical DNS, investigation timeline, reverse WHOIS, and basic WHOIS.
 

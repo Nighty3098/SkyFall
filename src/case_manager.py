@@ -29,6 +29,7 @@ class CaseManager:
         "ip2locationGeoDebug": "domains",
         "ip2locationNetworkDebug": "domains",
         "ip2locationThreatDebug": "domains",
+        "serverNetAPIDebug": "domains",
         "telegramDownloaderDebug": "telegram",
         "telegramAnalyzerDebug": "telegram",
         "usernameResultsDebug": "username",

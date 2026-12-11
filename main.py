@@ -23,7 +23,7 @@ from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtUiTools import QUiLoader
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QMainWindow
+from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox
 from qasync import QEventLoop
 
 from src.case_manager import CaseManager
@@ -112,6 +112,7 @@ from src.modules.maigret_search import MaigretSearch
 from src.modules.mail_search_engine import MailSearchEngine
 from src.modules.phone_search import PhoneSearch
 from src.modules.reddit_osint import RedditOsint
+from src.modules.registry import MODULES
 from src.modules.search4faces import Search4Faces
 from src.modules.shodan_search import ShodanSearch
 from src.modules.social_search import SocialSearch
@@ -198,6 +199,9 @@ class MainWindow(QMainWindow):
         self.settings.on_save(self._sync_tokens)
         self.settings.on_save(self._apply_window_blur)
         setup_ui(self)
+        self.case_manager.set_graph_widget(self.ui.graphWidget)
+        self._wire_case_auto_save()
+        self.case_manager.caseChanged.connect(self._on_case_changed)
         setup_window_controls(self)
         self._window_resize_filter = WindowResizeFilter(self)
         self._window_resize_filter.install()
@@ -315,6 +319,21 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
     async def _shutdown(self):
+        if hasattr(self, "case_manager"):
+            try:
+                case_saved = self.case_manager.shutdown()
+            except Exception:
+                logger.exception("Failed to flush the current case")
+                case_saved = False
+            if not case_saved:
+                self._shutdown_started = False
+                QMessageBox.warning(
+                    self,
+                    "Case not saved",
+                    "The current case could not be saved. Resolve the storage "
+                    "problem and close SkyFall again.",
+                )
+                return
         if hasattr(self, "mcpController"):
             try:
                 self.mcpController.cleanup()
@@ -348,16 +367,45 @@ class MainWindow(QMainWindow):
         return super().eventFilter(obj, event)
 
     def _wire_case_auto_save(self):
-        widget_names = list(self.case_manager.CATEGORY_MAP)
-        for name in widget_names:
-            widget = getattr(self.ui, name, None)
-            if widget is None:
-                continue
-            widget.textChanged.connect(
-                lambda n=name, w=widget: self.case_manager.save_result(
-                    n, w.toPlainText()
+        for module in MODULES:
+            for name in module.widgets:
+                widget = getattr(self.ui, name, None)
+                if widget is None:
+                    continue
+                widget.textChanged.connect(
+                    lambda n=name, w=widget: self.case_manager.save_result(
+                        n, w.toPlainText()
+                    )
                 )
-            )
+
+    def _on_case_changed(self, _path: str):
+        """Swap panel contents without triggering autosave."""
+        state = self.case_manager.panel_state()
+        for module in MODULES:
+            for name in module.widgets:
+                widget = getattr(self.ui, name, None)
+                if widget is None:
+                    continue
+                widget.blockSignals(True)
+                try:
+                    setter = getattr(widget, "setPlainText", None)
+                    if callable(setter):
+                        setter("")
+                    else:
+                        clear = getattr(widget, "clear", None)
+                        if callable(clear):
+                            clear()
+                    restored = str((state.get(name) or {}).get("markdown") or "")
+                    if restored:
+                        widget.setPlainText(restored)
+                finally:
+                    widget.blockSignals(False)
+
+        if hasattr(self, "tgDownloader"):
+            try:
+                self.tgDownloader.path = self.case_manager.get_tg_dir()
+            except Exception:
+                logger.exception("Could not switch Telegram downloader storage")
 
     def _init_modules(self):
         logger.debug("Init modules")
@@ -366,6 +414,11 @@ class MainWindow(QMainWindow):
         from pathlib import Path
 
         tg_data_path = str(Path.home() / ".skyfall" / "data")
+        tg_case_path = (
+            self.case_manager.get_tg_dir()
+            if self.case_manager.current_case_path
+            else tg_data_path
+        )
         self.dorksSearchEngine = DorksSearchEngine()
         self.downloadManager = DownloadManager()
         self.googleDorksDB = GoogleDorksDB()
@@ -394,7 +447,8 @@ class MainWindow(QMainWindow):
             {
                 "api_id": self.ui.tgApiKeyEdit.text(),
                 "api_hash": self.ui.telegramApiHashEdit.text(),
-                "path": tg_data_path,
+                "path": tg_case_path,
+                "session_path": tg_data_path,
                 "use_proxy": bool(self.proxy.get_proxy_url()),
                 "proxy_list": self.proxy.get_proxy_url() or "",
             }
@@ -404,7 +458,8 @@ class MainWindow(QMainWindow):
                 "api_id": self.ui.tgApiKeyEdit.text(),
                 "api_hash": self.ui.telegramApiHashEdit.text(),
                 "channel": "",
-                "path": tg_data_path,
+                "path": tg_case_path,
+                "session_path": tg_data_path,
                 "proxy_list": self.proxy.get_proxy_url() or "",
             }
         )
@@ -648,7 +703,11 @@ class MainWindow(QMainWindow):
             email_accounts=self.emailAccounts,
         )
         self.usernameController = UsernameController(
-            self.ui, self.usernameSearch, self.maigretSearch, proxy=self.proxy
+            self.ui,
+            self.usernameSearch,
+            self.maigretSearch,
+            proxy=self.proxy,
+            case_manager=self.case_manager,
         )
         self.socialController = SocialController(self.ui, self.socialSearch)
         self.redditController = RedditOsintController(
@@ -776,11 +835,12 @@ class MainWindow(QMainWindow):
 
         self.mcpController = McpController(self.ui)
         self.mcpController.set_graph_bridge(
-            self.ui.graphWidget, NodeItem, self.graphTransformController
+            self.ui.graphWidget,
+            NodeItem,
+            self.graphTransformController,
+            case_manager=self.case_manager,
         )
         setup_mcp_connectors(self.mcpController)
-
-        self._wire_case_auto_save()
 
 
 if __name__ == "__main__":

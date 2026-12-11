@@ -137,12 +137,17 @@ Additionally, the Settings tab has an **MCP Server** block (`mcpStatusLabel`, `m
 
 ## Cases (Case Manager)
 
-`src/case_manager.py` — the concept of an investigation "case". Menu **SkyFall → New case / Open case**.
+`src/case_manager.py` — the concept of an investigation "case". Menu **SkyFall → New case / Open case**; the same menu lists **Recent cases** from the global registry.
 
+- **Location.** New cases are created under `~/.skyfall/cases/` (the New/Open dialogs start there); existing folders can still be opened explicitly. The legacy `~/.skyfall/data/` root remains readable and its cases can be adopted.
 - When a case is created/opened, a folder structure is generated: `domains`, `telegram`, `username`, `email`, `social`, `reddit`, `leaks`, `geo`, `archive`, `github`, `phone`, `mac`, `blockchain`, `files`, `steganography`, `reports`, `dorking`, `downloads` + `graph`.
-- **Autosave**: the contents of all debug panels are automatically saved to timestamped Markdown files (`YYYY-MM-DD_HH-MM-SS_<label>.md`) in the corresponding categories. Recurring (extended) content overwrites the current file instead of creating a new one.
-- The case name is shown in the SkyFall menu.
-- Directories: `<case>/graph`, `<case>/reports` (if there is no case — `~/.skyfall/data`).
+- **Manifest.** Every case contains `case.json` (id, name, timestamps, app version). Opening a folder without a manifest asks for confirmation and then adopts/initializes it. Legacy `~/.skyfall/data` cases are imported into the new store.
+- **Global registry.** `~/.skyfall/cases.json` tracks known cases and the currently open one, shared by the GUI and MCP. Updates are written atomically.
+- **Source of truth.** Structured state lives in `<case>/case.db` (SQLite with WAL, FTS5 search and schema migrations): `runs`, `results`, `evidence`, `notes`, `events`, plus indexed panel snapshots. Markdown files are still written for human-readable export and backward compatibility.
+- **Autosave**: the contents of all debug panels are automatically saved after an 800 ms debounce, both to `case.db` and to timestamped Markdown files (`YYYY-MM-DD_HH-MM-SS.mmm_<label>.md`) in the corresponding categories. Recurring (extended) content overwrites the current file; changed content creates a new one. Writes are atomic, and panel text is restored from the database on reopen.
+- **Structured results.** Controllers publish `ModuleResult` objects through `src/result_bus.py`; `CaseManager` persists them. Reports read the store first (panel scraping is only a fallback for empty/legacy cases), so report data no longer depends on widget state.
+- **Graph.** The graph is autosaved per case after a 1.5 s debounce to `<case>/graph/graph.json`, with rotated snapshots (`graph-YYYYmmdd-HHMMSS.json`, last 10 kept). It is loaded on case open and flushed on case switch/shutdown. Graph import/export dialogs start in the current case's `graph` directory.
+- The case name is shown in the SkyFall menu. Directories: `<case>/graph`, `<case>/reports`, `<case>/telegram`, `<case>/downloads`; without a case the legacy `~/.skyfall/data` locations are used.
 
 ---
 
@@ -764,7 +769,7 @@ single undo step.
 
 ## MCP Servers
 
-### SkyFall MCP Server (`src/skyfall_mcp_server.py`) — 181 tools
+### SkyFall MCP Server (`src/skyfall_mcp_server.py`) — 186 tools
 
 FastMCP server: `--host 127.0.0.1 --port 9877`, transports `stdio`/`sse`. Started/stopped from the Settings tab (MCP button) or via `McpController`.
 
@@ -820,7 +825,7 @@ FastMCP server: `--host 127.0.0.1 --port 9877`, transports `stdio`/`sse`. Starte
 
 The graph tools follow a small rule set: entity types and relationships are normalised (with synonym mapping), `add_node` deduplicates by `(entity_type, title)` and merges content, nodes are positioned automatically (around `anchor_id` when given), duplicate edges are merged, and self-loops are rejected. Call `skyfall_graph_summary` before editing an existing graph.
 
-**Cases (5):** list cases, case contents, create a case with standard category folders, save text into a category, and read a saved file.
+**Cases (10):** list cases (`skyfall_cases_list`), case contents (`skyfall_case_get`), create a case with standard category folders (`skyfall_case_create`), save text into a category (`skyfall_case_save`, also recorded in `case.db`), and read a saved file (`skyfall_case_read`); in addition `skyfall_case_current` (case open in the GUI), `skyfall_case_open` (open a case in the GUI, or switch it through the case bridge), `skyfall_case_results` (structured results with paging), `skyfall_case_search` (FTS5 across results and indexed panel snapshots) and `skyfall_case_export` (zip a case).
 
 **Settings (2):** read settings (secrets masked by default) and update/persist them.
 
@@ -838,7 +843,7 @@ Stdio transport, Ollama `http://127.0.0.1:11434`, default model `hf.co/OBLITERAT
 
 ### Graph Bridge (`src/graph_bridge.py`)
 
-TCP bridge `127.0.0.1:9878`, protocol: 4-byte length prefix (big-endian) + JSON. Actions: `add_node`, `add_edge`, `get_graph`, `get_node`, `update_node`, `move_node`, `remove_node`, `remove_edge`, `clear_graph`, `graph_summary`, `find_duplicates`, `merge_duplicates`, `build_graph`, `import_dict`, `apply_layout`, `fit_view`, `export_image`, `list_transforms`, `run_transform`. All operations are marshaled to the GUI thread via a Qt signal (thread-safe); transform handlers run in the bridge worker thread and only the resulting child nodes are created on the GUI thread. Every request must contain a `token` (the shared token from `~/.skyfall/mcp_token`); requests without a valid token are rejected (`{"error": "unauthorized"}`).
+TCP bridge `127.0.0.1:9878`, protocol: 4-byte length prefix (big-endian) + JSON. Actions: `add_node`, `add_edge`, `get_graph`, `get_node`, `update_node`, `move_node`, `remove_node`, `remove_edge`, `clear_graph`, `graph_summary`, `find_duplicates`, `merge_duplicates`, `build_graph`, `import_dict`, `apply_layout`, `fit_view`, `export_image`, `list_transforms`, `run_transform`, `case_current`, `case_open`. All operations are marshaled to the GUI thread via a Qt signal (thread-safe); transform handlers run in the bridge worker thread and only the resulting child nodes are created on the GUI thread. Every request must contain a `token` (the shared token from `~/.skyfall/mcp_token`); requests without a valid token are rejected (`{"error": "unauthorized"}`).
 
 ---
 
@@ -850,7 +855,11 @@ setup_telegram.py           — Telegram session authorization
 logger_setup.py             — logger setup (loguru)
 src/
   connectors.py             — binding Qt signals to controllers
-  case_manager.py           — investigation cases, autosave
+  case_manager.py           — case lifecycle, debounced autosave, graph persistence, report data
+  case_registry.py          — case manifest/registry, current case, path resolution, zip export
+  case_store.py             — per-case SQLite storage (runs, results, evidence, notes, FTS5)
+  result_bus.py             — ModuleResult dataclass + shared result bus
+  modules/registry.py       — single module/panel/category registry
   security.py               — settings encryption and the shared MCP/bridge token
   report_controller.py      — AI report via Ollama
   mcp_controller.py         — MCP server lifecycle + graph bridge
@@ -891,7 +900,8 @@ thirdparty/txfetch/         — vendored transaction search library
 
 ## Data and Storage
 
-- **`~/.skyfall/`**: `settings.json` (settings/keys; sensitive values are encrypted), `secret.key` (encryption key, `0600`), `mcp_token` (bearer token for MCP/bridge, `0600`), `proxies.txt`, `logs/`, `data/` (cases, `SkyFall_TG.db`, `SkyFall_TG_media/`, graphs), `transforms/` (custom transform plugins and their README template), `data/www_templates/` (HTML sites served by the IP LOGGER).
+- **`~/.skyfall/`**: `settings.json` (settings/keys; sensitive values are encrypted), `secret.key` (encryption key, `0600`), `mcp_token` (bearer token for MCP/bridge, `0600`), `cases.json` (global case registry and current case), `cases/` (new investigation cases), `proxies.txt`, `logs/`, `data/` (legacy cases and fallback storage, `SkyFall_TG.db`, `SkyFall_TG_media/`, graphs), `transforms/` (custom transform plugins and their README template), `data/www_templates/` (HTML sites served by the IP LOGGER).
+- **Per-case `<case>/`**: `case.json` (manifest), `case.db` (SQLite source of truth with WAL + FTS5), timestamped Markdown in category folders, `graph/graph.json` plus snapshots, `reports/`, `telegram/`, `downloads/` and `files/`. The legacy `~/.skyfall/data` layout is still readable and is imported into `case.db` when a case is adopted.
 - **`data/dorks.json`** — 14 categories, ~7,944 dorks. **`data/dorks.xml`** — the original GHDB database.
 - **`data/username_data.json`** — 481 site specifications for username search (URL templates, error codes, regex).
 - **`resources/form.ui`** — UI (5499 lines), loaded at runtime.

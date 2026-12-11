@@ -101,6 +101,7 @@ class GraphBridgeServer:
         self._graph_widget = None
         self._node_item_cls = None
         self._transform_controller = None
+        self._case_manager = None
         self._loop = None
         self._server_sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
@@ -117,12 +118,14 @@ class GraphBridgeServer:
         node_item_cls,
         token: str = "",
         transform_controller=None,
+        case_manager=None,
     ):
         from PySide6.QtCore import QObject, Signal, Slot
 
         self._graph_widget = graph_widget
         self._node_item_cls = node_item_cls
         self._transform_controller = transform_controller
+        self._case_manager = case_manager
         try:
             self._loop = asyncio.get_running_loop()
         except RuntimeError:
@@ -293,6 +296,10 @@ class GraphBridgeServer:
                 return self._invoke_on_main(self._list_transforms, msg)
             if action == "run_transform":
                 return self._run_transform(msg)
+            if action == "case_current":
+                return self._invoke_on_main(self._case_current)
+            if action == "case_open":
+                return self._invoke_on_main(self._case_open, msg)
             return {"error": f"Unknown action: {action}"}
         except Exception as e:
             logger.error(f"Graph bridge dispatch error: {e}")
@@ -984,6 +991,34 @@ class GraphBridgeServer:
             "total_edges": summary.get("total_edges", 0),
         }
 
+    def _case_current(self) -> dict:
+        manager = self._case_manager
+        if manager is None:
+            return {"error": "Case manager not available"}
+        if manager.current_case_path is None:
+            return {"case": None}
+        return {"case": manager.case_summary()}
+
+    def _case_open(self, msg: dict) -> dict:
+        from src import case_registry
+
+        manager = self._case_manager
+        if manager is None:
+            return {"error": "Case manager not available"}
+        target = str(msg.get("path") or msg.get("name") or "").strip()
+        if not target:
+            return {"error": "path or name is required"}
+        try:
+            path = case_registry.resolve_case(target)
+        except (OSError, ValueError) as exc:
+            return {"error": str(exc)}
+        if not manager.open_case_at(
+            path,
+            initialize=bool(msg.get("initialize", False)),
+        ):
+            return {"error": "Case opening was cancelled"}
+        return {"case": manager.case_summary()}
+
     def _graph_summary(self) -> dict:
         from src.libs.graph_lib import EdgeItem, NodeItem
 
@@ -1210,4 +1245,16 @@ class GraphBridgeClient:
                 "transform": transform,
             },
             timeout=TRANSFORM_TIMEOUT,
+        )
+
+    def case_current(self) -> dict:
+        return self.send({"action": "case_current"})
+
+    def case_open(self, path: str, initialize: bool = False) -> dict:
+        return self.send(
+            {
+                "action": "case_open",
+                "path": path,
+                "initialize": bool(initialize),
+            }
         )

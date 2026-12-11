@@ -19,6 +19,9 @@ from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 
+from src import case_registry
+from src.case_store import CaseStore
+from src.modules.registry import CASE_CATEGORIES as _CASE_CATEGORIES
 from src.security import (
     SENSITIVE_KEYS,
     TOKEN_ENV,
@@ -323,10 +326,14 @@ def _graph_bridge_available() -> bool:
         from src.graph_bridge import GRAPH_BRIDGE_HOST, GRAPH_BRIDGE_PORT
 
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        s.settimeout(1)
-        s.connect((GRAPH_BRIDGE_HOST, GRAPH_BRIDGE_PORT))
-        s.close()
-        return True
+        try:
+            s.settimeout(1)
+            s.connect((GRAPH_BRIDGE_HOST, GRAPH_BRIDGE_PORT))
+            return True
+        except Exception:
+            return False
+        finally:
+            s.close()
     except Exception:
         return False
 
@@ -447,13 +454,16 @@ def _make_tg_osint(log_callback):
 
     api_id, api_hash = _tg_credentials()
     proxy = _default_proxy()
-    data_path = Path.home() / ".skyfall" / "data"
+    session_path = Path.home() / ".skyfall" / "data"
+    current = case_registry.get_current_case()
+    data_path = Path(str(current["path"])) / "telegram" if current else session_path
+    data_path.mkdir(parents=True, exist_ok=True)
     return TgOSINT(
         {
             "api_id": api_id,
             "api_hash": api_hash,
             "path": str(data_path),
-            "session_path": str(data_path),
+            "session_path": str(session_path),
             "use_proxy": bool(proxy),
             "proxy_list": proxy or "",
         },
@@ -474,7 +484,15 @@ def _resolve_tg_db(db_path: str) -> str:
 
 
 def _case_root() -> Path:
-    return (Path.home() / ".skyfall" / "data").resolve()
+    return case_registry.default_case_root()
+
+
+def _legacy_case_root() -> Path:
+    return case_registry.legacy_case_root()
+
+
+def _case_roots() -> tuple[Path, ...]:
+    return (_case_root(), _legacy_case_root())
 
 
 def _validate_case_name(name: str) -> str:
@@ -491,15 +509,18 @@ def _validate_case_name(name: str) -> str:
 
 
 def _case_dir(name: str, *, must_exist: bool = False) -> Path:
-    root = _case_root()
     name = _validate_case_name(name)
-    try:
-        path = (root / name).resolve(strict=must_exist)
-    except OSError as exc:
-        raise FileNotFoundError(f"Case '{name}' not found") from exc
-    if not path.is_relative_to(root) or (must_exist and not path.is_dir()):
-        raise ValueError("Invalid case name")
-    return path
+    roots = _case_roots() if must_exist else (_case_root(),)
+    for root in roots:
+        try:
+            path = (root / name).resolve(strict=must_exist)
+        except OSError:
+            continue
+        if path.is_relative_to(root) and (not must_exist or path.is_dir()):
+            return path
+    if must_exist:
+        raise FileNotFoundError(f"Case '{name}' not found")
+    raise ValueError("Invalid case name")
 
 
 def _mask_settings(data: dict, mask: bool = True) -> dict:
@@ -4167,45 +4188,21 @@ async def skyfall_graph_run_transform(node_id: str, transform: str) -> str:
 
 # ── Case Management ──────────────────────────────────────────────────────────
 
-_CASE_CATEGORIES = {
-    "domains",
-    "telegram",
-    "username",
-    "email",
-    "social",
-    "reddit",
-    "leaks",
-    "geo",
-    "archive",
-    "github",
-    "shodan",
-    "phone",
-    "mac",
-    "wifi",
-    "blockchain",
-    "files",
-    "steganography",
-    "reports",
-    "dorking",
-    "downloads",
-    "graph",
-}
-
 
 @mcp.tool()
 def skyfall_case_create(name: str, path: str = "") -> str:
-    """Create a new investigation case with the standard category folders.
+    """Create a new investigation case with a manifest and case database.
 
     Args:
-        name: Case name (used as the folder name under ~/.skyfall/data)
-        path: Optional custom folder inside ~/.skyfall/data
+        name: Case name (used as the folder name under ~/.skyfall/cases)
+        path: Optional custom folder inside ~/.skyfall/cases
     """
     try:
         if path:
             case_dir = Path(path).expanduser().resolve()
-            if not case_dir.is_relative_to(_case_root()):
+            if not any(case_dir.is_relative_to(root) for root in _case_roots()):
                 return _extract_json(
-                    {"error": "Case path must be inside ~/.skyfall/data"}
+                    {"error": "Case path must be inside ~/.skyfall/cases"}
                 )
             if not case_dir.name or case_dir.name in {".", ".."}:
                 return _extract_json({"error": "Invalid case path"})
@@ -4213,15 +4210,24 @@ def skyfall_case_create(name: str, path: str = "") -> str:
         else:
             case_dir = _case_dir(name)
         case_dir.mkdir(parents=True, exist_ok=True)
-        for category in sorted(_CASE_CATEGORIES):
-            (case_dir / category).mkdir(exist_ok=True)
+        for category in _CASE_CATEGORIES:
+            (case_dir / category).mkdir(parents=True, exist_ok=True)
+        manifest, _ = case_registry.ensure_manifest(case_dir, name=name)
+        case_registry.register_case(case_dir)
+        store = CaseStore(case_dir)
+        try:
+            stats = store.stats()
+        finally:
+            store.close()
     except (OSError, ValueError) as exc:
         return _extract_json({"error": str(exc)})
     return _extract_json(
         {
             "name": name,
             "path": str(case_dir),
+            "manifest": manifest,
             "categories": sorted(_CASE_CATEGORIES),
+            "stats": stats,
         }
     )
 
@@ -4277,8 +4283,31 @@ def skyfall_case_save(
         if not target.is_relative_to(case_dir):
             raise ValueError("Invalid target path")
         target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("a" if append else "w", encoding="utf-8") as stream:
-            stream.write(str(content or ""))
+        text = str(content or "")
+        if append and target.exists():
+            text = target.read_text(encoding="utf-8") + text
+        case_registry.atomic_write_text(target, text)
+        manifest, _ = case_registry.ensure_manifest(case_dir, name=case_dir.name)
+        case_registry.register_case(case_dir, make_current=False)
+        store = CaseStore(case_dir)
+        try:
+            key = f"mcp:{category}:{filename}"
+            store.record_result(
+                f"mcp.{category}",
+                filename,
+                {
+                    "category": category,
+                    "file": str(target.relative_to(case_dir)),
+                    "case_id": manifest.get("id", ""),
+                },
+                markdown=text,
+                kind="case_file",
+                params={"category": category},
+                run_id=key,
+                result_id=key,
+            )
+        finally:
+            store.close()
     except (OSError, ValueError) as exc:
         return _extract_json({"error": str(exc)})
     return _extract_json(
@@ -4395,58 +4424,25 @@ def skyfall_settings_set(updates: str) -> str:
     )
 
 
-@mcp.tool()
-def skyfall_cases_list() -> str:
-    """List all investigation cases in ~/.skyfall/data/."""
-    cases_dir = (Path.home() / ".skyfall" / "data").resolve()
-    if not cases_dir.exists():
-        return _extract_json([])
-    cases = []
-    for entry in cases_dir.iterdir():
-        if (
-            entry.is_dir()
-            and not entry.is_symlink()
-            and entry.resolve().is_relative_to(cases_dir)
-        ):
-            cases.append(
-                {
-                    "name": entry.name,
-                    "path": str(entry),
-                    "categories": [
-                        cat.name
-                        for cat in entry.iterdir()
-                        if cat.is_dir()
-                        and not cat.is_symlink()
-                        and cat.resolve().is_relative_to(entry)
-                    ],
-                }
-            )
-    return _extract_json(cases)
-
-
-@mcp.tool()
-def skyfall_case_get(name: str) -> str:
-    """Get data from a specific investigation case.
-
-    Args:
-        name: Case folder name
-    """
-    cases_dir = (Path.home() / ".skyfall" / "data").resolve()
-    if (
-        not name
-        or name in {".", ".."}
-        or "/" in name
-        or "\\" in name
-        or PureWindowsPath(name).drive
-    ):
-        return _extract_json({"error": "Invalid case name"})
+def _case_store_stats(case_dir: Path) -> dict:
     try:
-        case_dir = (cases_dir / name).resolve(strict=True)
-    except OSError:
-        return _extract_json({"error": f"Case '{name}' not found"})
-    if not case_dir.is_relative_to(cases_dir) or not case_dir.is_dir():
-        return _extract_json({"error": "Invalid case name"})
-    data = {"name": name, "path": str(case_dir), "categories": {}}
+        store = CaseStore(case_dir)
+        try:
+            return store.stats()
+        finally:
+            store.close()
+    except Exception as exc:
+        return {"error": str(exc)}
+
+
+def _case_payload(case_dir: Path, name: str = "") -> dict:
+    manifest = case_registry.read_manifest(case_dir) or {}
+    data = {
+        "name": name or str(manifest.get("name") or case_dir.name),
+        "path": str(case_dir),
+        "manifest": manifest,
+        "categories": {},
+    }
     for cat_dir in case_dir.iterdir():
         resolved_category = cat_dir.resolve()
         if (
@@ -4477,7 +4473,219 @@ def skyfall_case_get(name: str) -> str:
                     }
                 )
             data["categories"][cat_dir.name] = files
-    return _extract_json(data)
+    data["stats"] = _case_store_stats(case_dir)
+    return data
+
+
+@mcp.tool()
+def skyfall_cases_list() -> str:
+    """List investigation cases from the shared registry and legacy root."""
+    paths: dict[str, Path] = {}
+    for entry in case_registry.list_cases():
+        path = Path(str(entry.get("path") or "")).expanduser()
+        if case_registry.is_case_directory(path):
+            paths[str(path.resolve())] = path
+    for cases_dir in _case_roots():
+        if not cases_dir.exists():
+            continue
+        for entry in cases_dir.iterdir():
+            if (
+                entry.is_dir()
+                and not entry.is_symlink()
+                and entry.resolve().is_relative_to(cases_dir)
+                and case_registry.is_case_directory(entry)
+            ):
+                paths.setdefault(str(entry.resolve()), entry)
+    cases = []
+    for path in sorted(paths.values(), key=lambda item: item.name.lower()):
+        manifest = case_registry.read_manifest(path) or {}
+        cases.append(
+            {
+                "name": str(manifest.get("name") or path.name),
+                "path": str(path),
+                "id": str(manifest.get("id") or ""),
+                "created_at": str(manifest.get("created_at") or ""),
+                "stats": _case_store_stats(path),
+            }
+        )
+    return _extract_json(cases)
+
+
+@mcp.tool()
+def skyfall_case_get(name: str) -> str:
+    """Get data from a specific investigation case.
+
+    Args:
+        name: Case name in the registry or under ~/.skyfall/cases
+    """
+    if (
+        not name
+        or name in {".", ".."}
+        or "/" in name
+        or "\\" in name
+        or PureWindowsPath(name).drive
+    ):
+        return _extract_json({"error": "Invalid case name"})
+    try:
+        try:
+            case_dir = case_registry.resolve_case(name)
+        except (OSError, ValueError):
+            case_dir = _case_dir(name, must_exist=True)
+    except (OSError, ValueError) as exc:
+        return _extract_json({"error": str(exc)})
+    if not case_dir.is_dir():
+        return _extract_json({"error": f"Case '{name}' not found"})
+    return _extract_json(_case_payload(case_dir, name))
+
+
+@mcp.tool()
+def skyfall_case_current() -> str:
+    """Return the case currently open in the GUI (or selected through MCP)."""
+    current = case_registry.get_current_case()
+    if current is None:
+        return _extract_json({"case": None})
+    path = Path(str(current["path"]))
+    payload = _case_payload(path, str(current.get("name") or path.name))
+    payload["current"] = True
+    return _extract_json(payload)
+
+
+@mcp.tool()
+def skyfall_case_open(name: str, initialize: bool = False) -> str:
+    """Open a case in the running GUI and make it the shared current case.
+
+    Args:
+        name: Registered case name, or a folder name under ~/.skyfall/cases
+        initialize: Adopt a folder that does not have a case.json manifest
+    """
+    try:
+        path = case_registry.resolve_case(name)
+    except (OSError, ValueError) as exc:
+        return _extract_json({"error": str(exc)})
+    if case_registry.read_manifest(path) is None:
+        if not initialize:
+            return _extract_json(
+                {"error": "Folder is not a SkyFall case (case.json is missing)"}
+            )
+        case_registry.ensure_manifest(path, name=path.name)
+
+    # Registering first lets the bridge resolve even a legacy folder; the GUI
+    # itself marks it current only after it has opened the case successfully.
+    case_registry.register_case(path, make_current=False)
+
+    bridge_result = None
+    if _graph_bridge_available():
+        bridge = _graph_bridge()
+        if bridge is not None:
+            try:
+                bridge_result = bridge.case_open(str(path), initialize=initialize)
+            except Exception as exc:
+                bridge_result = {"error": str(exc)}
+            if isinstance(bridge_result, dict) and bridge_result.get("error"):
+                return _extract_json(bridge_result)
+        else:
+            case_registry.register_case(path)
+    else:
+        # No GUI: still make the case available to every MCP caller.
+        case_registry.register_case(path)
+
+    payload = _case_payload(path, path.name)
+    payload["current"] = True
+    if bridge_result is not None:
+        payload["gui"] = bridge_result
+    return _extract_json(payload)
+
+
+@mcp.tool()
+def skyfall_case_results(name: str = "", limit: int = 50, offset: int = 0) -> str:
+    """List structured results stored in a case database, newest first.
+
+    Args:
+        name: Case name (default: current case)
+        limit: Maximum results to return (1-500)
+        offset: Result offset for paging
+    """
+    try:
+        path = (
+            case_registry.resolve_case(name)
+            if name
+            else (Path(str(case_registry.get_current_case()["path"])))
+        )
+    except (KeyError, OSError, TypeError, ValueError) as exc:
+        return _extract_json({"error": str(exc) or "No current case"})
+    try:
+        store = CaseStore(path)
+        try:
+            rows = store.recent_results(limit=_clamp_int(limit, 1, 500) + offset)
+            stats = store.stats()
+        finally:
+            store.close()
+    except Exception as exc:
+        return _extract_json({"error": str(exc)})
+    return _extract_json(
+        {
+            "case": path.name,
+            "stats": stats,
+            "results": rows[max(0, offset) :],
+        }
+    )
+
+
+@mcp.tool()
+def skyfall_case_search(query: str, name: str = "", limit: int = 50) -> str:
+    """Full-text search across a case's results, panels and entities.
+
+    Args:
+        query: Search query
+        name: Case name (default: current case)
+        limit: Maximum matches to return (1-200)
+    """
+    try:
+        path = (
+            case_registry.resolve_case(name)
+            if name
+            else (Path(str(case_registry.get_current_case()["path"])))
+        )
+    except (KeyError, OSError, TypeError, ValueError) as exc:
+        return _extract_json({"error": str(exc) or "No current case"})
+    try:
+        store = CaseStore(path)
+        try:
+            rows = store.search(query, limit=_clamp_int(limit, 1, 200))
+        finally:
+            store.close()
+    except Exception as exc:
+        return _extract_json({"error": str(exc)})
+    return _extract_json({"case": path.name, "query": query, "results": rows})
+
+
+@mcp.tool()
+def skyfall_case_export(name: str = "", path: str = "") -> str:
+    """Export a case as a portable zip archive.
+
+    Args:
+        name: Case name (default: current case)
+        path: Destination zip path (default: next to the case folder)
+    """
+    try:
+        case_dir = (
+            case_registry.resolve_case(name)
+            if name
+            else (Path(str(case_registry.get_current_case()["path"])))
+        )
+    except (KeyError, OSError, TypeError, ValueError) as exc:
+        return _extract_json({"error": str(exc) or "No current case"})
+    try:
+        destination = case_registry.export_case(case_dir, path or None)
+    except Exception as exc:
+        return _extract_json({"error": str(exc)})
+    return _extract_json(
+        {
+            "case": case_dir.name,
+            "path": str(destination),
+            "bytes": destination.stat().st_size,
+        }
+    )
 
 
 # ── Report Generation ────────────────────────────────────────────────────────────
@@ -4550,7 +4758,9 @@ def resource_modules() -> str:
         "Graph: skyfall_graph_* (nodes/edges, TG import, transforms, "
         "PNG/SVG export, GUI)",
         "Cases: skyfall_cases_list, skyfall_case_get, skyfall_case_create, "
-        "skyfall_case_save, skyfall_case_read",
+        "skyfall_case_save, skyfall_case_read, skyfall_case_current, "
+        "skyfall_case_open, skyfall_case_results, skyfall_case_search, "
+        "skyfall_case_export",
         "Settings: skyfall_settings_get, skyfall_settings_set",
         "Report: skyfall_generate_report (via Ollama)",
         "Ollama: skyfall_ollama_* (list, set model, set URL)",

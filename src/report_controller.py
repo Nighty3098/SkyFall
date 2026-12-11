@@ -64,6 +64,10 @@ class ReportController:
 
         self._generating = True
         try:
+            if self.case_manager is not None and not self.case_manager.flush_all():
+                raise RuntimeError(
+                    "Could not save the current case; report generation was stopped."
+                )
             self.ui.aiReportDebug.setPlainText("Generating report...")
             QApplication.processEvents()
 
@@ -107,6 +111,47 @@ class ReportController:
             self._generating = False
 
     def _collect_all_data(self) -> dict:
+        data = {}
+        case_data = self.case_manager.collect_report_data() if self.case_manager else {}
+        if case_data:
+            data.update(case_data)
+        else:
+            data.update(self._collect_ui_data())
+
+        try:
+            data["graph"] = self.ui.graphWidget.to_dict()
+        except Exception:
+            pass
+
+        def _ui_text(*names):
+            for name in names:
+                widget = getattr(self.ui, name, None)
+                if widget is not None and hasattr(widget, "text"):
+                    value = (widget.text() or "").strip()
+                    if value:
+                        return value
+            return ""
+
+        inputs = {
+            "url": _ui_text(
+                "infraDomainEdit",
+                "webSurfaceDomainEdit",
+                "discoveryDomainEdit",
+                "securityDomainEdit",
+                "whoisDomainEdit",
+            ),
+            "username": self.ui.usernameEdit.text(),
+            "email": self.ui.mailEdit.text(),
+            "phone": self.ui.phoneNumberEdit.text(),
+            "mac_address": self.ui.macAddrEdit.text(),
+            "github_user": self.ui.githubUserEdit.text(),
+            "github_repo": self.ui.githubRepoEdit.text(),
+        }
+        data["search_inputs"] = {k: v for k, v in inputs.items() if v}
+
+        return data
+
+    def _collect_ui_data(self) -> dict:
         data = {}
 
         debug_widgets = {
@@ -158,38 +203,6 @@ class ReportController:
             text = widget.toPlainText().strip()
             if text and text not in placeholders:
                 data[name] = text
-
-        try:
-            data["graph"] = self.ui.graphWidget.to_dict()
-        except Exception:
-            pass
-
-        def _ui_text(*names):
-            for name in names:
-                widget = getattr(self.ui, name, None)
-                if widget is not None and hasattr(widget, "text"):
-                    value = (widget.text() or "").strip()
-                    if value:
-                        return value
-            return ""
-
-        inputs = {
-            "url": _ui_text(
-                "infraDomainEdit",
-                "webSurfaceDomainEdit",
-                "discoveryDomainEdit",
-                "securityDomainEdit",
-                "whoisDomainEdit",
-            ),
-            "username": self.ui.usernameEdit.text(),
-            "email": self.ui.mailEdit.text(),
-            "phone": self.ui.phoneNumberEdit.text(),
-            "mac_address": self.ui.macAddrEdit.text(),
-            "github_user": self.ui.githubUserEdit.text(),
-            "github_repo": self.ui.githubRepoEdit.text(),
-        }
-        data["search_inputs"] = {k: v for k, v in inputs.items() if v}
-
         return data
 
     def save_report(self):

@@ -8,12 +8,10 @@ from PySide6.QtWidgets import QTextEdit
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QListWidget
 
-
 def filter_list(list_widget: "QListWidget", filter_text: str):
     for i in range(list_widget.count()):
         item = list_widget.item(i)
         item.setHidden(filter_text.lower() not in item.text().lower())
-
 
 def find_text(controller, text):
     widget = controller.ui.dorksResult
@@ -43,11 +41,15 @@ def find_text(controller, text):
 
     widget.setExtraSelections(extra_selections)
 
-
 def get_current_ip():
     logger.debug("Get current ip")
     try:
-        return requests.get("https://api.ipify.org/?format=text").text
+        try:
+            response = requests.get("https://api.ipify.org/?format=text")
+            return response.text
+        except requests.RequestException as e:
+            response = requests.get("https://ifconfig.me")
+            return response.text
     except Exception as e:
         logger.error(e)
         return

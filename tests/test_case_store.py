@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -31,6 +32,36 @@ class CaseStoreTest(unittest.TestCase):
         self.assertEqual(len(by_entity), 1)
         self.assertEqual(self.store.stats()["results"], 1)
 
+    def test_search_finds_entity_values_missing_from_markdown(self):
+        self.store.record_result(
+            "network.scan",
+            "203.0.113.17",
+            {"open_ports": [443]},
+            markdown="A remote service was discovered.",
+            entity_type="IP",
+            entity_value="203.0.113.17",
+        )
+
+        hits = self.store.search("203.0.113.17")
+
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["entity_value"], "203.0.113.17")
+
+    def test_recent_results_uses_sql_offset(self):
+        for index in range(5):
+            timestamp = f"2026-01-01T00:00:0{index}.000+00:00"
+            self.store.record_result(
+                "test",
+                str(index),
+                {},
+                started_at=timestamp,
+                finished_at=timestamp,
+            )
+
+        rows = self.store.recent_results(limit=2, offset=2)
+
+        self.assertEqual([row["target"] for row in rows], ["2", "1"])
+
     def test_panel_updates_are_upserted_not_duplicated(self):
         self.store.record_panel("usernameResultsDebug", "username", "first")
         self.store.record_panel("usernameResultsDebug", "username", "second")
@@ -55,12 +86,23 @@ class CaseStoreTest(unittest.TestCase):
         source_text.write_bytes(b"same bytes")
         source_binary.write_bytes(b"same bytes")
 
-        first = self.store.add_evidence(source_text, mime="text/plain")
-        second = self.store.add_evidence(source_binary, mime="application/octet-stream")
+        first = self.store.add_evidence(
+            source_text,
+            mime="text/plain",
+            source_url="https://first.example/file",
+            collector="import-a",
+        )
+        second = self.store.add_evidence(
+            source_binary,
+            mime="application/octet-stream",
+            source_url="https://second.example/file",
+            collector="import-b",
+        )
 
         self.assertEqual(first["sha256"], second["sha256"])
         self.assertEqual(first["rel_path"], second["rel_path"])
         self.assertEqual(first["path"], second["path"])
+        self.assertNotEqual(first["source_id"], second["source_id"])
         self.assertTrue(Path(first["path"]).is_file())
         self.assertEqual(
             self.store._conn.execute("SELECT rel_path FROM evidence").fetchone()[0],
@@ -69,14 +111,59 @@ class CaseStoreTest(unittest.TestCase):
         self.assertEqual(
             sum(path.is_file() for path in (self.case_dir / "files").rglob("*")), 1
         )
+        sources = self.store.evidence_sources(first["sha256"])
+        self.assertEqual(
+            [source["source_url"] for source in sources],
+            ["https://first.example/file", "https://second.example/file"],
+        )
         self.assertEqual(self.store.stats()["evidence"], 1)
+        self.assertEqual(self.store.stats()["evidence_sources"], 2)
+
+    def test_existing_evidence_metadata_is_migrated_to_sources(self):
+        source = Path(self.temp_dir.name) / "legacy.txt"
+        source.write_text("legacy bytes", encoding="utf-8")
+        evidence = self.store.add_evidence(
+            source,
+            source_url="https://legacy.example/file",
+            collector="legacy-import",
+        )
+        db_path = self.store.path
+        self.store.close()
+
+        connection = sqlite3.connect(db_path)
+        try:
+            connection.execute("DROP TABLE evidence_sources")
+            connection.execute("PRAGMA user_version=1")
+            connection.commit()
+        finally:
+            connection.close()
+
+        migrated = CaseStore(self.case_dir)
+        self.addCleanup(migrated.close)
+        sources = migrated.evidence_sources(evidence["sha256"])
+        self.assertEqual(len(sources), 1)
+        self.assertEqual(sources[0]["source_url"], "https://legacy.example/file")
+        self.assertEqual(sources[0]["collector"], "")
 
     def test_timeline_merges_runs_and_events(self):
         self.store.record_result("domain.whois", "example.com", {"ok": True})
         self.store.add_event("case_note", {"text": "interesting"})
+        self.store.add_note("Important lead")
 
         timeline = self.store.timeline()
-        self.assertEqual({entry["kind"] for entry in timeline}, {"run", "case_note"})
+        self.assertEqual(
+            {entry["kind"] for entry in timeline},
+            {"run", "case_note", "note"},
+        )
+
+    def test_notes_can_be_read_with_pagination(self):
+        self.store.add_note("first")
+        self.store.add_note("second")
+
+        notes = self.store.list_notes(limit=1)
+
+        self.assertEqual(len(notes), 1)
+        self.assertEqual(notes[0]["text"], "second")
 
 
 if __name__ == "__main__":

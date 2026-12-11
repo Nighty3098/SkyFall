@@ -34,6 +34,21 @@ class McpCaseToolsTest(unittest.TestCase):
             )
         )
         self.assertNotIn("error", saved)
+        saved_by_id = json.loads(
+            mcp_server.skyfall_case_save(
+                created["manifest"]["id"],
+                "email",
+                "identity.md",
+                "Matched identity",
+            )
+        )
+        self.assertNotIn("error", saved_by_id)
+        read_by_id = json.loads(
+            mcp_server.skyfall_case_read(
+                created["manifest"]["id"], "email", "identity.md"
+            )
+        )
+        self.assertEqual(read_by_id["content"], "Matched identity")
 
         current = json.loads(mcp_server.skyfall_case_current())
         self.assertEqual(current["name"], "alpha")
@@ -43,6 +58,17 @@ class McpCaseToolsTest(unittest.TestCase):
 
         results = json.loads(mcp_server.skyfall_case_results())
         self.assertGreaterEqual(len(results["results"]), 1)
+        page = json.loads(mcp_server.skyfall_case_results("alpha", limit=1, offset=1))
+        self.assertEqual(page["limit"], 1)
+        self.assertEqual(page["offset"], 1)
+        self.assertEqual(len(page["results"]), 1)
+
+        note = json.loads(mcp_server.skyfall_case_note_add(text="Follow-up lead"))
+        self.assertNotIn("error", note)
+        notes = json.loads(mcp_server.skyfall_case_notes("alpha"))
+        self.assertEqual(notes["notes"][0]["text"], "Follow-up lead")
+        timeline = json.loads(mcp_server.skyfall_case_timeline("alpha"))
+        self.assertIn("note", {entry["kind"] for entry in timeline["timeline"]})
 
         listed = json.loads(mcp_server.skyfall_cases_list())
         self.assertIn("alpha", {entry["name"] for entry in listed})

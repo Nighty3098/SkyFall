@@ -9,16 +9,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
-import shutil
 import sqlite3
+import tempfile
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
 from loguru import logger
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DATABASE_NAME = "case.db"
 
 
@@ -63,8 +64,13 @@ class CaseStore:
         self._closed = False
         self._conn = sqlite3.connect(self.path, timeout=15)
         self._conn.row_factory = sqlite3.Row
-        self._configure()
-        self._migrate()
+        try:
+            self._configure()
+            self._migrate()
+        except Exception:
+            self._conn.close()
+            self._closed = True
+            raise
 
     # --------------------------------------------------------------- lifecycle
 
@@ -136,6 +142,44 @@ class CaseStore:
                         kind TEXT NOT NULL,
                         payload_json TEXT
                     );
+                    """
+                )
+                self._conn.execute("PRAGMA user_version=1")
+            version = 1
+        if version == 1:
+            with self._conn:
+                self._conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS evidence_sources (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        sha256 TEXT NOT NULL REFERENCES evidence(sha256)
+                            ON DELETE CASCADE,
+                        original_name TEXT,
+                        source_url TEXT,
+                        mime TEXT,
+                        collector TEXT NOT NULL DEFAULT '',
+                        added_at TEXT NOT NULL
+                    )
+                    """
+                )
+                self._conn.execute(
+                    """
+                    CREATE INDEX IF NOT EXISTS idx_evidence_sources_hash
+                    ON evidence_sources(sha256, id)
+                    """
+                )
+                self._conn.execute(
+                    """
+                    INSERT INTO evidence_sources(
+                        sha256, original_name, source_url, mime, collector, added_at
+                    )
+                    SELECT sha256, original_name, source_url, mime, '',
+                           COALESCE(added_at, '')
+                    FROM evidence
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM evidence_sources s
+                        WHERE s.sha256 = evidence.sha256
+                    )
                     """
                 )
                 self._conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
@@ -301,6 +345,17 @@ class CaseStore:
             )
         return int(cursor.lastrowid)
 
+    def list_notes(self, limit: int = 100, offset: int = 0) -> list[dict]:
+        return self._rows(
+            """
+            SELECT id, text, created_at
+            FROM notes
+            ORDER BY created_at DESC, id DESC
+            LIMIT ? OFFSET ?
+            """,
+            (max(0, int(limit)), max(0, int(offset))),
+        )
+
     def add_event(self, kind: str, payload=None) -> int:
         with self._conn:
             cursor = self._conn.execute(
@@ -316,51 +371,111 @@ class CaseStore:
         original_name: str = "",
         source_url: str = "",
         mime: str = "",
+        collector: str = "",
     ) -> dict:
         """Copy a file into ``files/`` by content hash and return its record."""
         source = Path(source).expanduser().resolve()
         if not source.is_file():
             raise FileNotFoundError(source)
+        files_dir = self.case_dir / "files"
+        files_dir.mkdir(parents=True, exist_ok=True)
+        case_root = self.case_dir.resolve()
+        if not files_dir.resolve().is_relative_to(case_root):
+            raise ValueError("Evidence directory is outside the case")
+
+        fd, staging_name = tempfile.mkstemp(dir=files_dir, prefix=".evidence-")
+        staging = Path(staging_name)
         digest = hashlib.sha256()
-        with source.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
-        sha256 = digest.hexdigest()
-        rel_path = Path("files") / sha256[:2] / sha256
-        target = self.case_dir / rel_path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if not target.exists():
-            shutil.copy2(source, target)
-        size = source.stat().st_size
-        with self._conn:
-            self._conn.execute(
-                """
-                INSERT INTO evidence(
-                    sha256, rel_path, original_name, source_url, mime, size, added_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(sha256) DO UPDATE SET
-                    rel_path=excluded.rel_path,
-                    original_name=excluded.original_name,
-                    source_url=excluded.source_url,
-                    mime=excluded.mime,
-                    size=excluded.size
-                """,
-                (
-                    sha256,
-                    rel_path.as_posix(),
-                    original_name or source.name,
-                    source_url or "",
-                    mime or "",
-                    size,
-                    utc_now(),
-                ),
-            )
+        size = 0
+        try:
+            with os.fdopen(fd, "wb") as target_stream:
+                with source.open("rb") as source_stream:
+                    for chunk in iter(lambda: source_stream.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                        size += len(chunk)
+                        target_stream.write(chunk)
+                target_stream.flush()
+                os.fsync(target_stream.fileno())
+
+            sha256 = digest.hexdigest()
+            rel_path = Path("files") / sha256[:2] / sha256
+            target = self.case_dir / rel_path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            resolved_parent = target.parent.resolve()
+            if not resolved_parent.is_relative_to(case_root):
+                raise ValueError("Evidence target is outside the case")
+            if target.is_symlink():
+                raise ValueError("Evidence target must not be a symlink")
+            if target.exists():
+                existing_digest = hashlib.sha256()
+                with target.open("rb") as stream:
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                        existing_digest.update(chunk)
+                if existing_digest.hexdigest() != sha256:
+                    raise OSError("Content-addressed evidence file is corrupted")
+                staging.unlink()
+            else:
+                os.replace(staging, target)
+
+            timestamp = utc_now()
+            with self._conn:
+                self._conn.execute(
+                    """
+                    INSERT INTO evidence(
+                        sha256, rel_path, original_name, source_url, mime, size,
+                        added_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(sha256) DO UPDATE SET
+                        rel_path=excluded.rel_path,
+                        size=excluded.size
+                    """,
+                    (
+                        sha256,
+                        rel_path.as_posix(),
+                        original_name or source.name,
+                        source_url or "",
+                        mime or "",
+                        size,
+                        timestamp,
+                    ),
+                )
+                source_cursor = self._conn.execute(
+                    """
+                    INSERT INTO evidence_sources(
+                        sha256, original_name, source_url, mime, collector, added_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        sha256,
+                        original_name or source.name,
+                        source_url or "",
+                        mime or "",
+                        collector or "",
+                        timestamp,
+                    ),
+                )
+                source_id = int(source_cursor.lastrowid)
+        finally:
+            if staging.exists():
+                staging.unlink()
         return {
             "sha256": sha256,
             "rel_path": rel_path.as_posix(),
             "path": str(target),
             "size": size,
+            "source_id": source_id,
         }
+
+    def evidence_sources(self, sha256: str) -> list[dict]:
+        return self._rows(
+            """
+            SELECT id, sha256, original_name, source_url, mime, collector, added_at
+            FROM evidence_sources
+            WHERE sha256 = ?
+            ORDER BY id
+            """,
+            (sha256,),
+        )
 
     def import_legacy_tree(self, *, limit: int = 5000) -> int:
         """Import markdown files written before the SQLite store existed."""
@@ -423,7 +538,7 @@ class CaseStore:
             }
         return state
 
-    def recent_results(self, limit: int = 100) -> list[dict]:
+    def recent_results(self, limit: int = 100, offset: int = 0) -> list[dict]:
         return self._rows(
             """
             SELECT r.id, r.run_id, r.kind, r.entity_type, r.entity_value,
@@ -431,10 +546,11 @@ class CaseStore:
                    runs.module, runs.target, runs.status
             FROM results r
             LEFT JOIN runs ON runs.id = r.run_id
-            ORDER BY r.created_at DESC
+            ORDER BY r.created_at DESC, r.id DESC
             LIMIT ?
+            OFFSET ?
             """,
-            (max(0, int(limit)),),
+            (max(0, int(limit)), max(0, int(offset))),
         )
 
     def results_for_entity(
@@ -469,7 +585,7 @@ class CaseStore:
         match = _fts_query(query)
         if match:
             try:
-                return self._rows(
+                fts_rows = self._rows(
                     """
                     SELECT r.id, r.run_id, r.kind, r.entity_type, r.entity_value,
                            r.data_json, r.markdown, r.created_at,
@@ -485,6 +601,25 @@ class CaseStore:
                 )
             except sqlite3.Error:
                 logger.debug("FTS query failed, falling back to LIKE", exc_info=True)
+            else:
+                pattern = f"%{query or ''}%"
+                entity_rows = self._rows(
+                    """
+                    SELECT r.id, r.run_id, r.kind, r.entity_type, r.entity_value,
+                           r.data_json, r.markdown, r.created_at,
+                           runs.module, runs.target, runs.status
+                    FROM results r
+                    LEFT JOIN runs ON runs.id = r.run_id
+                    WHERE r.entity_value LIKE ?
+                    ORDER BY r.created_at DESC
+                    LIMIT ?
+                    """,
+                    (pattern, limit),
+                )
+                merged = {row["id"]: row for row in entity_rows}
+                for row in fts_rows:
+                    merged.setdefault(row["id"], row)
+                return list(merged.values())[:limit]
         pattern = f"%{query or ''}%"
         return self._rows(
             """
@@ -512,24 +647,45 @@ class CaseStore:
             "SELECT ts, kind, payload_json FROM events ORDER BY ts DESC LIMIT ?",
             (max(0, int(limit)),),
         )
-        entries = [
-            {
-                "ts": row["started_at"],
-                "kind": "run",
-                "module": row["module"],
-                "target": row["target"],
-                "status": row["status"],
-                "id": row["id"],
-            }
-            for row in runs
-        ] + [
-            {
-                "ts": row["ts"],
-                "kind": row["kind"],
-                "payload": _loads(row.get("payload_json"), {}),
-            }
-            for row in events
-        ]
+        notes = self._rows(
+            """
+            SELECT id, text, created_at
+            FROM notes
+            ORDER BY created_at DESC, id DESC
+            LIMIT ?
+            """,
+            (max(0, int(limit)),),
+        )
+        entries = (
+            [
+                {
+                    "ts": row["started_at"],
+                    "kind": "run",
+                    "module": row["module"],
+                    "target": row["target"],
+                    "status": row["status"],
+                    "id": row["id"],
+                }
+                for row in runs
+            ]
+            + [
+                {
+                    "ts": row["ts"],
+                    "kind": row["kind"],
+                    "payload": _loads(row.get("payload_json"), {}),
+                }
+                for row in events
+            ]
+            + [
+                {
+                    "ts": row["created_at"],
+                    "kind": "note",
+                    "id": row["id"],
+                    "payload": {"text": row["text"]},
+                }
+                for row in notes
+            ]
+        )
         entries.sort(key=lambda item: str(item.get("ts") or ""), reverse=True)
         return entries[: max(0, int(limit))]
 
@@ -543,6 +699,7 @@ class CaseStore:
             "runs": count("runs"),
             "results": count("results"),
             "evidence": count("evidence"),
+            "evidence_sources": count("evidence_sources"),
             "notes": count("notes"),
             "events": count("events"),
             "path": str(self.path),

@@ -114,9 +114,7 @@ class CaseManagerLifecycleTest(unittest.TestCase):
         self.manager.save_result("serverWhoisDebug", "")
         self.assertTrue(self.manager.flush_all())
 
-        self.assertEqual(
-            self.manager.panel_state()["serverWhoisDebug"]["markdown"], ""
-        )
+        self.assertEqual(self.manager.panel_state()["serverWhoisDebug"]["markdown"], "")
         self.assertNotIn(
             "domains.server_whois",
             self.manager.collect_report_data(),
@@ -140,6 +138,68 @@ class CaseManagerLifecycleTest(unittest.TestCase):
 
         self.assertTrue(self.manager.open_case_at(legacy, initialize=True))
         self.assertTrue((legacy / "case.json").is_file())
+
+    def test_database_open_failure_keeps_previous_case_active(self):
+        self.assertTrue(self.manager.create_case_at(self.case_a))
+        invalid_case = self.home / "invalid-db"
+        invalid_case.mkdir()
+        (invalid_case / "case.db").mkdir()
+
+        self.assertFalse(self.manager.open_case_at(invalid_case, initialize=True))
+
+        self.assertEqual(self.manager.current_case_path, self.case_a.resolve())
+        self.assertIsNotNone(self.manager._store)
+        self.assertFalse((invalid_case / "case.json").exists())
+
+    def test_autosave_without_database_keeps_pending_text(self):
+        self.manager.create_case_at(self.case_a)
+        store = self.manager._store
+        self.manager._store = None
+
+        self.manager.save_result("serverWhoisDebug", "pending")
+        self.assertFalse(self.manager.flush_all())
+
+        self.manager._store = store
+        self.assertIn("serverWhoisDebug", self.manager._pending)
+        self.assertTrue(self.manager.flush_all())
+        self.assertEqual(
+            self.manager.panel_state()["serverWhoisDebug"]["markdown"], "pending"
+        )
+
+    def test_external_panel_file_path_is_ignored_and_replaced(self):
+        self.manager.create_case_at(self.case_a)
+        self.manager.save_result("serverWhoisDebug", "base")
+        self.assertTrue(self.manager.flush_all())
+
+        outside = self.home / "important.txt"
+        outside.write_text("untouched", encoding="utf-8")
+        with self.manager._store._conn:
+            self.manager._store._conn.execute(
+                "UPDATE results SET data_json = ? WHERE id = ?",
+                (
+                    json.dumps(
+                        {
+                            "widget": "serverWhoisDebug",
+                            "category": "domains",
+                            "file": str(outside),
+                        }
+                    ),
+                    "panel:serverWhoisDebug",
+                ),
+            )
+
+        self.manager.create_case_at(self.case_b)
+        self.assertTrue(self.manager.open_case_at(self.case_a, initialize=True))
+        state = self.manager.panel_state()["serverWhoisDebug"]
+        self.assertFalse(Path(state["file"]).is_absolute())
+
+        self.manager.save_result("serverWhoisDebug", "base with more data")
+        self.assertTrue(self.manager.flush_all())
+
+        self.assertEqual(outside.read_text(encoding="utf-8"), "untouched")
+        relative_path = self.manager.panel_state()["serverWhoisDebug"]["file"]
+        stored_path = self.case_a / relative_path
+        self.assertEqual(stored_path.read_text(encoding="utf-8"), "base with more data")
 
     def test_autosave_failure_keeps_pending_text_and_aborts_case_switch(self):
         self.manager.create_case_at(self.case_a)
@@ -227,6 +287,15 @@ class CaseManagerLifecycleTest(unittest.TestCase):
             self.assertFalse(self.manager._closed)
 
         self.assertTrue(self.manager.shutdown())
+
+    def test_close_case_clears_the_saved_graph_from_the_widget(self):
+        self.manager.create_case_at(self.case_a)
+        self.graph.data = {"nodes": [{"id": "n1"}], "edges": []}
+        self.assertTrue(self.manager.save_graph(force=True))
+
+        self.assertTrue(self.manager.close_case())
+
+        self.assertEqual(self.graph.data, {"nodes": [], "edges": []})
 
 
 if __name__ == "__main__":

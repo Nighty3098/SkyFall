@@ -4277,7 +4277,7 @@ def skyfall_case_save(
             }
         )
     try:
-        case_dir = _case_dir(name, must_exist=True)
+        case_dir = case_registry.resolve_case(name)
         filename = _safe_case_filename(filename)
         target = (case_dir / category / filename).resolve()
         if not target.is_relative_to(case_dir):
@@ -4328,7 +4328,7 @@ def skyfall_case_read(name: str, category: str, filename: str) -> str:
     if category not in _CASE_CATEGORIES:
         return _extract_json({"error": f"Unknown category: {category}"})
     try:
-        case_dir = _case_dir(name, must_exist=True)
+        case_dir = case_registry.resolve_case(name)
         filename = _safe_case_filename(filename)
         target = (case_dir / category / filename).resolve()
         if not target.is_relative_to(case_dir):
@@ -4435,6 +4435,15 @@ def _case_store_stats(case_dir: Path) -> dict:
         return {"error": str(exc)}
 
 
+def _resolve_mcp_case(name: str = "") -> Path:
+    if name:
+        return case_registry.resolve_case(name)
+    current = case_registry.get_current_case()
+    if current is None:
+        raise ValueError("No current case")
+    return Path(str(current["path"]))
+
+
 def _case_payload(case_dir: Path, name: str = "") -> dict:
     manifest = case_registry.read_manifest(case_dir) or {}
     data = {
@@ -4527,10 +4536,7 @@ def skyfall_case_get(name: str) -> str:
     ):
         return _extract_json({"error": "Invalid case name"})
     try:
-        try:
-            case_dir = case_registry.resolve_case(name)
-        except (OSError, ValueError):
-            case_dir = _case_dir(name, must_exist=True)
+        case_dir = case_registry.resolve_case(name)
     except (OSError, ValueError) as exc:
         return _extract_json({"error": str(exc)})
     if not case_dir.is_dir():
@@ -4562,12 +4568,25 @@ def skyfall_case_open(name: str, initialize: bool = False) -> str:
         path = case_registry.resolve_case(name)
     except (OSError, ValueError) as exc:
         return _extract_json({"error": str(exc)})
-    if case_registry.read_manifest(path) is None:
+    manifest_path = case_registry.manifest_path(path)
+    manifest = case_registry.read_manifest(path)
+    manifest_corrupt = manifest_path.exists() and manifest is None
+    if manifest is None:
         if not initialize:
-            return _extract_json(
-                {"error": "Folder is not a SkyFall case (case.json is missing)"}
+            reason = (
+                "Case manifest is invalid"
+                if manifest_corrupt
+                else "Folder is not a SkyFall case (case.json is missing)"
             )
-        case_registry.ensure_manifest(path, name=path.name)
+            return _extract_json({"error": reason})
+        try:
+            case_registry.ensure_manifest(
+                path,
+                name=path.name,
+                recover_corrupt=manifest_corrupt,
+            )
+        except (OSError, ValueError) as exc:
+            return _extract_json({"error": str(exc)})
 
     # Registering first lets the bridge resolve even a legacy folder; the GUI
     # itself marks it current only after it has opened the case successfully.
@@ -4614,9 +4633,11 @@ def skyfall_case_results(name: str = "", limit: int = 50, offset: int = 0) -> st
     except (KeyError, OSError, TypeError, ValueError) as exc:
         return _extract_json({"error": str(exc) or "No current case"})
     try:
+        page_limit = _clamp_int(limit, 1, 500)
+        page_offset = _clamp_int(offset, 0, 1_000_000)
         store = CaseStore(path)
         try:
-            rows = store.recent_results(limit=_clamp_int(limit, 1, 500) + offset)
+            rows = store.recent_results(limit=page_limit, offset=page_offset)
             stats = store.stats()
         finally:
             store.close()
@@ -4626,9 +4647,85 @@ def skyfall_case_results(name: str = "", limit: int = 50, offset: int = 0) -> st
         {
             "case": path.name,
             "stats": stats,
-            "results": rows[max(0, offset) :],
+            "results": rows,
+            "limit": page_limit,
+            "offset": page_offset,
         }
     )
+
+
+@mcp.tool()
+def skyfall_case_note_add(text: str, name: str = "") -> str:
+    """Add a note to a case.
+
+    Args:
+        text: Non-empty note text
+        name: Case name or ID (default: current case)
+    """
+    text = str(text or "").strip()
+    if not text:
+        return _extract_json({"error": "Note text is required"})
+    try:
+        path = _resolve_mcp_case(name)
+        store = CaseStore(path)
+        try:
+            note_id = store.add_note(text)
+        finally:
+            store.close()
+    except Exception as exc:
+        return _extract_json({"error": str(exc)})
+    return _extract_json({"case": path.name, "id": note_id, "text": text})
+
+
+@mcp.tool()
+def skyfall_case_notes(name: str = "", limit: int = 100, offset: int = 0) -> str:
+    """List a case's notes, newest first.
+
+    Args:
+        name: Case name or ID (default: current case)
+        limit: Maximum notes to return (1-500)
+        offset: Note offset for paging
+    """
+    try:
+        path = _resolve_mcp_case(name)
+        page_limit = _clamp_int(limit, 1, 500)
+        page_offset = _clamp_int(offset, 0, 1_000_000)
+        store = CaseStore(path)
+        try:
+            notes = store.list_notes(limit=page_limit, offset=page_offset)
+        finally:
+            store.close()
+    except Exception as exc:
+        return _extract_json({"error": str(exc)})
+    return _extract_json(
+        {
+            "case": path.name,
+            "notes": notes,
+            "limit": page_limit,
+            "offset": page_offset,
+        }
+    )
+
+
+@mcp.tool()
+def skyfall_case_timeline(name: str = "", limit: int = 200) -> str:
+    """List a case's runs, events and notes in chronological order.
+
+    Args:
+        name: Case name or ID (default: current case)
+        limit: Maximum entries to return (1-500)
+    """
+    try:
+        path = _resolve_mcp_case(name)
+        page_limit = _clamp_int(limit, 1, 500)
+        store = CaseStore(path)
+        try:
+            entries = store.timeline(limit=page_limit)
+        finally:
+            store.close()
+    except Exception as exc:
+        return _extract_json({"error": str(exc)})
+    return _extract_json({"case": path.name, "timeline": entries, "limit": page_limit})
 
 
 @mcp.tool()
@@ -4760,6 +4857,7 @@ def resource_modules() -> str:
         "Cases: skyfall_cases_list, skyfall_case_get, skyfall_case_create, "
         "skyfall_case_save, skyfall_case_read, skyfall_case_current, "
         "skyfall_case_open, skyfall_case_results, skyfall_case_search, "
+        "skyfall_case_note_add, skyfall_case_notes, skyfall_case_timeline, "
         "skyfall_case_export",
         "Settings: skyfall_settings_get, skyfall_settings_set",
         "Report: skyfall_generate_report (via Ollama)",

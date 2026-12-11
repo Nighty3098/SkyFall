@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, Dev]
   pull_request:
-    branches: [main]
+    branches: [main, Dev]
 
 jobs:
   check:
@@ -22,6 +22,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m unittest discover -s tests -p 'test_case_*.py' -v
+          python -m unittest discover -s tests -p 'test_mcp_case_tools.py' -v
+          python -m unittest discover -s tests -p 'test_mcp_tools.py' -k McpToolRegistryTest -v
 
       - name: Lint (ruff check)
         run: ruff check --output-format=github

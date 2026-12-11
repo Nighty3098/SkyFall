@@ -10,10 +10,14 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import tempfile
+import time
 import uuid
 import zipfile
+from contextlib import contextmanager
 from datetime import UTC, datetime
+from errno import EACCES, EDEADLK
 from pathlib import Path
 
 MANIFEST_NAME = "case.json"
@@ -22,6 +26,54 @@ CASE_SCHEMA_VERSION = 1
 CASE_ROOT_NAME = ".skyfall"
 DEFAULT_CASE_DIR = "cases"
 LEGACY_CASE_DIR = "data"
+
+
+class ManifestCorruptError(ValueError):
+    """Raised when an existing case manifest cannot be read safely."""
+
+
+@contextmanager
+def _registry_lock():
+    lock_path = config_dir() / "cases.json.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    locked = False
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            if os.fstat(fd).st_size == 0:
+                os.write(fd, b"\0")
+            while True:
+                try:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno not in {EACCES, EDEADLK}:
+                        raise
+                    time.sleep(0.05)
+            locked = True
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            locked = True
+        yield
+    finally:
+        try:
+            if locked:
+                if os.name == "nt":
+                    import msvcrt
+
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 def utc_now() -> str:
@@ -81,7 +133,7 @@ def atomic_write_json(path: Path, data: dict) -> None:
 def _read_json(path: Path, default):
     try:
         return json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError, json.JSONDecodeError):
         return default
 
 
@@ -115,15 +167,37 @@ def read_manifest(case_dir: str | Path) -> dict | None:
     return data
 
 
-def ensure_manifest(case_dir: str | Path, name: str | None = None) -> tuple[dict, bool]:
+def ensure_manifest(
+    case_dir: str | Path,
+    name: str | None = None,
+    *,
+    recover_corrupt: bool = False,
+) -> tuple[dict, bool]:
     """Return ``(manifest, created)`` for a case directory."""
     path = normalize_case_dir(case_dir)
     path.mkdir(parents=True, exist_ok=True)
+    manifest_file = manifest_path(path)
     manifest = read_manifest(path)
     if manifest is not None:
         return manifest, False
+    if manifest_file.exists():
+        if not recover_corrupt:
+            raise ManifestCorruptError(
+                f"Existing case manifest is invalid: {manifest_file}"
+            )
+        backup = manifest_file.with_name(
+            f"{manifest_file.name}.{datetime.now().strftime('%Y%m%d-%H%M%S')}.corrupt.bak"
+        )
+        suffix = 1
+        while backup.exists():
+            backup = manifest_file.with_name(
+                f"{manifest_file.name}.{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+                f".{suffix}.corrupt.bak"
+            )
+            suffix += 1
+        shutil.copy2(manifest_file, backup)
     manifest = default_manifest(path, name)
-    atomic_write_json(manifest_path(path), manifest)
+    atomic_write_json(manifest_file, manifest)
     return manifest, True
 
 
@@ -161,6 +235,11 @@ def load_registry() -> dict:
 
 
 def save_registry(data: dict) -> None:
+    with _registry_lock():
+        _save_registry_unlocked(data)
+
+
+def _save_registry_unlocked(data: dict) -> None:
     payload = {
         "version": REGISTRY_VERSION,
         "cases": list(data.get("cases") or []),
@@ -180,34 +259,36 @@ def _find_entry(data: dict, path: Path) -> dict | None:
 def register_case(case_dir: str | Path, *, make_current: bool = True) -> dict:
     path = normalize_case_dir(case_dir)
     manifest, _ = ensure_manifest(path)
-    data = load_registry()
-    entry = _find_entry(data, path)
-    if entry is None:
-        entry = {
-            "id": str(manifest.get("id") or ""),
-            "name": str(manifest.get("name") or path.name),
-            "path": str(path),
-            "created_at": str(manifest.get("created_at") or utc_now()),
-            "last_opened": utc_now(),
-        }
-        data.setdefault("cases", []).append(entry)
-    else:
-        entry["id"] = str(manifest.get("id") or entry.get("id") or "")
-        entry["name"] = str(manifest.get("name") or entry.get("name") or path.name)
-        entry["last_opened"] = utc_now()
-    if make_current:
-        data["current"] = str(path)
-    save_registry(data)
+    with _registry_lock():
+        data = load_registry()
+        entry = _find_entry(data, path)
+        if entry is None:
+            entry = {
+                "id": str(manifest.get("id") or ""),
+                "name": str(manifest.get("name") or path.name),
+                "path": str(path),
+                "created_at": str(manifest.get("created_at") or utc_now()),
+                "last_opened": utc_now(),
+            }
+            data.setdefault("cases", []).append(entry)
+        else:
+            entry["id"] = str(manifest.get("id") or entry.get("id") or "")
+            entry["name"] = str(manifest.get("name") or entry.get("name") or path.name)
+            entry["last_opened"] = utc_now()
+        if make_current:
+            data["current"] = str(path)
+        _save_registry_unlocked(data)
     return entry
 
 
 def set_current_case(case_dir: str | Path | None) -> None:
-    data = load_registry()
-    if case_dir is None:
-        data["current"] = None
-    else:
-        data["current"] = str(normalize_case_dir(case_dir))
-    save_registry(data)
+    with _registry_lock():
+        data = load_registry()
+        if case_dir is None:
+            data["current"] = None
+        else:
+            data["current"] = str(normalize_case_dir(case_dir))
+        _save_registry_unlocked(data)
 
 
 def get_current_case() -> dict | None:
@@ -276,18 +357,35 @@ def resolve_case(name_or_path: str | Path) -> Path:
         raise ValueError("Case name is required")
 
     data = load_registry()
+    registered = []
     for entry in data.get("cases") or []:
         path = Path(entry.get("path") or "").expanduser()
-        if raw in {str(entry.get("id") or ""), str(entry.get("name") or "")}:
-            if path.is_dir():
-                return path.resolve()
-    for entry in data.get("cases") or []:
-        path = Path(entry.get("path") or "").expanduser()
-        if str(path) == str(Path(raw).expanduser()):
-            if path.is_dir():
-                return path.resolve()
+        if path.is_dir():
+            registered.append((entry, path.resolve()))
 
-    if Path(raw).expanduser().is_absolute():
+    id_matches = [
+        path for entry, path in registered if raw == str(entry.get("id") or "")
+    ]
+    if len(id_matches) > 1:
+        raise ValueError("Case ID is ambiguous; use its registered absolute path")
+    if id_matches:
+        return id_matches[0]
+
+    name_matches = [
+        path for entry, path in registered if raw == str(entry.get("name") or "")
+    ]
+    if len(name_matches) > 1:
+        choices = ", ".join(sorted(str(path) for path in name_matches))
+        raise ValueError(f"Case name is ambiguous; use its ID or path: {choices}")
+    if name_matches:
+        return name_matches[0]
+
+    raw_path = Path(raw).expanduser()
+    if raw_path.is_absolute():
+        target = raw_path.resolve()
+        for _, path in registered:
+            if target == path:
+                return path
         raise ValueError("Absolute paths are only allowed for registered cases")
 
     name = _validate_case_name(raw)

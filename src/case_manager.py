@@ -126,6 +126,7 @@ class CaseManager(QObject):
             return False
         self.caseAboutToChange.emit(old)
         self._close_store()
+        self._clear_graph_silent()
         self.current_case_path = None
         self.current_case_name = ""
         self.manifest = {}
@@ -152,37 +153,60 @@ class CaseManager(QObject):
             return False
 
         if create:
-            case_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                case_dir.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                logger.exception("Could not create case directory {}", case_dir)
+                return False
         elif not case_dir.is_dir():
             logger.error("Case folder does not exist: {}", case_dir)
             return False
 
+        if self.current_case_path == case_dir and self._store is not None:
+            case_registry.register_case(case_dir, make_current=make_current)
+            return True
+
+        manifest_file = case_registry.manifest_path(case_dir)
         existing = case_registry.read_manifest(case_dir)
+        manifest_corrupt = manifest_file.exists() and existing is None
         adopted = existing is None
         if adopted and not create:
             if initialize is None:
-                initialize = self._ask_initialize(case_dir)
+                initialize = self._ask_initialize(case_dir, corrupt=manifest_corrupt)
             if not initialize:
                 logger.info("Case opening cancelled: no manifest in {}", case_dir)
                 return False
 
-        if self.current_case_path == case_dir and self._store is not None:
-            case_registry.register_case(case_dir)
-            return True
+        new_store = self._open_store(case_dir)
+        if new_store is None:
+            return False
+
+        try:
+            manifest, created = case_registry.ensure_manifest(
+                case_dir,
+                recover_corrupt=manifest_corrupt and bool(initialize),
+            )
+            if manifest_corrupt:
+                created = False
+            manifest["name"] = case_dir.name
+            case_registry.write_manifest(case_dir, manifest)
+            self._ensure_case_structure(case_dir)
+        except Exception:
+            new_store.close()
+            logger.exception("Could not prepare case {}", case_dir)
+            return False
 
         old = str(self.current_case_path or "")
         if not self.flush_all() or not self.save_graph(force=True):
+            new_store.close()
             return False
         self.caseAboutToChange.emit(old)
         self._close_store()
 
         self.current_case_path = case_dir
         self.current_case_name = case_dir.name
-        self.manifest, created = case_registry.ensure_manifest(case_dir)
-        self.manifest["name"] = self.current_case_name
-        case_registry.write_manifest(case_dir, self.manifest)
-        self._ensure_case_structure(case_dir)
-        self._store = self._open_store()
+        self.manifest = manifest
+        self._store = new_store
         self._hashes.clear()
         self._pending.clear()
         self._current_files.clear()
@@ -208,26 +232,34 @@ class CaseManager(QObject):
         logger.info("Case opened: {} ({})", self.current_case_name, case_dir)
         return True
 
-    def _ask_initialize(self, case_dir: Path) -> bool:
+    def _ask_initialize(self, case_dir: Path, *, corrupt: bool = False) -> bool:
         if QApplication.instance() is None:
             return True
+        if corrupt:
+            prompt = (
+                f"'{case_dir}' contains an invalid case manifest.\n"
+                "Initialize this folder with a new manifest? A backup of the "
+                "invalid file will be kept."
+            )
+        else:
+            prompt = (
+                f"'{case_dir}' does not contain a SkyFall case manifest.\n"
+                "Initialize this folder as an investigation case?"
+            )
         answer = QMessageBox.question(
             None,
             "Initialize case?",
-            f"'{case_dir}' does not contain a SkyFall case manifest.\n"
-            "Initialize this folder as an investigation case?",
+            prompt,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
         return answer == QMessageBox.StandardButton.Yes
 
-    def _open_store(self) -> CaseStore | None:
+    def _open_store(self, case_dir: Path) -> CaseStore | None:
         try:
-            return CaseStore(self.current_case_path)
+            return CaseStore(case_dir)
         except Exception:
-            logger.exception(
-                "Could not open case database in {}", self.current_case_path
-            )
+            logger.exception("Could not open case database in {}", case_dir)
             return None
 
     def _close_store(self) -> None:
@@ -243,6 +275,7 @@ class CaseManager(QObject):
         if not self.flush_all() or not self.save_graph(force=True):
             return False
         self._close_store()
+        RESULT_BUS.unsubscribe(self._on_module_result)
         self._closed = True
         return True
 
@@ -340,14 +373,12 @@ class CaseManager(QObject):
         if category is None:
             logger.error("Cannot autosave unknown panel: {}", name)
             return False
+        if self._store is None:
+            logger.error("Cannot save panel {} without an open case database", name)
+            return False
         digest = hashlib.blake2b(content.encode("utf-8"), digest_size=16).hexdigest()
 
         if not content.strip():
-            if self._store is None:
-                logger.error(
-                    "Cannot clear panel {} without an open case database", name
-                )
-                return False
             try:
                 self._store.record_panel(
                     name,
@@ -380,28 +411,41 @@ class CaseManager(QObject):
         else:
             try:
                 path = self._target_file(name, content, previous, category)
+                path = self._validated_case_file(path)
                 case_registry.atomic_write_text(path, content)
-            except OSError:
+            except (OSError, ValueError):
                 logger.exception("Autosave failed: {}", name)
                 return False
             self._current_files[name] = path
             self._hashes[name] = digest
 
-        if self._store is not None:
-            try:
-                self._store.record_panel(
-                    name,
-                    category,
-                    content,
-                    file_path=str(path),
-                    app_version=_app_version(),
-                )
-            except Exception:
-                logger.exception("Could not store panel {} in case.db", name)
-                return False
+        try:
+            relative_path = path.relative_to(self.current_case_path.resolve())
+            self._store.record_panel(
+                name,
+                category,
+                content,
+                file_path=relative_path.as_posix(),
+                app_version=_app_version(),
+            )
+        except Exception:
+            logger.exception("Could not store panel {} in case.db", name)
+            return False
         self._pending.pop(name, None)
         self._hashes[name] = digest
         return True
+
+    def _validated_case_file(self, path: str | Path) -> Path:
+        if self.current_case_path is None:
+            raise ValueError("No active case")
+        case_dir = self.current_case_path.resolve()
+        candidate = Path(path).expanduser()
+        if not candidate.is_absolute():
+            candidate = case_dir / candidate
+        resolved = candidate.resolve()
+        if resolved == case_dir or not resolved.is_relative_to(case_dir):
+            raise ValueError("Panel file path is outside the active case")
+        return resolved
 
     def _previous_content(self, widget_name: str) -> str:
         if self._store is None:
@@ -452,8 +496,53 @@ class CaseManager(QObject):
                     markdown.encode("utf-8"), digest_size=16
                 ).hexdigest()
             file_path = str(info.get("file") or "")
+            path = None
             if file_path:
-                self._current_files[widget] = Path(file_path)
+                try:
+                    path = self._validated_case_file(file_path)
+                except ValueError:
+                    logger.warning(
+                        "Ignoring panel file path outside case for {}", widget
+                    )
+            if not markdown:
+                continue
+
+            category = category_for_widget(widget)
+            if path is None:
+                if category is None:
+                    logger.warning("Cannot restore Markdown export for unknown panel")
+                    continue
+                path = self._target_file(widget, markdown, "", category)
+                try:
+                    path = self._validated_case_file(path)
+                except ValueError:
+                    logger.exception("Invalid Markdown export path for {}", widget)
+                    continue
+
+            relative_path = path.relative_to(
+                self.current_case_path.resolve()
+            ).as_posix()
+            try:
+                if file_path != relative_path:
+                    if category is None:
+                        logger.warning("Cannot update file path for unknown panel")
+                        continue
+                    self._store.record_panel(
+                        widget,
+                        category,
+                        markdown,
+                        file_path=relative_path,
+                        app_version=_app_version(),
+                    )
+                try:
+                    saved_text = path.read_text(encoding="utf-8")
+                except (OSError, UnicodeError):
+                    saved_text = None
+                if saved_text != markdown:
+                    case_registry.atomic_write_text(path, markdown)
+                self._current_files[widget] = path
+            except Exception:
+                logger.exception("Could not reconcile Markdown export for {}", widget)
 
     # ------------------------------------------------------------------ graph
 

@@ -61,6 +61,8 @@ _CATALOG: tuple[tuple[str, str, str], ...] = (
     # Telegram
     ("telegramDownloaderDebug", "telegram", "Telegram downloader"),
     ("telegramAnalyzerDebug", "telegram", "Telegram analyzer"),
+    ("telegramOsintDebug", "telegram", "Telegram OSINT"),
+    ("ipLoggerDebug", "ip_logger", "IP Logger"),
     # Usernames / social
     ("usernameResultsDebug", "username", "Username search"),
     ("socialDebug", "social", "Social profiles"),

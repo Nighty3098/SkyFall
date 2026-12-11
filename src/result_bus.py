@@ -33,5 +33,8 @@ class ResultBus(QObject):
     def subscribe(self, callback) -> None:
         self.resultReady.connect(callback)
 
+    def unsubscribe(self, callback) -> None:
+        self.resultReady.disconnect(callback)
+
 
 RESULT_BUS = ResultBus()

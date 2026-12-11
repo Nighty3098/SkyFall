@@ -2,12 +2,22 @@ import json
 import sqlite3
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
 from src import case_registry
 from src.case_store import CaseStore
+from src.modules.registry import MODULES
+
+
+def _register_case_in_process(home: str, index: int) -> str:
+    root = Path(home)
+    with patch.object(Path, "home", return_value=root):
+        case_dir = root / "process-cases" / f"case-{index}"
+        return case_registry.register_case(case_dir, make_current=False)["id"]
 
 
 class CaseRegistryTest(unittest.TestCase):
@@ -113,6 +123,57 @@ class CaseRegistryTest(unittest.TestCase):
         self.assertIn("id", data)
         self.assertIn("created_at", data)
 
+    def test_corrupt_manifest_is_preserved_until_explicit_recovery(self):
+        case_dir = self.home / "damaged"
+        case_dir.mkdir()
+        manifest_path = case_dir / "case.json"
+        manifest_path.write_text("{invalid", encoding="utf-8")
+
+        with self.assertRaises(case_registry.ManifestCorruptError):
+            case_registry.ensure_manifest(case_dir)
+        self.assertEqual(manifest_path.read_text(encoding="utf-8"), "{invalid")
+
+        case_registry.ensure_manifest(case_dir, recover_corrupt=True)
+        backups = list(case_dir.glob("case.json.*.corrupt.bak"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(encoding="utf-8"), "{invalid")
+        self.assertIsNotNone(case_registry.read_manifest(case_dir))
+
+    def test_concurrent_registry_updates_do_not_drop_cases(self):
+        def register(index):
+            path = self.home / "cases" / f"case-{index}"
+            return case_registry.register_case(path, make_current=False)
+
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            list(executor.map(register, range(16)))
+
+        self.assertEqual(len(case_registry.load_registry()["cases"]), 16)
+
+    def test_interprocess_registry_updates_do_not_drop_cases(self):
+        with ProcessPoolExecutor(max_workers=4) as executor:
+            list(
+                executor.map(
+                    _register_case_in_process,
+                    [str(self.home)] * 12,
+                    range(12),
+                )
+            )
+
+        self.assertEqual(len(case_registry.load_registry()["cases"]), 12)
+
+    def test_duplicate_case_names_require_disambiguation(self):
+        first = self.home / "client-a" / "case-01"
+        second = self.home / "client-b" / "case-01"
+        first_manifest, _ = case_registry.ensure_manifest(first)
+        second_manifest, _ = case_registry.ensure_manifest(second)
+        case_registry.register_case(first, make_current=False)
+        case_registry.register_case(second, make_current=False)
+
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            case_registry.resolve_case("case-01")
+        self.assertEqual(case_registry.resolve_case(first_manifest["id"]), first)
+        self.assertEqual(case_registry.resolve_case(second_manifest["id"]), second)
+
     def test_legacy_case_discovery_skips_storage_subfolders(self):
         data_root = case_registry.legacy_case_root()
         (data_root / "downloads").mkdir(parents=True)
@@ -124,6 +185,18 @@ class CaseRegistryTest(unittest.TestCase):
         (legacy_case / "domains").mkdir(parents=True)
         (legacy_case / "reports").mkdir()
         self.assertTrue(case_registry.is_case_directory(legacy_case))
+
+    def test_module_catalog_covers_output_debug_widgets(self):
+        form = Path(__file__).resolve().parents[1] / "resources" / "form.ui"
+        root = ET.parse(form).getroot()
+        output_widgets = {
+            widget.get("name")
+            for widget in root.iter("widget")
+            if widget.get("class") in {"QPlainTextEdit", "QTextEdit", "QTextBrowser"}
+            and (widget.get("name") or "").endswith("Debug")
+        }
+        catalogued = {widget for spec in MODULES for widget in spec.widgets}
+        self.assertEqual(output_widgets - catalogued, set())
 
 
 if __name__ == "__main__":

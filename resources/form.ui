@@ -75,7 +75,7 @@
          <enum>QTabWidget::TabPosition::North</enum>
         </property>
         <property name="currentIndex">
-         <number>14</number>
+         <number>0</number>
         </property>
         <property name="tabBarAutoHide">
          <bool>true</bool>
@@ -176,6 +176,16 @@
               </property>
               <property name="text">
                <string/>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="label_12">
+              <property name="text">
+               <string>Use proxy for OPSEC</string>
+              </property>
+              <property name="alignment">
+               <set>Qt::AlignmentFlag::AlignCenter</set>
               </property>
              </widget>
             </item>
@@ -7116,9 +7126,6 @@
     <addaction name="actionOpenGitHub"/>
    </widget>
    <widget class="QMenu" name="menu_SkyFall">
-    <property name="tearOffEnabled">
-     <bool>true</bool>
-    </property>
     <property name="title">
      <string>SkyFall</string>
     </property>

@@ -714,3 +714,97 @@ QLabel#graphStatsMeta {
     font-size: $font_size_small;
     padding: 0 2px;
 }
+
+
+/* -------------------------------------------------------------- file dialog */
+
+QFileDialog {
+    background-color: $bg;
+    color: $text;
+}
+
+QFileDialog QLabel {
+    color: $text_muted;
+    font-size: $font_size_small;
+    padding: 0 2px;
+}
+
+QFileDialog QLineEdit,
+QFileDialog QComboBox {
+    background-color: $surface;
+    color: $text;
+    border: 1px solid $border;
+    border-radius: 4px;
+    padding: 4px 6px;
+}
+
+QFileDialog QLineEdit:focus,
+QFileDialog QComboBox:focus {
+    border-color: $accent;
+}
+
+QFileDialog QComboBox::drop-down {
+    border: none;
+    padding-right: 4px;
+}
+
+QFileDialog QListView#sidebar,
+QFileDialog QListView#listView,
+QFileDialog QTreeView {
+    background-color: $surface;
+    color: $text;
+    border: 1px solid $border;
+    border-radius: 4px;
+    padding: 4px;
+    outline: none;
+}
+
+QFileDialog QListView#sidebar::item,
+QFileDialog QListView#listView::item,
+QFileDialog QTreeView::item {
+    padding: 4px 6px;
+    margin: 1px 2px;
+    border-radius: 4px;
+}
+
+QFileDialog QListView#sidebar::item:hover,
+QFileDialog QListView#listView::item:hover,
+QFileDialog QTreeView::item:hover {
+    background-color: $surface_hover;
+}
+
+QFileDialog QListView#sidebar::item:selected,
+QFileDialog QListView#listView::item:selected,
+QFileDialog QTreeView::item:selected {
+    background-color: $accent;
+    color: $text;
+}
+
+QFileDialog QHeaderView::section {
+    background-color: $bg;
+    color: $text_muted;
+    font-size: $font_size_small;
+    border: none;
+    border-bottom: 1px solid $border;
+    padding: 4px 6px;
+}
+
+QFileDialog QPushButton,
+QFileDialog QToolButton {
+    background-color: $surface;
+    color: $text;
+    border: 1px solid $border;
+    border-radius: 4px;
+    padding: 4px 8px;
+}
+
+QFileDialog QPushButton:hover,
+QFileDialog QToolButton:hover {
+    background-color: $surface_hover;
+    border-color: $accent;
+}
+
+QFileDialog QPushButton:pressed,
+QFileDialog QToolButton:pressed {
+    background-color: $accent;
+}

@@ -564,13 +564,16 @@ def setup_blockchain_connectors(controller: "BlockchainController"):
 
 
 def setup_graph_connectors(ui, node_controller, case_manager=None):
-    data_dir = str(Path.home() / ".skyfall" / "data")
-    if case_manager:
-        data_dir = case_manager.get_graph_dir()
+    def graph_data_dir() -> str:
+        if case_manager:
+            return case_manager.get_graph_dir()
+        fallback = Path.home() / ".skyfall" / "data"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return str(fallback)
 
     def export_graph():
         path, _ = QFileDialog.getSaveFileName(
-            ui, "Export Graph", data_dir, "JSON (*.json)"
+            ui, "Export Graph", graph_data_dir(), "JSON (*.json)"
         )
         if path:
             ui.graphWidget.save_to_json(path)
@@ -593,7 +596,7 @@ def setup_graph_connectors(ui, node_controller, case_manager=None):
         path, _ = QFileDialog.getOpenFileName(
             ui,
             "Import Graph",
-            data_dir,
+            graph_data_dir(),
             f"{GRAPH_FILE_FILTER};;JSON (*.json);;GraphML (*.graphml);;"
             "GEXF (*.gexf);;CSV (*.csv)",
         )
@@ -611,7 +614,7 @@ def setup_graph_connectors(ui, node_controller, case_manager=None):
         from src.modules.graph_io import export_scene_image
 
         path, _ = QFileDialog.getSaveFileName(
-            ui, "Export Graph Image", data_dir, "PNG (*.png);;SVG (*.svg)"
+            ui, "Export Graph Image", graph_data_dir(), "PNG (*.png);;SVG (*.svg)"
         )
         if not path:
             return

@@ -18,17 +18,21 @@ class McpController:
         self._port = 9877
         self._graph_bridge = None
         self._transform_controller = None
+        self._case_manager = None
         self._token = ""
 
         self._update_ui_status()
 
-    def set_graph_bridge(self, graph_widget, node_item_cls, transform_controller=None):
+    def set_graph_bridge(
+        self, graph_widget, node_item_cls, transform_controller=None, case_manager=None
+    ):
         from src.graph_bridge import GraphBridgeServer
 
         self._graph_bridge = GraphBridgeServer()
         self._graph_widget = graph_widget
         self._node_item_cls = node_item_cls
         self._transform_controller = transform_controller
+        self._case_manager = case_manager
 
     @property
     def url(self) -> str:
@@ -55,6 +59,7 @@ class McpController:
                     self._node_item_cls,
                     token,
                     transform_controller=self._transform_controller,
+                    case_manager=self._case_manager,
                 )
             except Exception as e:
                 logger.error(f"Failed to start graph bridge: {e}")

@@ -20,6 +20,7 @@ class UsernameController:
         username_search: "UsernameSearchType",
         maigret_search: "MaigretSearch",
         proxy=None,
+        case_manager=None,
     ):
         logger.debug("Init: UsernameController")
 
@@ -27,6 +28,7 @@ class UsernameController:
         self.username_search = username_search
         self.maigret_search = maigret_search
         self.proxy = proxy
+        self.case_manager = case_manager
 
     def _set_status(self, text: str):
         field = getattr(self.ui, "usernameResultsDebug", None)
@@ -73,12 +75,27 @@ class UsernameController:
             report_data = report(username, confirmed, sherlock_only, maigret_only)
             if maigret_report.get("error"):
                 report_data["Maigret error"] = maigret_report["error"]
-            self._set_status(
-                render(
-                    report_data,
-                    title=f"Username OSINT: {username}",
-                )
+            markdown = render(
+                report_data,
+                title=f"Username OSINT: {username}",
             )
+            self._set_status(markdown)
+            if self.case_manager is not None:
+                self.case_manager.publish_result(
+                    "username.merged",
+                    username,
+                    {
+                        "report": report_data,
+                        "confirmed": len(confirmed),
+                        "sherlock_only": len(sherlock_only),
+                        "maigret_only": len(maigret_only),
+                        "maigret_error": maigret_report.get("error", ""),
+                    },
+                    markdown=markdown,
+                    kind="account_hits",
+                    entity_type="Username",
+                    entity_value=username,
+                )
         except Exception as e:
             logger.exception("Username search failed")
             self._set_status(error(f"Error: {e}"))

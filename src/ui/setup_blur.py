@@ -27,10 +27,11 @@ def set_window_blur(window, enabled):
     enabled = bool(enabled)
     was_enabled = getattr(window, "_window_blur_enabled", False)
     window._window_blur_enabled = enabled
-
-    if enabled and not was_enabled:
-        QTimer.singleShot(0, lambda: _apply_platform_effects(window))
-
+    if platform.system() in ("Windows", "Darwin"):
+        if enabled and not was_enabled:
+            QTimer.singleShot(0, lambda: _apply_platform_effects(window))
+        else:
+            QTimer.singleShot(0, lambda: _apply_wayland_blur(window, enabled))
     window.update()
 
 
@@ -44,12 +45,24 @@ def _apply_platform_effects(window):
     elif system == "Darwin":
         _enable_macos_vibrancy(window)
     else:
-        # On Linux, blur behind the window is compositor-side (for example
-        # niri's background-effect rule or KWin's blur effect). The app only
-        # has to provide a translucent surface for it to show through.
-        logger.debug("Window blur is delegated to the Linux compositor")
+        _apply_wayland_blur(window, getattr(window, "_window_blur_enabled", True))
 
     window._platform_effect_applied = True
+
+
+def _apply_wayland_blur(window, enabled, attempt=0):
+    from src.ui import wayland_blur
+
+    if not enabled:
+        wayland_blur.disable(window)
+        return
+    if wayland_blur.enable(window):
+        return
+    # surface not ready yet (window not shown / no roundtrip) — retry briefly
+    if attempt < 20:
+        QTimer.singleShot(
+            100, lambda: _apply_wayland_blur(window, enabled, attempt + 1)
+        )
 
 
 def _enable_windows_acrylic(window):

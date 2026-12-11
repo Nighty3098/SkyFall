@@ -17,7 +17,7 @@ import requests
 
 import src.skyfall_mcp_server as mcp_mod
 
-EXPECTED_TOOL_COUNT = 181
+EXPECTED_TOOL_COUNT = 189
 
 NEW_TOOLS = [
     "skyfall_domain_whois_history",
@@ -132,6 +132,14 @@ NEW_TOOLS = [
     "skyfall_case_create",
     "skyfall_case_save",
     "skyfall_case_read",
+    "skyfall_case_current",
+    "skyfall_case_open",
+    "skyfall_case_results",
+    "skyfall_case_search",
+    "skyfall_case_note_add",
+    "skyfall_case_notes",
+    "skyfall_case_timeline",
+    "skyfall_case_export",
     "skyfall_settings_get",
     "skyfall_settings_set",
 ]

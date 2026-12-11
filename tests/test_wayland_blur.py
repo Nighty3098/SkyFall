@@ -1,4 +1,3 @@
-import ctypes
 import types
 import unittest
 from unittest import mock
@@ -32,8 +31,10 @@ class _FakeWayland:
 
 class WaylandBlurConstructorTest(unittest.TestCase):
     def test_blur_constructor_passes_new_id_before_surface(self):
-        for protocol, opcode in (("ext_background_effect_manager_v1", 1),
-                                 ("org_kde_kwin_blur_manager", 0)):
+        for protocol, opcode in (
+            ("ext_background_effect_manager_v1", 1),
+            ("org_kde_kwin_blur_manager", 0),
+        ):
             with self.subTest(protocol=protocol):
                 fake = _FakeWayland()
                 globals_found = {
@@ -43,34 +44,49 @@ class WaylandBlurConstructorTest(unittest.TestCase):
                 window = types.SimpleNamespace()
                 with (
                     mock.patch.object(wayland_blur, "_wl", fake),
-                    mock.patch.object(wayland_blur, "_wayland_resources", return_value=(10, 20)),
-                    mock.patch.object(wayland_blur, "_discover", return_value=(30, globals_found)),
+                    mock.patch.object(
+                        wayland_blur, "_wayland_resources", return_value=(10, 20)
+                    ),
+                    mock.patch.object(
+                        wayland_blur, "_discover", return_value=(30, globals_found)
+                    ),
                     mock.patch.object(
                         wayland_blur,
                         "_bind",
-                        side_effect=lambda registry, name, iface, version:
-                            40 if iface.name == b"wl_compositor" else 50,
+                        side_effect=lambda registry, name, iface, version: (
+                            40 if iface.name == b"wl_compositor" else 50
+                        ),
                     ),
                     mock.patch.object(wayland_blur, "_full_region", return_value=60),
                 ):
                     self.assertTrue(wayland_blur.enable(window))
 
-                call = next(call for call in fake.constructor_calls if call[0] == opcode)
+                call = next(
+                    call for call in fake.constructor_calls if call[0] == opcode
+                )
                 self.assertIsNone(call[1][0].value)
                 self.assertEqual(call[1][1].value, 20)
 
     def test_region_constructor_passes_new_id_placeholder(self):
         fake = _FakeWayland()
-        compositor_iface = wayland_blur._wl_interface(b"wl_compositor", 1, 0, None, 0, None)
+        compositor_iface = wayland_blur._wl_interface(
+            b"wl_compositor", 1, 0, None, 0, None
+        )
         region_iface = wayland_blur._wl_interface(b"wl_region", 1, 0, None, 0, None)
         with (
             mock.patch.object(wayland_blur, "_wl", fake),
-            mock.patch.object(wayland_blur, "_wl_compositor_iface", compositor_iface, create=True),
-            mock.patch.object(wayland_blur, "_wl_region_iface", region_iface, create=True),
+            mock.patch.object(
+                wayland_blur, "_wl_compositor_iface", compositor_iface, create=True
+            ),
+            mock.patch.object(
+                wayland_blur, "_wl_region_iface", region_iface, create=True
+            ),
         ):
             wayland_blur._full_region(10)
 
-        self.assertEqual(fake.constructor_calls[0][0], wayland_blur._COMPOSITOR_CREATE_REGION)
+        self.assertEqual(
+            fake.constructor_calls[0][0], wayland_blur._COMPOSITOR_CREATE_REGION
+        )
         self.assertIsNone(fake.constructor_calls[0][1][0].value)
 
     def test_registry_constructor_passes_new_id_placeholder(self):
@@ -78,11 +94,15 @@ class WaylandBlurConstructorTest(unittest.TestCase):
         registry_iface = wayland_blur._wl_interface(b"wl_registry", 1, 0, None, 0, None)
         with (
             mock.patch.object(wayland_blur, "_wl", fake),
-            mock.patch.object(wayland_blur, "_wl_registry_iface", registry_iface, create=True),
+            mock.patch.object(
+                wayland_blur, "_wl_registry_iface", registry_iface, create=True
+            ),
         ):
             wayland_blur._discover(10, set())
 
-        self.assertEqual(fake.constructor_calls[0][0], wayland_blur._DISPLAY_GET_REGISTRY)
+        self.assertEqual(
+            fake.constructor_calls[0][0], wayland_blur._DISPLAY_GET_REGISTRY
+        )
         self.assertIsNone(fake.constructor_calls[0][1][0].value)
 
 

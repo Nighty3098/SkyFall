@@ -52,6 +52,7 @@ def _apply_platform_effects(window):
 
 def _apply_wayland_blur(window, enabled, attempt=0):
     from src.ui import wayland_blur
+
     if not enabled:
         wayland_blur.disable(window)
         return
@@ -59,7 +60,10 @@ def _apply_wayland_blur(window, enabled, attempt=0):
         return
     # surface not ready yet (window not shown / no roundtrip) — retry briefly
     if attempt < 20:
-        QTimer.singleShot(100, lambda: _apply_wayland_blur(window, enabled, attempt + 1))
+        QTimer.singleShot(
+            100, lambda: _apply_wayland_blur(window, enabled, attempt + 1)
+        )
+
 
 def _enable_windows_acrylic(window):
     try:

@@ -95,6 +95,24 @@ def ensure_config_dir() -> Path:
     return CONFIG_DIR
 
 
+def _restrict_secret(fd: int, path: Path) -> None:
+    """Best-effort 0600 for a secret file.
+
+    ``os.fchmod`` exists on Windows but raises ``PermissionError`` for
+    read-only descriptors, so fall back to a path-based ``os.chmod``.
+    """
+    try:
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, stat.S_IRUSR | stat.S_IWUSR)
+            return
+    except OSError as exc:  # pragma: no cover - platform dependent
+        logger.debug(f"fchmod failed on {path}: {exc}")
+    try:
+        os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+    except OSError as exc:  # pragma: no cover - platform dependent
+        logger.debug(f"Could not restrict permissions on {path}: {exc}")
+
+
 def _read_or_create_secret(path: Path, create_value) -> tuple[bytes, bool]:
     """Atomically publish a mode-0600 secret and repair permissions when reading."""
     ensure_config_dir()
@@ -105,10 +123,7 @@ def _read_or_create_secret(path: Path, create_value) -> tuple[bytes, bool]:
         value = create_value()
         fd, temporary_path = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
         try:
-            if hasattr(os, "fchmod"):
-                os.fchmod(fd, stat.S_IRUSR | stat.S_IWUSR)
-            else:  # pragma: no cover - Windows
-                os.chmod(temporary_path, stat.S_IRUSR | stat.S_IWUSR)
+            _restrict_secret(fd, temporary_path)
             with os.fdopen(fd, "wb") as stream:
                 fd = -1
                 stream.write(value)
@@ -130,10 +145,7 @@ def _read_or_create_secret(path: Path, create_value) -> tuple[bytes, bool]:
         current_uid = getattr(os, "getuid", lambda: file_stat.st_uid)()
         if file_stat.st_uid != current_uid:
             raise OSError(f"Secret file is not owned by the current user: {path}")
-        if hasattr(os, "fchmod"):
-            os.fchmod(fd, stat.S_IRUSR | stat.S_IWUSR)
-        else:  # pragma: no cover - Windows
-            os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+        _restrict_secret(fd, path)
         with os.fdopen(fd, "rb") as stream:
             fd = -1
             value = stream.read()

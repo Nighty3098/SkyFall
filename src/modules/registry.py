@@ -1,9 +1,9 @@
 """Single registry of investigation modules and their GUI panels.
 
-Before this module there were four independent lists (``CaseManager``,
-``ReportController``, the MCP case categories and the documentation).  Keeping
-the panel names, categories and report keys here means autosave, report
-collection and the MCP API cannot drift apart again.
+Before this module there were independent lists (``CaseManager``, the MCP
+case categories and the documentation).  Keeping the panel names, categories
+and report keys here means autosave, case data collection and the MCP API
+cannot drift apart again.
 """
 
 from __future__ import annotations
@@ -94,7 +94,6 @@ _CATALOG: tuple[tuple[str, str, str], ...] = (
     ("tailDataDetectionDebug", "steganography", "Tail data detection"),
     ("elaDebug", "steganography", "Error level analysis"),
     # Output / downloads
-    ("aiReportDebug", "reports", "AI report"),
     ("dorksResult", "dorking", "Dork results"),
     ("downloadFileDebug", "downloads", "Download log"),
 )
@@ -128,7 +127,9 @@ CATEGORY_MAP: dict[str, str] = {
     widget: spec.category for widget, spec in MODULE_BY_WIDGET.items()
 }
 CATEGORIES: tuple[str, ...] = tuple(
-    dict.fromkeys([spec.category for spec in MODULES] + ["graph", "downloads", "files"])
+    dict.fromkeys(
+        [spec.category for spec in MODULES] + ["graph", "downloads", "files", "reports"]
+    )
 )
 CASE_CATEGORIES: frozenset[str] = frozenset(CATEGORIES)
 REPORT_PLACEHOLDERS: frozenset[str] = frozenset(

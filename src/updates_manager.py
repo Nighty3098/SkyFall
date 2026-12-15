@@ -23,7 +23,7 @@ class UpdatesManager:
 
     def _parse_new_version(self) -> str:
         try:
-            response = requests.get(self._new_version_url).text
+            response = requests.get(self._new_version_url, timeout=3).text
             match = re.search(
                 r'app_version(?:\s*:\s*str)?\s*=\s*["\']([^"\']+)["\']',
                 response,

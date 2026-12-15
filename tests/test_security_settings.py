@@ -81,7 +81,8 @@ class SensitiveSettingsEncryptionTest(unittest.TestCase):
             self.assertEqual(len(set(tokens)), 1)
             token_file = config_dir / "mcp_token"
             self.assertEqual(token_file.read_text(encoding="utf-8"), tokens[0])
-            self.assertEqual(stat.S_IMODE(token_file.stat().st_mode), 0o600)
+            if os.name != "nt":
+                self.assertEqual(stat.S_IMODE(token_file.stat().st_mode), 0o600)
 
     def test_concurrent_key_creation_returns_one_fernet_key(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -102,7 +103,8 @@ class SensitiveSettingsEncryptionTest(unittest.TestCase):
                         fernets = [future.result() for future in futures]
 
                 self.assertEqual(len({id(fernet) for fernet in fernets}), 1)
-                self.assertEqual(stat.S_IMODE(key_file.stat().st_mode), 0o600)
+                if os.name != "nt":
+                    self.assertEqual(stat.S_IMODE(key_file.stat().st_mode), 0o600)
             finally:
                 security._fernet = original_fernet
                 security._fernet_ready = original_ready
@@ -118,7 +120,8 @@ class SensitiveSettingsEncryptionTest(unittest.TestCase):
                 token = security.get_or_create_token()
 
             self.assertEqual(token, "existing-token")
-            self.assertEqual(stat.S_IMODE(token_file.stat().st_mode), 0o600)
+            if os.name != "nt":
+                self.assertEqual(stat.S_IMODE(token_file.stat().st_mode), 0o600)
 
 
 if __name__ == "__main__":

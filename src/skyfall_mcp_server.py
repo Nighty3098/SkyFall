@@ -83,7 +83,6 @@ _SETTINGS_DEFAULTS = {
     "window_blur": True,
     "use_system_proxy": False,
     "telegram_use_proxy": False,
-    "ollama_model": "hf.co/OBLITERATUS/Gemma-4-12B-OBLITERATED:Q8_0",
     "mcp_investigation_root": "",
     "trusted_proxies": [],
 }
@@ -128,60 +127,6 @@ def _auth_settings(host: str = "127.0.0.1", port: int = 9877) -> AuthSettings:
     )
 
 
-class _OllamaClient:
-    def __init__(self, base_url: str = "http://127.0.0.1:11434"):
-        self.base_url = base_url
-        self._model = _settings.get(
-            "ollama_model",
-            "hf.co/OBLITERATUS/Gemma-4-12B-OBLITERATED:Q8_0",
-        )
-
-    def _request(self, method: str, path: str, **kwargs) -> dict:
-        import httpx
-
-        with httpx.Client(base_url=self.base_url, timeout=120) as client:
-            resp = client.request(method, path, **kwargs)
-            resp.raise_for_status()
-            return resp.json()
-
-    def _generate(self, prompt: str) -> str:
-        import httpx
-
-        logger.debug(f"Prompt length: {len(prompt)} chars, model: {self._model}")
-        with httpx.Client(base_url=self.base_url, timeout=600) as client:
-            resp = client.post(
-                "/api/generate",
-                json={
-                    "model": self._model,
-                    "prompt": prompt,
-                    "stream": False,
-                    "think": False,
-                },
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            if "error" in data:
-                return f"Error from Ollama: {data['error']}"
-            return data.get("response", "")
-
-    def set_model(self, model: str) -> str:
-        self._model = model
-        return f"Model set to: {self._model}"
-
-    def get_model(self) -> str:
-        return self._model
-
-    def list_models(self) -> list[dict]:
-        data = self._request("GET", "/api/tags")
-        return data.get("models", [])
-
-    def set_base_url(self, url: str) -> str:
-        self.base_url = url
-        return f"Ollama base URL set to: {self.base_url}"
-
-
-_ollama = _OllamaClient()
-
 _token_verifier = _StaticTokenVerifier(_MCP_TOKEN, _resource_server_url())
 
 mcp = FastMCP(
@@ -210,9 +155,8 @@ MCP server for the SkyFall OSINT toolkit. Provides tools to:
 - File analysis and steganography
 - Dorking with 7974 Google dorks
 - Interactive graph building (nodes and edges)
-- Generate AI OSINT reports via Ollama
 
-Data tools return JSON strings. Report generation returns plain text markdown.
+Data tools return JSON strings.
 Graph tools require a running SkyFall GUI. Without GUI they return descriptive errors.
 
 GRAPH BUILDING RULES (investigation graph tools):
@@ -773,39 +717,6 @@ def _start_tg_job(kind: str, label: str, factory) -> str:
     task = asyncio.create_task(_run_tg_job(job_id, factory))
     _TG_TASKS[job_id] = task
     return job_id
-
-
-# ── Ollama tools ──────────────────────────────────────────────────────
-
-
-@mcp.tool()
-def skyfall_ollama_list_models() -> str:
-    """List all available models in local Ollama."""
-    try:
-        models = _ollama.list_models()
-        return _extract_json(
-            [{"name": m["name"], "size": m.get("size", 0)} for m in models]
-        )
-    except Exception as e:
-        return _extract_json({"error": str(e)})
-
-
-@mcp.tool()
-def skyfall_ollama_set_model(model_name: str) -> str:
-    """Set the Ollama model to use for report generation."""
-    return _ollama.set_model(model_name)
-
-
-@mcp.tool()
-def skyfall_ollama_get_model() -> str:
-    """Get the currently configured Ollama model name."""
-    return json.dumps({"model": _ollama.get_model()})
-
-
-@mcp.tool()
-def skyfall_ollama_set_url(url: str) -> str:
-    """Set the Ollama API base URL."""
-    return _ollama.set_base_url(url)
 
 
 # ── Domain Analyzer ───────────────────────────────────────────────────
@@ -4412,8 +4323,6 @@ def skyfall_settings_set(updates: str) -> str:
 
     global _TRANSFORM_MODULES
     _TRANSFORM_MODULES = None
-    if "ollama_model" in cleaned:
-        _ollama.set_model(cleaned["ollama_model"])
     if "ip2locationio_api_key" in cleaned and _IP_LOGGER is not None:
         _IP_LOGGER.set_api_key(cleaned["ip2locationio_api_key"])
     return _extract_json(
@@ -4785,29 +4694,6 @@ def skyfall_case_export(name: str = "", path: str = "") -> str:
     )
 
 
-# ── Report Generation ────────────────────────────────────────────────────────────
-
-
-@mcp.tool()
-def skyfall_generate_report(data: str, language: str = "Russian") -> str:
-    """Generate an AI OSINT report from collected data.
-
-    This is a plain text tool — returns markdown report, not JSON.
-
-    Args:
-        data: JSON string containing collected OSINT data
-        language: Report language (e.g. Russian, English, German)
-    """
-    from src.ollama_mcp_server import _build_prompt
-
-    try:
-        parsed = json.loads(data)
-    except json.JSONDecodeError:
-        parsed = {"raw": data}
-    prompt = _build_prompt(parsed, language)
-    return _ollama._generate(prompt)
-
-
 # ── Resources ──────────────────────────────────────────────────────────────────────
 
 
@@ -4860,8 +4746,6 @@ def resource_modules() -> str:
         "skyfall_case_note_add, skyfall_case_notes, skyfall_case_timeline, "
         "skyfall_case_export",
         "Settings: skyfall_settings_get, skyfall_settings_set",
-        "Report: skyfall_generate_report (via Ollama)",
-        "Ollama: skyfall_ollama_* (list, set model, set URL)",
     ]
     return "\n".join(tools)
 
@@ -4906,9 +4790,6 @@ def main():
     )
     parser.add_argument("--port", type=int, default=9877, help="Port (default: 9877)")
     parser.add_argument(
-        "--ollama-url", default="http://127.0.0.1:11434", help="Ollama base URL"
-    )
-    parser.add_argument(
         "--transport",
         choices=["stdio", "sse"],
         default="stdio",
@@ -4921,10 +4802,7 @@ def main():
     mcp.settings.auth = _auth_settings(args.host, args.port)
     _token_verifier.set_resource_server_url(_resource_server_url(args.host, args.port))
 
-    _ollama.set_base_url(args.ollama_url)
-
     logger.info(f"Starting SkyFall MCP Server ({args.transport})")
-    logger.info(f"Ollama URL: {args.ollama_url}")
     logger.info(f"Settings loaded from: {CONFIG_FILE}")
     logger.info("MCP auth: enabled (bearer token required)")
 

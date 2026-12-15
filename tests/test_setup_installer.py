@@ -1,5 +1,9 @@
 import importlib.util
+import os
+import tempfile
+import unittest
 from pathlib import Path
+from unittest import mock
 
 SETUP_PATH = Path(__file__).resolve().parents[1] / "setup.py"
 SPEC = importlib.util.spec_from_file_location("skyfall_setup", SETUP_PATH)
@@ -8,43 +12,64 @@ setup = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(setup)
 
 
-def test_installer_defaults_to_current_user():
-    args = setup.build_parser().parse_args([])
+class SetupInstallerTest(unittest.TestCase):
+    def setUp(self):
+        self._temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp_dir.cleanup)
+        self.home = Path(self._temp_dir.name)
 
-    assert setup.is_user_install(args)
+    def test_installer_defaults_to_current_user(self):
+        args = setup.build_parser().parse_args([])
+
+        self.assertTrue(setup.is_user_install(args))
+
+    def test_system_install_requires_explicit_flag(self):
+        args = setup.build_parser().parse_args(["--system"])
+
+        self.assertFalse(setup.is_user_install(args))
+
+    def test_windows_user_paths_use_local_app_data(self):
+        local_app_data = self.home / "Local"
+        with (
+            mock.patch.object(setup.sys, "platform", "win32"),
+            mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local_app_data)}),
+        ):
+            app_dir, launcher, desktop_file, share_dir = setup.user_install_paths(
+                self.home
+            )
+
+            self.assertEqual(app_dir, local_app_data / "Programs" / "SkyFall")
+            self.assertEqual(launcher, app_dir / "skyfall.cmd")
+            self.assertIsNone(desktop_file)
+            self.assertIsNone(share_dir)
+            self.assertEqual(
+                setup.venv_python_path(app_dir / "venv"),
+                app_dir / "venv" / "Scripts" / "python.exe",
+            )
+            setup.write_launcher(launcher, app_dir, True)
+            self.assertIn('"%~dp0venv\\Scripts\\python.exe"', launcher.read_text())
+
+    def test_macos_user_paths_create_application_bundle(self):
+        with mock.patch.object(setup.sys, "platform", "darwin"):
+            app_dir, launcher, desktop_file, share_dir = setup.user_install_paths(
+                self.home
+            )
+
+        self.assertEqual(
+            app_dir, self.home / "Library" / "Application Support" / "skyfall"
+        )
+        self.assertEqual(
+            launcher,
+            self.home
+            / "Applications"
+            / "SkyFall.app"
+            / "Contents"
+            / "MacOS"
+            / "skyfall",
+        )
+        self.assertIsNone(desktop_file)
+        self.assertIsNone(share_dir)
 
 
-def test_system_install_requires_explicit_flag():
-    args = setup.build_parser().parse_args(["--system"])
-
-    assert not setup.is_user_install(args)
-
-
-def test_windows_user_paths_use_local_app_data(monkeypatch, tmp_path):
-    monkeypatch.setattr(setup.sys, "platform", "win32")
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
-
-    app_dir, launcher, desktop_file, share_dir = setup.user_install_paths(tmp_path)
-
-    assert app_dir == tmp_path / "Local" / "Programs" / "SkyFall"
-    assert launcher == app_dir / "skyfall.cmd"
-    assert desktop_file is None
-    assert share_dir is None
-    assert setup.venv_python_path(app_dir / "venv") == (
-        app_dir / "venv" / "Scripts" / "python.exe"
-    )
-    setup.write_launcher(launcher, app_dir, True)
-    assert '"%~dp0venv\\Scripts\\python.exe"' in launcher.read_text()
-
-
-def test_macos_user_paths_create_application_bundle(monkeypatch, tmp_path):
-    monkeypatch.setattr(setup.sys, "platform", "darwin")
-
-    app_dir, launcher, desktop_file, share_dir = setup.user_install_paths(tmp_path)
-
-    assert app_dir == tmp_path / "Library" / "Application Support" / "skyfall"
-    assert launcher == (
-        tmp_path / "Applications" / "SkyFall.app" / "Contents" / "MacOS" / "skyfall"
-    )
-    assert desktop_file is None
-    assert share_dir is None
+if __name__ == "__main__":
+    unittest.main()

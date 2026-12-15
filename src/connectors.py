@@ -755,14 +755,3 @@ def setup_graph_layout_connectors(controller):
 
 def setup_mcp_connectors(controller):
     controller.ui.mcpToggleButton.clicked.connect(controller.toggle)
-
-
-def setup_report_connectors(controller):
-    controller.ui.generateReportButton.clicked.connect(
-        lambda: asyncio.ensure_future(controller.generate_report())
-    )
-    controller.ui.saveReportButton.clicked.connect(controller.save_report)
-
-    controller.ui.updateOllamaListButton.clicked.connect(
-        lambda: asyncio.ensure_future(controller.update_ollama_models())
-    )

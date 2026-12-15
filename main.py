@@ -59,7 +59,6 @@ from src.connectors import (
     setup_phone_connectors,
     setup_proxies_connectors,
     setup_reddit_connectors,
-    setup_report_connectors,
     setup_s4f_connectors,
     setup_settings_connectors,
     setup_shodan_connectors,
@@ -134,7 +133,6 @@ from src.modules.tg_osint import TgOSINT
 from src.modules.username_search import UsernameSearch
 from src.modules.wifi_map import WifiMap
 from src.modules.wigle_db import WigleDb
-from src.report_controller import ReportController
 from src.shortcuts import ShortcutManager
 from src.ui.drop_widget import DropWidget
 from src.ui.rich_output_browser import RichOutputBrowser, is_rich_output_widget
@@ -834,8 +832,6 @@ class MainWindow(QMainWindow):
                 "settings": self.settings,
             },
         )
-        self.reportController = ReportController(self.ui, self.case_manager)
-        setup_report_connectors(self.reportController)
         setup_graph_transform_connectors(self.ui, self.graphTransformController)
         setup_graph_connectors(self.ui, self.nodeController, self.case_manager)
 

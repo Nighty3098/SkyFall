@@ -393,12 +393,18 @@ class PublicIpTest(unittest.TestCase):
 class PrivilegeTest(unittest.TestCase):
     def test_only_low_ports_need_elevation(self):
         with mock.patch(
-            "src.modules.ip_logger_privilege.os.geteuid", return_value=1000
+            "src.modules.ip_logger_privilege.os.geteuid",
+            return_value=1000,
+            create=True,
         ):
             self.assertTrue(needs_elevation(999))
             self.assertFalse(needs_elevation(1024))
             self.assertFalse(needs_elevation(8080))
-        with mock.patch("src.modules.ip_logger_privilege.os.geteuid", return_value=0):
+        with mock.patch(
+            "src.modules.ip_logger_privilege.os.geteuid",
+            return_value=0,
+            create=True,
+        ):
             self.assertFalse(needs_elevation(80))
 
     def test_native_command_builders(self):
@@ -409,7 +415,8 @@ class PrivilegeTest(unittest.TestCase):
         self.assertIn("with administrator privileges", script)
         self.assertIn("/usr/bin/python3", script)
         self.assertEqual(
-            windows_forwarder("/usr/bin/python.exe"), "/usr/bin/python.exe"
+            Path(windows_forwarder("/usr/bin/python.exe")),
+            Path("/usr/bin/python.exe"),
         )
 
 

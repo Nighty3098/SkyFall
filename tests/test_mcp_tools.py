@@ -17,7 +17,7 @@ import requests
 
 import src.skyfall_mcp_server as mcp_mod
 
-EXPECTED_TOOL_COUNT = 189
+EXPECTED_TOOL_COUNT = 184
 
 NEW_TOOLS = [
     "skyfall_domain_whois_history",

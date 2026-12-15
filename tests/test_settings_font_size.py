@@ -131,7 +131,8 @@ class FontSizeSettingsTest(unittest.TestCase):
         settings = settings_controller.Settings(self._ui())
 
         settings.save()
-        self.assertEqual(stat.S_IMODE(self.config_file.stat().st_mode), 0o600)
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(self.config_file.stat().st_mode), 0o600)
 
 
 if __name__ == "__main__":

@@ -34,7 +34,6 @@ Author: Nighty3098.
    - [Search4Faces](#search4faces)
    - [IP Logger](#ip-logger)
    - [Graph](#graph)
-   - [AI Report](#ai-report)
    - [Settings](#settings)
    - [Proxy](#proxy)
 6. [Graph](#graph-1)
@@ -93,41 +92,41 @@ python3 main.py -d
 
 All settings are stored in `~/.skyfall/settings.json`. They are saved with the **Save** button on the **Settings** tab; after saving, the keys are automatically picked up by the running modules.
 
-| Key | Widget | Purpose |
-|---|---|---|
-| `path_to_storage` | `pathToStorageEdit` | Data storage directory |
-| `tg_api_key` | `tgApiKeyEdit` | Telegram API ID |
-| `telegram_api_hash` | `telegramApiHashEdit` | Telegram API Hash |
-| `telegram_phone` | `telegramPhoneEdit` | Telegram account phone number |
-| `intelligent_x_api_key` | `intelligentXApiKeyEdit` | IntelX (email, phone, leaks) |
-| `hibp_api_key` | `hibpApiKeyEdit` | Have I Been Pwned |
-| `virustotal_api_key` | `virustotalApiKeyEdit` | VirusTotal (domains, files) |
-| `google_safe_api_key` | `googleSafeApiKeyEdit` | Google Safe Browsing |
-| `ipinfo_api_key` | `ipinfoApiKeyEdit` | ipinfo.io IP geolocation |
-| `github_token` | `githubTokenEdit` | GitHub PAT (multiple separated by `;` for rotation) |
-| `shodan_api_key` | `shodanApiKeyEdit` | Shodan API key (hosts, search, DNS, exploits, scans, alerts) |
-| `numverify_api_key` | `numverifyApiKeyEdit` | NumVerify (phones) |
-| `abstractapi_api_key` | `abstractapiApiKeyEdit` | AbstractAPI (phones) |
-| `trongrid_api_key` | `trongridApiKeyEdit` | TronGrid (blockchain) |
-| `abuseipdb_api_key` | `abuseipdbApiKeyEdit` | AbuseIPDB (IP reputation, threat intel) |
-| `greynoise_api_key` | `greynoiseApiKeyEdit` | GreyNoise (optional, raises community API limits) |
-| `ipgeolocation_api_key` | `ipgeolocationApiKeyEdit` | IPGeolocation.io (optional; IP security/threat score) |
+| Key                     | Widget                    | Purpose                                                                                                |
+| ----------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `path_to_storage`       | `pathToStorageEdit`       | Data storage directory                                                                                 |
+| `tg_api_key`            | `tgApiKeyEdit`            | Telegram API ID                                                                                        |
+| `telegram_api_hash`     | `telegramApiHashEdit`     | Telegram API Hash                                                                                      |
+| `telegram_phone`        | `telegramPhoneEdit`       | Telegram account phone number                                                                          |
+| `intelligent_x_api_key` | `intelligentXApiKeyEdit`  | IntelX (email, phone, leaks)                                                                           |
+| `hibp_api_key`          | `hibpApiKeyEdit`          | Have I Been Pwned                                                                                      |
+| `virustotal_api_key`    | `virustotalApiKeyEdit`    | VirusTotal (domains, files)                                                                            |
+| `google_safe_api_key`   | `googleSafeApiKeyEdit`    | Google Safe Browsing                                                                                   |
+| `ipinfo_api_key`        | `ipinfoApiKeyEdit`        | ipinfo.io IP geolocation                                                                               |
+| `github_token`          | `githubTokenEdit`         | GitHub PAT (multiple separated by `;` for rotation)                                                    |
+| `shodan_api_key`        | `shodanApiKeyEdit`        | Shodan API key (hosts, search, DNS, exploits, scans, alerts)                                           |
+| `numverify_api_key`     | `numverifyApiKeyEdit`     | NumVerify (phones)                                                                                     |
+| `abstractapi_api_key`   | `abstractapiApiKeyEdit`   | AbstractAPI (phones)                                                                                   |
+| `trongrid_api_key`      | `trongridApiKeyEdit`      | TronGrid (blockchain)                                                                                  |
+| `abuseipdb_api_key`     | `abuseipdbApiKeyEdit`     | AbuseIPDB (IP reputation, threat intel)                                                                |
+| `greynoise_api_key`     | `greynoiseApiKeyEdit`     | GreyNoise (optional, raises community API limits)                                                      |
+| `ipgeolocation_api_key` | `ipgeolocationApiKeyEdit` | IPGeolocation.io (optional; IP security/threat score)                                                  |
 | `ip2locationio_api_key` | `ip2locationioApiKeyEdit` | IP2Location.io (optional; geolocation + proxy/fraud signals; keyless 1,000/day, free key 50,000/month) |
-| `whoisfreaks_api_key` | `whoisfreaksApiKeyEdit` | WhoisFreaks (optional; WHOIS history + reverse WHOIS) |
-| `etherscan_api_key` | `etherscanApiKeyEdit` | Etherscan (Ethereum + Base) |
-| `bscscan_api_key` | `bscscanApiKeyEdit` | BscScan (BSC) |
-| `tonapi_api_key` | `tonapiApiKeyEdit` | TonAPI (TON) |
-| `helius_api_key` | `heliusApiKeyEdit` | Helius (Solana) |
-| `leakcheck_api_key` | `leakcheckApiKeyEdit` | LeakCheck API v2 (optional; without a key — public endpoint) |
-| `dehashed_email` | `dehashedEmailEdit` | Dehashed — account email (basic auth) |
-| `dehashed_api_key` | `dehashedApiKeyEdit` | Dehashed API key |
-| `firms_map_key` | `firmsMapKeyEdit` | NASA FIRMS MAP_KEY (active fires) |
-| `reddit_client_id` | `redditClientIdEdit` | Reddit OAuth Client ID (optional; live profile) |
-| `reddit_client_secret` | `redditClientSecretEdit` | Reddit OAuth Client Secret (optional; live profile) |
-| `light_theme` | `lightThemeCheck` | Light theme (palette in `src/ui/theme.py`) |
-| `font_size_pt` | `fontSizeSpinBox` | Interface font size (8–24 pt) |
-| `frameless_window` | `framelessCheck` | Frameless window |
-| `mcp_require_auth` | `mcpAuthCheck` | Require a bearer token for the MCP server |
+| `whoisfreaks_api_key`   | `whoisfreaksApiKeyEdit`   | WhoisFreaks (optional; WHOIS history + reverse WHOIS)                                                  |
+| `etherscan_api_key`     | `etherscanApiKeyEdit`     | Etherscan (Ethereum + Base)                                                                            |
+| `bscscan_api_key`       | `bscscanApiKeyEdit`       | BscScan (BSC)                                                                                          |
+| `tonapi_api_key`        | `tonapiApiKeyEdit`        | TonAPI (TON)                                                                                           |
+| `helius_api_key`        | `heliusApiKeyEdit`        | Helius (Solana)                                                                                        |
+| `leakcheck_api_key`     | `leakcheckApiKeyEdit`     | LeakCheck API v2 (optional; without a key — public endpoint)                                           |
+| `dehashed_email`        | `dehashedEmailEdit`       | Dehashed — account email (basic auth)                                                                  |
+| `dehashed_api_key`      | `dehashedApiKeyEdit`      | Dehashed API key                                                                                       |
+| `firms_map_key`         | `firmsMapKeyEdit`         | NASA FIRMS MAP_KEY (active fires)                                                                      |
+| `reddit_client_id`      | `redditClientIdEdit`      | Reddit OAuth Client ID (optional; live profile)                                                        |
+| `reddit_client_secret`  | `redditClientSecretEdit`  | Reddit OAuth Client Secret (optional; live profile)                                                    |
+| `light_theme`           | `lightThemeCheck`         | Light theme (palette in `src/ui/theme.py`)                                                             |
+| `font_size_pt`          | `fontSizeSpinBox`         | Interface font size (8–24 pt)                                                                          |
+| `frameless_window`      | `framelessCheck`          | Frameless window                                                                                       |
+| `mcp_require_auth`      | `mcpAuthCheck`            | Require a bearer token for the MCP server                                                              |
 
 > **Security.** These settings are encrypted with Fernet (`enc:v1:`) before being written to `settings.json`: `tg_api_key`, `telegram_api_hash`, `telegram_phone`, `intelligent_x_api_key`, `hibp_api_key`, `virustotal_api_key`, `google_safe_api_key`, `ipinfo_api_key`, `github_token`, `shodan_api_key`, `numverify_api_key`, `abstractapi_api_key`, `trongrid_api_key`, `etherscan_api_key`, `bscscan_api_key`, `tonapi_api_key`, `helius_api_key`, `abuseipdb_api_key`, `greynoise_api_key`, `ipgeolocation_api_key`, `ip2locationio_api_key`, `whoisfreaks_api_key`, `leakcheck_api_key`, `dehashed_email`, `dehashed_api_key`, `firms_map_key`, `reddit_client_id`, and `reddit_client_secret`. Other settings (paths, theme, font size and UI toggles) are stored in plaintext. The encryption key is stored in `~/.skyfall/secret.key` (`0600`); `settings.json` and the `~/.skyfall` directory are restricted to `0600`/`0700`. Legacy plaintext values for encrypted settings are read as-is and re-encrypted on the next **Save** (`src/security.py`).
 
@@ -153,11 +152,12 @@ Additionally, the Settings tab has an **MCP Server** block (`mcpStatusLabel`, `m
 
 ## Program Tabs
 
-All 26 tabs are opened via the side menu (navigation), grouped into sections: **Home**, **Social**, **Identity**, **Web & Infrastructure**, **Blockchain**, **File analyze**, **Workspace**, **System**. The menu is toggled via **View → Toggle Navigation** (or `Ctrl+Shift+B`). The UI theme (dark/light) is generated from a single template `resources/style.template.qss` + the palette in `src/ui/theme.py` — both themes use the same set of rules and do not "drift apart".
+All 25 tabs are opened via the side menu (navigation), grouped into sections: **Home**, **Social**, **Identity**, **Web & Infrastructure**, **Blockchain**, **File analyze**, **Workspace**, **System**. The menu is toggled via **View → Toggle Navigation** (or `Ctrl+Shift+B`). The UI theme (dark/light) is generated from a single template `resources/style.template.qss` + the palette in `src/ui/theme.py` — both themes use the same set of rules and do not "drift apart".
 
 File drop zones in **File Analyze**, **Steganography**, and **Search4Faces** show only a centered 120 px file-drop icon; drag a file onto the icon to load it. The icon color follows the active theme's text color.
 
 Additionally (`src/ui/layout_polish.py`):
+
 - **Scrolling in settings.** The long column of fields on the **Settings** tab is wrapped in a `QScrollArea`, so the minimum window size is no longer dictated by its height.
 - **Responsive width.** The toolbar of the **Graph** tab can shrink (button text is truncated only in a very narrow window), which reduced the minimum window width from ~1463 to ~934 px.
 - **Accessibility.** The contrast of muted text was raised to ≥4.5:1, visible focus states were added for fields/lists/checkboxes, checkboxes are visually distinct from radio buttons (square vs circle), and the progress-bar fill uses a tone on which the completion percentage stays readable.
@@ -167,6 +167,7 @@ Additionally (`src/ui/layout_polish.py`):
 Collecting data from a Telegram channel/group via MTProto (the Telethon library) into the SQLite `SkyFall_TG.db`.
 
 **Fields and elements:**
+
 - `telegramUsernameEdit` — channel username (e.g. `@channel` or `channel`).
 - `telegramUseProxyCheck` — use a proxy from the list (`~/.skyfall/proxies.txt`).
 - **Safety Delays**: `telegramBaseDelay` (pause between requests), `telegramMaxReq` (request limit), `telegrammembersDelay` (pause when collecting members), `telegramPause` (pause duration).
@@ -181,10 +182,12 @@ Collecting data from a Telegram channel/group via MTProto (the Telethon library)
 - `telegramDownloaderDebug` — process log.
 
 **What is collected:**
+
 - Channel/group, members, messages (text, media, views, reposts, author), forwards, discussions (linked chat), links from text, user profiles (including business fields and birthday via `GetFullUserRequest`).
 - Media into the `SkyFall_TG_media/<channel>/` folder (posts and `discussion_<id>/`), avatars into `avatars/<user_id>.jpg`.
 
 **Capabilities:**
+
 - Resuming from where it stopped (by the last `post_id`).
 - Proxy rotation (MTProto `host:port:secret`, `t.me/proxy` links, SOCKS4/SOCKS5/HTTP) on errors/flood.
 - Automatic switching to another account when the request limit is exhausted.
@@ -198,6 +201,7 @@ membership, replies, and forwards; overlapping relationships are retained on the
 same graph edge instead of replacing one another.
 
 **Fields and elements:**
+
 - `telegramAnalyzerLoadDBButton` — choose a Telegram SQLite database and load its channels; placed above `telegramAnalyzerLoadChannelsButton`.
 - `telegramAnalyzerLoadChannelsButton` — load the channel list (path from `pathToStorageEdit` or `~/.skyfall/data`).
 - `telegramChannelsList` — channel selection (or "All Channels").
@@ -210,6 +214,7 @@ same graph edge instead of replacing one another.
 - `telegramAnalyzerProgress`, `telegramAnalyzerDebug`.
 
 **The graph includes:**
+
 - User, channel, and domain nodes.
 - Edges: membership (`member`), replies (`replier`, weighted), forwards (`forwarded`), discussion replies (`discussion_reply`), mentions (`mentions`), shared members between channels (`shared_members`, optional).
 - Statistics: number of nodes/edges, degrees, bots/verified/premium.
@@ -319,52 +324,52 @@ The WEB tab is split into category sub-tabs. Each sub-tab has its own domain inp
 
 **Infra** (`infraDomainEdit` + `runInfraScanButton`)
 
-| Checkbox | Panel | What it does |
-|---|---|---|
-| `domainLocationCheck` | `serverLocationDebug` | IP + geolocation (ipapi.co, ip-api.com, ipinfo.io, IP2Location.io) with provider consensus |
-| `domainDNSCheck` | `serverDnsAnalyzeDebug` | DNS: A/MX/TXT/NS/CNAME/SOA + NS IP addresses + standard hosts |
-| `domainSSLCheck` | `serverTlsDebug` | SSL/TLS certificate (version, cipher, issuer, validity) |
-| `domainNmapCheck` | `serverNmapDebug` | NMAP port scan 1-1024 (`--script=vuln`, requires system nmap) |
-| `domainIP2LocationGeoCheck` | `ip2locationGeoDebug` | IP2Location.io geolocation block (country, region, city, ZIP, timezone, coordinates; optional key, keyless works) |
+| Checkbox                    | Panel                   | What it does                                                                                                      |
+| --------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `domainLocationCheck`       | `serverLocationDebug`   | IP + geolocation (ipapi.co, ip-api.com, ipinfo.io, IP2Location.io) with provider consensus                        |
+| `domainDNSCheck`            | `serverDnsAnalyzeDebug` | DNS: A/MX/TXT/NS/CNAME/SOA + NS IP addresses + standard hosts                                                     |
+| `domainSSLCheck`            | `serverTlsDebug`        | SSL/TLS certificate (version, cipher, issuer, validity)                                                           |
+| `domainNmapCheck`           | `serverNmapDebug`       | NMAP port scan 1-1024 (`--script=vuln`, requires system nmap)                                                     |
+| `domainIP2LocationGeoCheck` | `ip2locationGeoDebug`   | IP2Location.io geolocation block (country, region, city, ZIP, timezone, coordinates; optional key, keyless works) |
 
 **Web** (`webSurfaceDomainEdit` + `runWebScanButton`)
 
-| Checkbox | Panel | What it does |
-|---|---|---|
-| `domainHeadersCheck` | `serverWafDebug` | HTTP headers, web server, WAF, technology stack |
-| `securityTxtCheck` | `securityTxtDebug` | `/.well-known/security.txt` |
-| `cookiesCheck` | `cookiesDebug` | Site cookies |
-| `socialTagsCheck` | `socialTagsDebug` | OpenGraph / Twitter meta tags |
-| `domainRobotsCheck` | `serverRobotsDebug` | robots.txt |
+| Checkbox               | Panel                  | What it does                                                                                                                                               |
+| ---------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `domainHeadersCheck`   | `serverWafDebug`       | HTTP headers, web server, WAF, technology stack                                                                                                            |
+| `securityTxtCheck`     | `securityTxtDebug`     | `/.well-known/security.txt`                                                                                                                                |
+| `cookiesCheck`         | `cookiesDebug`         | Site cookies                                                                                                                                               |
+| `socialTagsCheck`      | `socialTagsDebug`      | OpenGraph / Twitter meta tags                                                                                                                              |
+| `domainRobotsCheck`    | `serverRobotsDebug`    | robots.txt                                                                                                                                                 |
 | `domainJsSecretsCheck` | `serverJsSecretsDebug` | JS Secrets: collect `<script src>`, scan up to 15 JS files for API keys/secrets/endpoints (23 regexes + keywords from GitHub search), secrets are redacted |
 
 **Discovery** (`discoveryDomainEdit` + `runDiscoveryScanButton`)
 
-| Checkbox | Panel | What it does |
-|---|---|---|
+| Checkbox                | Panel                   | What it does                                                                                                          |
+| ----------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `domainSubdomainsCheck` | `serverSubdomainsDebug` | Subdomains: DuckDuckGo + crt.sh + AlienVault OTX + HackerTarget + AnubisDB + DNS brute-force over a built-in top list |
-| `certTrCheck` | `certTrDebug` | Certificate Transparency via crt.sh |
-| `domainsOnIpCheck` | `domainsOnIpDebug` | Reverse lookup: domains on an IP (PTR, Shodan InternetDB, HackerTarget) |
+| `certTrCheck`           | `certTrDebug`           | Certificate Transparency via crt.sh                                                                                   |
+| `domainsOnIpCheck`      | `domainsOnIpDebug`      | Reverse lookup: domains on an IP (PTR, Shodan InternetDB, HackerTarget)                                               |
 
 **Security** (`securityDomainEdit` + `runSecurityScanButton`)
 
-| Checkbox | Panel | What it does |
-|---|---|---|
-| `domainMalwareCheck` | `serverMalwareDebug` | Reputation (aggregator): VirusTotal + Google Safe Browsing + CRDF Labs + AbuseIPDB + GreyNoise + IPGeolocation.io + IP2Location.io + NetAPI + ThreatFox + URLHaus, overall verdict |
-| `domainThreatIntelCheck` | `serverThreatIntelDebug` | One-click Threat Intel: AbuseIPDB + GreyNoise + IPGeolocation.io + IP2Location.io + NetAPI + ThreatFox + URLHaus with automatic domain-to-IP resolution |
-| `domainIP2LocationCheck` | `ip2locationNetworkDebug`, `ip2locationThreatDebug` | IP2Location.io network/ASN and proxy/fraud blocks (the geolocation block lives on the Infra tab; optional key, keyless works) |
-| `domainNetAPICheck` | `serverNetAPIDebug` | NetAPI compromised domain/IP feed: current and historical listings, first/last seen, block reason, threat type, registrar |
+| Checkbox                 | Panel                                               | What it does                                                                                                                                                                       |
+| ------------------------ | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `domainMalwareCheck`     | `serverMalwareDebug`                                | Reputation (aggregator): VirusTotal + Google Safe Browsing + CRDF Labs + AbuseIPDB + GreyNoise + IPGeolocation.io + IP2Location.io + NetAPI + ThreatFox + URLHaus, overall verdict |
+| `domainThreatIntelCheck` | `serverThreatIntelDebug`                            | One-click Threat Intel: AbuseIPDB + GreyNoise + IPGeolocation.io + IP2Location.io + NetAPI + ThreatFox + URLHaus with automatic domain-to-IP resolution                            |
+| `domainIP2LocationCheck` | `ip2locationNetworkDebug`, `ip2locationThreatDebug` | IP2Location.io network/ASN and proxy/fraud blocks (the geolocation block lives on the Infra tab; optional key, keyless works)                                                      |
+| `domainNetAPICheck`      | `serverNetAPIDebug`                                 | NetAPI compromised domain/IP feed: current and historical listings, first/last seen, block reason, threat type, registrar                                                          |
 
 **WHOIS** (`whoisDomainEdit` + `reverseWhoisQueryEdit` + `runWhoisAnalyze`) — WhoisFreaks WHOIS history, historical DNS, investigation timeline, reverse WHOIS, and basic WHOIS.
 
-| Control | Panel | What it does |
-|---|---|---|
-| `whoisDomainEdit` | — | Domain for WHOIS/DNS history and timeline (fallback: last resolved domain) |
-| `reverseWhoisQueryEdit` | — | `email:` / `company:` / `owner:` / `keyword:`; blank auto-pivots from WHOIS history/current WHOIS (max. 1 email + 1 company). Manual reverse queries can run without a domain. |
-| `domainWhoisCheck` | `serverWhoisDebug` | Basic WHOIS (python-whois) |
-| `runWhoisAnalyze` | `serverWhoisHistoryDebug` | WHOIS history via WhoisFreaks (optional key; 2 credits/lookup) |
-| `runWhoisAnalyze` | `serverReverseWhoisDebug` | Reverse WHOIS via WhoisFreaks (optional key; 5 credits/page) |
-| `runWhoisAnalyze` | `serverDomainTimelineDebug` | Chronological DNS+WHOIS timeline (observed snapshots + reported registration dates; triage context, not a verdict) |
+| Control                 | Panel                       | What it does                                                                                                                                                                   |
+| ----------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `whoisDomainEdit`       | —                           | Domain for WHOIS/DNS history and timeline (fallback: last resolved domain)                                                                                                     |
+| `reverseWhoisQueryEdit` | —                           | `email:` / `company:` / `owner:` / `keyword:`; blank auto-pivots from WHOIS history/current WHOIS (max. 1 email + 1 company). Manual reverse queries can run without a domain. |
+| `domainWhoisCheck`      | `serverWhoisDebug`          | Basic WHOIS (python-whois)                                                                                                                                                     |
+| `runWhoisAnalyze`       | `serverWhoisHistoryDebug`   | WHOIS history via WhoisFreaks (optional key; 2 credits/lookup)                                                                                                                 |
+| `runWhoisAnalyze`       | `serverReverseWhoisDebug`   | Reverse WHOIS via WhoisFreaks (optional key; 5 credits/page)                                                                                                                   |
+| `runWhoisAnalyze`       | `serverDomainTimelineDebug` | Chronological DNS+WHOIS timeline (observed snapshots + reported registration dates; triage context, not a verdict)                                                             |
 
 Pressing `Enter` in `whoisDomainEdit` or `reverseWhoisQueryEdit` starts WHOIS analysis.
 
@@ -496,15 +501,6 @@ A visual relationship graph with an entity palette (`entityPalette`, drag onto t
 - `Graph → Find Duplicate Entities…` / `Merge Selected Entities` / `Auto-resolve after Transforms` — entity-resolution controls (see [Entity Resolution](#entity-resolution)); the same actions are available from the canvas context menu.
 - Node panel: `nodeTitleEdit`, `nodeTypeCombo`, `nodeContentEdit`, `nodeEvidenceList`, `nodeEvidenceAddFileBtn`, `nodeEvidenceAddUrlBtn`, `nodeEvidenceRemoveBtn`.
 
-### AI Report
-
-Generating a final OSINT report via a local **Ollama** (MCP server `ollama_mcp_server.py`).
-
-- `updateOllamaListButton` + `ollamaModelsSelector` — list of models from Ollama (`http://127.0.0.1:11434`).
-- `aiReportLangEdit` — report language (default `Russian`).
-- `generateReportButton` — collect all results (~28 debug panels + graph data + search inputs) and generate a structured report (7 sections, confidence markers `[FACT]/[INFERRED]/[HYPOTHESIS]`).
-- `saveReportButton` — save the report to Markdown (`<case>/reports/`).
-
 ### Settings
 
 See [Settings and API Keys](#settings-and-api-keys). Also the **MCP Server** block: `mcpStatusLabel` + `mcpToggleButton` — start/stop the built-in MCP server (SSE on `127.0.0.1:9877`).
@@ -520,36 +516,36 @@ See [Settings and API Keys](#settings-and-api-keys). Also the **MCP Server** blo
 
 ### Entities (28 types, Maltego-style)
 
-| Type | Color | Symbol |
-|---|---|---|
-| Person | `#4ecdc4` | 👤 |
-| Domain | `#45b7d1` | 🌐 |
-| IP | `#f9ca24` | 📡 |
-| Email | `#6c5ce7` | ✉️ |
-| Phone | `#fd79a8` | 📱 |
-| MAC | `#d35400` | 🔌 |
-| Username | `#00b894` | @ |
-| Crypto | `#f39c12` | ₿ |
-| Organization | `#e17055` | 🏢 |
-| Passport | `#e84393` | 📄 |
-| Photo | `#a29bfe` | 🖼️ |
-| Geolocation | `#55efc4` | 📍 |
-| URL | `#0984e3` | 🔗 |
-| ASN | `#00cec9` | 🛰️ |
-| Netblock | `#e1b12c` | 🧱 |
-| Port | `#74b9ff` | 🚪 |
-| Service | `#8e44ad` | 🛠️ |
-| Certificate | `#fdcb6e` | 📜 |
-| Hash | `#b2bec3` | #️⃣ |
-| SocialMedia | `#ff7675` | 💬 |
-| Device | `#6ab04c` | 💻 |
-| Event | `#f0932b` | 📅 |
-| Document | `#d63031` | 📁 |
-| Vehicle | `#40739e` | 🚗 |
-| Malware | `#c23616` | 🦠 |
-| Nameserver | `#0097e6` | 🗄️ |
-| Phrase | `#9c88ff` | 🔤 |
-| Custom | `#636e72` | ⚙️ |
+| Type         | Color     | Symbol |
+| ------------ | --------- | ------ |
+| Person       | `#4ecdc4` | 👤     |
+| Domain       | `#45b7d1` | 🌐     |
+| IP           | `#f9ca24` | 📡     |
+| Email        | `#6c5ce7` | ✉️     |
+| Phone        | `#fd79a8` | 📱     |
+| MAC          | `#d35400` | 🔌     |
+| Username     | `#00b894` | @      |
+| Crypto       | `#f39c12` | ₿      |
+| Organization | `#e17055` | 🏢     |
+| Passport     | `#e84393` | 📄     |
+| Photo        | `#a29bfe` | 🖼️     |
+| Geolocation  | `#55efc4` | 📍     |
+| URL          | `#0984e3` | 🔗     |
+| ASN          | `#00cec9` | 🛰️     |
+| Netblock     | `#e1b12c` | 🧱     |
+| Port         | `#74b9ff` | 🚪     |
+| Service      | `#8e44ad` | 🛠️     |
+| Certificate  | `#fdcb6e` | 📜     |
+| Hash         | `#b2bec3` | #️⃣     |
+| SocialMedia  | `#ff7675` | 💬     |
+| Device       | `#6ab04c` | 💻     |
+| Event        | `#f0932b` | 📅     |
+| Document     | `#d63031` | 📁     |
+| Vehicle      | `#40739e` | 🚗     |
+| Malware      | `#c23616` | 🦠     |
+| Nameserver   | `#0097e6` | 🗄️     |
+| Phrase       | `#9c88ff` | 🔤     |
+| Custom       | `#636e72` | ⚙️     |
 
 Aliases map Maltego-style names onto these types (for example `url`/`uri`→`URL`, `cidr`→`Netblock`, `ssl_cert`→`Certificate`, `sha256`→`Hash`, `social_media`→`SocialMedia`, `file`→`Document`, `dns_server`→`Nameserver`, `keyword`→`Phrase`).
 
@@ -685,15 +681,15 @@ def get_transforms():
 
 #### `TransformDef` fields
 
-| Field | Required | Default | Meaning |
-|---|---|---|---|
-| `name` | yes | — | Unique label shown in the transform picker. |
-| `description` | no | `""` | Short explanation shown next to the name. |
-| `input_types` | yes | — | Entity types for which the transform is offered. |
-| `output_type` | no | `Custom` | Entity type used for generated child nodes when no explicit children are returned. |
-| `relationship` | no | `related_to` | Edge type applied to generated child nodes. |
-| `handler` | yes | — | Callable `(value, modules) -> result`; may be sync or async. |
-| `use_content` | no | `False` | Pass the full node content instead of the title-derived value. |
+| Field          | Required | Default      | Meaning                                                                            |
+| -------------- | -------- | ------------ | ---------------------------------------------------------------------------------- |
+| `name`         | yes      | —            | Unique label shown in the transform picker.                                        |
+| `description`  | no       | `""`         | Short explanation shown next to the name.                                          |
+| `input_types`  | yes      | —            | Entity types for which the transform is offered.                                   |
+| `output_type`  | no       | `Custom`     | Entity type used for generated child nodes when no explicit children are returned. |
+| `relationship` | no       | `related_to` | Edge type applied to generated child nodes.                                        |
+| `handler`      | yes      | —            | Callable `(value, modules) -> result`; may be sync or async.                       |
+| `use_content`  | no       | `False`      | Pass the full node content instead of the title-derived value.                     |
 
 Supported entity types are `Person`, `Domain`, `IP`, `Email`, `Phone`, `MAC`,
 `Username`, `Crypto`, `Organization`, `Passport`, `Photo`, `Geolocation`, `URL`,
@@ -769,13 +765,11 @@ single undo step.
 
 ## MCP Servers
 
-### SkyFall MCP Server (`src/skyfall_mcp_server.py`) — 186 tools
+### SkyFall MCP Server (`src/skyfall_mcp_server.py`) — 184 tools
 
 FastMCP server: `--host 127.0.0.1 --port 9877`, transports `stdio`/`sse`. Started/stopped from the Settings tab (MCP button) or via `McpController`.
 
 **Authorization (optional).** If `mcpAuthCheck` ("Require MCP Auth") is enabled, the server requires the header `Authorization: Bearer <token>`, otherwise it responds `401`. The token is stored in `~/.skyfall/mcp_token` (`0600` permissions, generated automatically). The state can also be overridden with the environment variables `SKYFALL_MCP_REQUIRE_AUTH=1` and `SKYFALL_MCP_TOKEN=<token>` when running standalone.
-
-**Ollama (4):** list models, set/get model, set URL.
 
 **Domains / IP (26):** IP, domains on IP, DNS, WHOIS and history, reverse WHOIS (target and raw query), DNS history, timeline, IP security, SSL, headers, web stack, NMAP, WAF, malware/reputation, threat intel, JS secrets, subdomains, robots.txt, security.txt, social tags, cookies, Certificate Transparency, host discovery and IP2Location.io.
 
@@ -829,17 +823,9 @@ The graph tools follow a small rule set: entity types and relationships are norm
 
 **Settings (2):** read settings (secrets masked by default) and update/persist them.
 
-**Report (1):** generate an OSINT report via Ollama.
-
 **Faces (1):** search by photo via search4faces.
 
 Resources: `skyfall://modules` (tool overview), `skyfall://settings` (masked keys).
-
-### Ollama OSINT Reporter (`src/ollama_mcp_server.py`) — 6 tools
-
-Stdio transport, Ollama `http://127.0.0.1:11434`, default model `hf.co/OBLITERATUS/Gemma-4-12B-OBLITERATED:Q8_0`.
-
-- `set_ollama_url`, `get_ollama_model`, `set_ollama_model`, `list_ollama_models`, `generate_osint_report(data, language)` (strict 250-line system prompt: IDENTIFIER/INFRASTRUCTURE/GEOLOCATION/CONNECTION typing, confidence markers, noise filters, 7-section report structure), `skyfall_s4f_search`.
 
 ### Graph Bridge (`src/graph_bridge.py`)
 
@@ -861,7 +847,6 @@ src/
   result_bus.py             — ModuleResult dataclass + shared result bus
   modules/registry.py       — single module/panel/category registry
   security.py               — settings encryption and the shared MCP/bridge token
-  report_controller.py      — AI report via Ollama
   mcp_controller.py         — MCP server lifecycle + graph bridge
   graph_bridge.py           — TCP bridge for the GUI graph for MCP
   context_menus.py          — context menus (dorks)
@@ -911,50 +896,49 @@ thirdparty/txfetch/         — vendored transaction search library
 
 ## External Services (Summary)
 
-| Service | Where used | Key required |
-|---|---|---|
-| Telegram MTProto | downloader/analyzer | API ID/Hash + session |
-| IntelX public API | email, phone leaks, username | `intelligent_x_api_key` |
-| Have I Been Pwned | email | `hibp_api_key` |
-| VirusTotal API v3 | domains, files | `virustotal_api_key` |
-| Google Safe Browsing | domain reputation | `google_safe_api_key` |
-| ipinfo.io / ipapi.co / ip-api.com | IP geolocation (multi-provider consensus) | ipinfo — optional |
-| IP2Location.io | IP geolocation, ASN, proxy/fraud signals (threat intel, Infra/Security tabs, email origin IP, graph) | optional (keyless 1,000/day; free key 50,000/month) |
-| api.ipify.org / ifconfig.me / icanhazip.com | IP LOGGER: detect the router's public IP for the external link | no |
-| GitHub REST API | search | `github_token` |
-| Shodan API | hosts, search, DNS, exploits, scans, alerts | `shodan_api_key` |
-| NumVerify / AbstractAPI | phones | `numverify` / `abstractapi` |
-| 7tel.ru | phones (reviews) | no |
-| search4faces.com | faces | no |
-| Yandex / Apple / Google / Microsoft / Mylnikov | MAC geolocation | no |
-| api.macvendors.com | MAC vendor/OUI lookup | no |
-| crt.sh | Certificate Transparency | no |
-| Shodan InternetDB / HackerTarget | domains on IP | no |
-| AbuseIPDB | IP reputation (threat intel, malware aggregator) | `abuseipdb_api_key` |
-| GreyNoise community | scanner background noise/RIOT (threat intel) | no (key is optional) |
-| WhoisFreaks | WHOIS history + reverse WHOIS (registrant pivots) | `whoisfreaks_api_key` |
-| ThreatFox (abuse.ch) | IOC check of IP/domain | no |
-| URLHaus (abuse.ch) | malicious URLs of a host | no |
-| AlienVault OTX | passive DNS → subdomains | no |
-| AnubisDB (jldc.me) | subdomains | no |
-| CRDF Labs | domain reputation (fallback) | no |
-| DuckDuckGo (ddgs) | dorks, subdomains | no |
-| SearXNG (local) | dorks | no |
-| Ollama | AI report | locally |
-| txfetch (TronGrid/Etherscan/BscScan/TonAPI/Helius) | blockchain | yes |
-| Maigret | username | no |
-| Gravatar / Microsoft / Mozilla / ProtonMail / Duolingo / Twitter(X) | registered accounts (email) | no |
-| holehe | registered accounts, ~120 sites | no |
-| Hudson Rock Cavalier | infostealer logs (email/username/domain) | no |
-| LeakCheck | leaks (public endpoint / API v2) | optional (`leakcheck_api_key`) |
-| Dehashed | leaks | yes (`dehashed_email` + `dehashed_api_key`) |
-| Bluesky (AT Protocol public AppView) | Social: username | no |
-| Mastodon (instance ActivityPub API) | Social: username | no |
-| Instagram (instaloader) | Social: username | no |
-| suncalc | Geo: sun/shadow (locally) | no |
-| NASA FIRMS | Geo: active fires | yes (`firms_map_key`) |
-| GDACS | Geo: disasters | no |
-| Wayback Machine (availability/CDX/save) | Archive | no |
-| archive.today (archive.ph) | Archive | no |
+| Service                                                             | Where used                                                                                           | Key required                                        |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Telegram MTProto                                                    | downloader/analyzer                                                                                  | API ID/Hash + session                               |
+| IntelX public API                                                   | email, phone leaks, username                                                                         | `intelligent_x_api_key`                             |
+| Have I Been Pwned                                                   | email                                                                                                | `hibp_api_key`                                      |
+| VirusTotal API v3                                                   | domains, files                                                                                       | `virustotal_api_key`                                |
+| Google Safe Browsing                                                | domain reputation                                                                                    | `google_safe_api_key`                               |
+| ipinfo.io / ipapi.co / ip-api.com                                   | IP geolocation (multi-provider consensus)                                                            | ipinfo — optional                                   |
+| IP2Location.io                                                      | IP geolocation, ASN, proxy/fraud signals (threat intel, Infra/Security tabs, email origin IP, graph) | optional (keyless 1,000/day; free key 50,000/month) |
+| api.ipify.org / ifconfig.me / icanhazip.com                         | IP LOGGER: detect the router's public IP for the external link                                       | no                                                  |
+| GitHub REST API                                                     | search                                                                                               | `github_token`                                      |
+| Shodan API                                                          | hosts, search, DNS, exploits, scans, alerts                                                          | `shodan_api_key`                                    |
+| NumVerify / AbstractAPI                                             | phones                                                                                               | `numverify` / `abstractapi`                         |
+| 7tel.ru                                                             | phones (reviews)                                                                                     | no                                                  |
+| search4faces.com                                                    | faces                                                                                                | no                                                  |
+| Yandex / Apple / Google / Microsoft / Mylnikov                      | MAC geolocation                                                                                      | no                                                  |
+| api.macvendors.com                                                  | MAC vendor/OUI lookup                                                                                | no                                                  |
+| crt.sh                                                              | Certificate Transparency                                                                             | no                                                  |
+| Shodan InternetDB / HackerTarget                                    | domains on IP                                                                                        | no                                                  |
+| AbuseIPDB                                                           | IP reputation (threat intel, malware aggregator)                                                     | `abuseipdb_api_key`                                 |
+| GreyNoise community                                                 | scanner background noise/RIOT (threat intel)                                                         | no (key is optional)                                |
+| WhoisFreaks                                                         | WHOIS history + reverse WHOIS (registrant pivots)                                                    | `whoisfreaks_api_key`                               |
+| ThreatFox (abuse.ch)                                                | IOC check of IP/domain                                                                               | no                                                  |
+| URLHaus (abuse.ch)                                                  | malicious URLs of a host                                                                             | no                                                  |
+| AlienVault OTX                                                      | passive DNS → subdomains                                                                             | no                                                  |
+| AnubisDB (jldc.me)                                                  | subdomains                                                                                           | no                                                  |
+| CRDF Labs                                                           | domain reputation (fallback)                                                                         | no                                                  |
+| DuckDuckGo (ddgs)                                                   | dorks, subdomains                                                                                    | no                                                  |
+| SearXNG (local)                                                     | dorks                                                                                                | no                                                  |
+| txfetch (TronGrid/Etherscan/BscScan/TonAPI/Helius)                  | blockchain                                                                                           | yes                                                 |
+| Maigret                                                             | username                                                                                             | no                                                  |
+| Gravatar / Microsoft / Mozilla / ProtonMail / Duolingo / Twitter(X) | registered accounts (email)                                                                          | no                                                  |
+| holehe                                                              | registered accounts, ~120 sites                                                                      | no                                                  |
+| Hudson Rock Cavalier                                                | infostealer logs (email/username/domain)                                                             | no                                                  |
+| LeakCheck                                                           | leaks (public endpoint / API v2)                                                                     | optional (`leakcheck_api_key`)                      |
+| Dehashed                                                            | leaks                                                                                                | yes (`dehashed_email` + `dehashed_api_key`)         |
+| Bluesky (AT Protocol public AppView)                                | Social: username                                                                                     | no                                                  |
+| Mastodon (instance ActivityPub API)                                 | Social: username                                                                                     | no                                                  |
+| Instagram (instaloader)                                             | Social: username                                                                                     | no                                                  |
+| suncalc                                                             | Geo: sun/shadow (locally)                                                                            | no                                                  |
+| NASA FIRMS                                                          | Geo: active fires                                                                                    | yes (`firms_map_key`)                               |
+| GDACS                                                               | Geo: disasters                                                                                       | no                                                  |
+| Wayback Machine (availability/CDX/save)                             | Archive                                                                                              | no                                                  |
+| archive.today (archive.ph)                                          | Archive                                                                                              | no                                                  |
 
 **License:** MIT (see `LICENSE`, `THIRD_PARTY_NOTICES.md`).

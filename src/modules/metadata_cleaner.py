@@ -141,7 +141,7 @@ def _replace_archive_atomically(source_path, build_archive):
     try:
         build_archive(temporary_path)
         os.chmod(temporary_path, original_mode)
-        with open(temporary_path, "rb") as temporary_file:
+        with open(temporary_path, "rb+") as temporary_file:
             os.fsync(temporary_file.fileno())
         os.replace(temporary_path, source_path)
     finally:

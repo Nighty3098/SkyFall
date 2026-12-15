@@ -44,9 +44,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          python -m unittest discover -s tests -p 'test_case_*.py' -v
-          python -m unittest discover -s tests -p 'test_mcp_case_tools.py' -v
-          python -m unittest discover -s tests -p 'test_mcp_tools.py' -k McpToolRegistryTest -v
+          python -m unittest discover -s tests -v
 
       - name: Lint (ruff check)
         run: ruff check --output-format=github

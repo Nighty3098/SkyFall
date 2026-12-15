@@ -9,6 +9,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "thirdparty" / "txfetch"))
 
+# Windows consoles default to a legacy code page (e.g. cp1251 on Russian
+# systems), which cannot encode the box-drawing characters in the startup
+# banner and crashes the app with UnicodeEncodeError. Force UTF-8 and fall
+# back to replacement characters so printing never kills startup.
+for _stream in (sys.stdout, sys.stderr):
+    if _stream is not None and hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 from loguru import logger
 
 from logger_setup import setup_logging

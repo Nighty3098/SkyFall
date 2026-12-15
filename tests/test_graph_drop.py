@@ -79,7 +79,10 @@ class GraphFileDropTest(unittest.TestCase):
 
     def test_detects_supported_file(self):
         mime = self._mime_for(self.json_path)
-        self.assertEqual(self.gw._dropped_graph_file(mime), self.json_path)
+        self.assertEqual(
+            os.path.normpath(self.gw._dropped_graph_file(mime)),
+            os.path.normpath(self.json_path),
+        )
 
     def test_ignores_unsupported_file(self):
         mime = self._mime_for(self.txt_path)

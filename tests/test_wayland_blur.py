@@ -30,6 +30,7 @@ class _FakeWayland:
 
 
 class WaylandBlurConstructorTest(unittest.TestCase):
+    @unittest.skipIf(wayland_blur._wl is None, "libwayland-client is not available")
     def test_blur_constructor_passes_new_id_before_surface(self):
         for protocol, opcode in (
             ("ext_background_effect_manager_v1", 1),
@@ -69,10 +70,10 @@ class WaylandBlurConstructorTest(unittest.TestCase):
 
     def test_region_constructor_passes_new_id_placeholder(self):
         fake = _FakeWayland()
-        compositor_iface = wayland_blur._wl_interface(
+        compositor_iface = wayland_blur._WlInterface(
             b"wl_compositor", 1, 0, None, 0, None
         )
-        region_iface = wayland_blur._wl_interface(b"wl_region", 1, 0, None, 0, None)
+        region_iface = wayland_blur._WlInterface(b"wl_region", 1, 0, None, 0, None)
         with (
             mock.patch.object(wayland_blur, "_wl", fake),
             mock.patch.object(
@@ -91,7 +92,7 @@ class WaylandBlurConstructorTest(unittest.TestCase):
 
     def test_registry_constructor_passes_new_id_placeholder(self):
         fake = _FakeWayland()
-        registry_iface = wayland_blur._wl_interface(b"wl_registry", 1, 0, None, 0, None)
+        registry_iface = wayland_blur._WlInterface(b"wl_registry", 1, 0, None, 0, None)
         with (
             mock.patch.object(wayland_blur, "_wl", fake),
             mock.patch.object(

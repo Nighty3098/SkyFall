@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QApplication, QMainWindow
 
@@ -38,7 +39,9 @@ class MainWindowShutdownTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(window._shutdown_complete)
         window.mcpController.cleanup.assert_called_once()
         window.deleteLater()
-        _app.processEvents()
+        # Process only the deferred delete; pumping the full event loop can
+        # deliver unrelated events to this half-initialised window and crash.
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 if __name__ == "__main__":

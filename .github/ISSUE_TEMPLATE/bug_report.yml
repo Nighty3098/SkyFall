@@ -49,8 +49,8 @@ body:
     id: config
     attributes:
       label: Configuration / API keys
-      description: Which external services you have configured (Ollama, SearXNG, Telegram, VirusTotal, IntelX, GitHub tokens, blockchain API keys, etc.) and their relevant settings. Remove any sensitive values.
-      placeholder: e.g. Ollama running at http://127.0.0.1:11434, SearXNG via Docker, Telegram session files in ~/.skyfall/tg/
+      description: Which external services you have configured (SearXNG, Telegram, VirusTotal, IntelX, GitHub tokens, blockchain API keys, etc.) and their relevant settings. Remove any sensitive values.
+      placeholder: e.g. SearXNG via Docker, Telegram session files in ~/.skyfall/tg/
     validations:
       required: false
   - type: textarea
@@ -79,5 +79,5 @@ body:
           required: true
         - label: I have searched the closed and open issues to make sure that this problem has not already been reported.
           required: true
-        - label: I have checked that the bug is not caused by missing dependencies or misconfiguration of external services (Ollama, SearXNG, Telegram, API keys).
+        - label: I have checked that the bug is not caused by missing dependencies or misconfiguration of external services (SearXNG, Telegram, API keys).
           required: true

@@ -49,7 +49,6 @@ PRIMARY_BUTTONS = (
     "bcSearchButton",
     "runS4FButton",
     "downloadFromLinkButton",
-    "generateReportButton",
     "pushButton",
     "saveProxiesButton",
 )

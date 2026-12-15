@@ -111,8 +111,6 @@ files = [
     "src/modules/whois_freaks.py",
     "src/modules/wifi_map.py",
     "src/modules/wigle_db.py",
-    "src/ollama_mcp_server.py",
-    "src/report_controller.py",
     "src/result_bus.py",
     "src/searxng_search.py",
     "src/security.py",

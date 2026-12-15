@@ -2807,45 +2807,6 @@ class Ui_MainWindow(object):
         self.gridLayout_11.addWidget(self.openDownloadedFileButton, 2, 1, 1, 1)
 
         self.mainStackedWidget.addTab(self.downloaderTab, "")
-        self.reportTab = QWidget()
-        self.reportTab.setObjectName(u"reportTab")
-        self.gridLayout_6 = QGridLayout(self.reportTab)
-        self.gridLayout_6.setSpacing(8)
-        self.gridLayout_6.setObjectName(u"gridLayout_6")
-        self.gridLayout_6.setContentsMargins(12, 12, 12, 12)
-        self.aiReportLangEdit = QLineEdit(self.reportTab)
-        self.aiReportLangEdit.setObjectName(u"aiReportLangEdit")
-
-        self.gridLayout_6.addWidget(self.aiReportLangEdit, 1, 0, 1, 1)
-
-        self.ollamaModelsSelector = QComboBox(self.reportTab)
-        self.ollamaModelsSelector.setObjectName(u"ollamaModelsSelector")
-        self.ollamaModelsSelector.setMinimumSize(QSize(150, 0))
-
-        self.gridLayout_6.addWidget(self.ollamaModelsSelector, 1, 1, 1, 1)
-
-        self.updateOllamaListButton = QPushButton(self.reportTab)
-        self.updateOllamaListButton.setObjectName(u"updateOllamaListButton")
-        self.updateOllamaListButton.setMinimumSize(QSize(150, 0))
-
-        self.gridLayout_6.addWidget(self.updateOllamaListButton, 1, 2, 1, 1)
-
-        self.aiReportDebug = QPlainTextEdit(self.reportTab)
-        self.aiReportDebug.setObjectName(u"aiReportDebug")
-
-        self.gridLayout_6.addWidget(self.aiReportDebug, 0, 0, 1, 3)
-
-        self.generateReportButton = QPushButton(self.reportTab)
-        self.generateReportButton.setObjectName(u"generateReportButton")
-
-        self.gridLayout_6.addWidget(self.generateReportButton, 2, 0, 1, 3)
-
-        self.saveReportButton = QPushButton(self.reportTab)
-        self.saveReportButton.setObjectName(u"saveReportButton")
-
-        self.gridLayout_6.addWidget(self.saveReportButton, 3, 0, 1, 3)
-
-        self.mainStackedWidget.addTab(self.reportTab, "")
         self.settingsTab = QWidget()
         self.settingsTab.setObjectName(u"settingsTab")
         self.settingsTabOuterLayout = QVBoxLayout(self.settingsTab)
@@ -3970,12 +3931,6 @@ class Ui_MainWindow(object):
         self.label_10.setText(QCoreApplication.translate("MainWindow", u"Support: files, YT videos, github repos", None))
         self.openDownloadedFileButton.setText(QCoreApplication.translate("MainWindow", u"Open file", None))
         self.mainStackedWidget.setTabText(self.mainStackedWidget.indexOf(self.downloaderTab), QCoreApplication.translate("MainWindow", u"DOWNLOADER", None))
-        self.aiReportLangEdit.setPlaceholderText(QCoreApplication.translate("MainWindow", u"Lang", None))
-        self.updateOllamaListButton.setText(QCoreApplication.translate("MainWindow", u"Update", None))
-        self.aiReportDebug.setPlaceholderText(QCoreApplication.translate("MainWindow", u"REPORT", None))
-        self.generateReportButton.setText(QCoreApplication.translate("MainWindow", u"Generate Report", None))
-        self.saveReportButton.setText(QCoreApplication.translate("MainWindow", u"Save Report", None))
-        self.mainStackedWidget.setTabText(self.mainStackedWidget.indexOf(self.reportTab), QCoreApplication.translate("MainWindow", u"AI REPORT", None))
         self.label_numverifyApiKeyEdit.setText(QCoreApplication.translate("MainWindow", u"NumVerify API Key", None))
         self.label_tonapiApiKeyEdit.setText(QCoreApplication.translate("MainWindow", u"TON API Key", None))
         self.label_bscscanApiKeyEdit.setText(QCoreApplication.translate("MainWindow", u"BscScan API Key", None))

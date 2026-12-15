@@ -54,7 +54,7 @@ NAV_GROUPS = [
             "FILE ANALYZE",
         ],
     ),
-    ("Workspace", ["DOWNLOADER", "AI REPORT"]),
+    ("Workspace", ["DOWNLOADER"]),
     ("System", ["SETTINGS", "PROXY"]),
 ]
 

@@ -87,6 +87,8 @@ QTabBar::tab {
     border: 0;
     border-radius: $radius;
     margin: 2px 2px;
+    padding-left: 5px;
+    padding-right: 5px;
 }
 
 QTabBar::tab:selected {

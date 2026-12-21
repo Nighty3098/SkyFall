@@ -126,7 +126,7 @@ All settings are stored in `~/.skyfall/settings.json`. They are saved with the *
 | `light_theme`           | `lightThemeCheck`         | Light theme (palette in `src/ui/theme.py`)                                                             |
 | `font_size_pt`          | `fontSizeSpinBox`         | Interface font size (8–24 pt)                                                                          |
 | `frameless_window`      | `framelessCheck`          | Frameless window                                                                                       |
-| `mcp_require_auth`      | `mcpAuthCheck`            | Require a bearer token for the MCP server                                                              |
+| *(always on)*          | `mcpAuthCheck`            | MCP authentication status (always required; token stored at `~/.skyfall/mcp_token`)                   |
 
 > **Security.** These settings are encrypted with Fernet (`enc:v1:`) before being written to `settings.json`: `tg_api_key`, `telegram_api_hash`, `telegram_phone`, `intelligent_x_api_key`, `hibp_api_key`, `virustotal_api_key`, `google_safe_api_key`, `ipinfo_api_key`, `github_token`, `shodan_api_key`, `numverify_api_key`, `abstractapi_api_key`, `trongrid_api_key`, `etherscan_api_key`, `bscscan_api_key`, `tonapi_api_key`, `helius_api_key`, `abuseipdb_api_key`, `greynoise_api_key`, `ipgeolocation_api_key`, `ip2locationio_api_key`, `whoisfreaks_api_key`, `leakcheck_api_key`, `dehashed_email`, `dehashed_api_key`, `firms_map_key`, `reddit_client_id`, and `reddit_client_secret`. Other settings (paths, theme, font size and UI toggles) are stored in plaintext. The encryption key is stored in `~/.skyfall/secret.key` (`0600`); `settings.json` and the `~/.skyfall` directory are restricted to `0600`/`0700`. Legacy plaintext values for encrypted settings are read as-is and re-encrypted on the next **Save** (`src/security.py`).
 
@@ -769,7 +769,7 @@ single undo step.
 
 FastMCP server: `--host 127.0.0.1 --port 9877`, transports `stdio`/`sse`. Started/stopped from the Settings tab (MCP button) or via `McpController`.
 
-**Authorization (optional).** If `mcpAuthCheck` ("Require MCP Auth") is enabled, the server requires the header `Authorization: Bearer <token>`, otherwise it responds `401`. The token is stored in `~/.skyfall/mcp_token` (`0600` permissions, generated automatically). The state can also be overridden with the environment variables `SKYFALL_MCP_REQUIRE_AUTH=1` and `SKYFALL_MCP_TOKEN=<token>` when running standalone.
+**Authorization (required).** The server always requires the header `Authorization: Bearer <token>` and responds `401` otherwise. The token is stored in `~/.skyfall/mcp_token` (`0600` permissions, generated/loaded automatically). When running the standalone server, the token can be supplied via the `SKYFALL_MCP_TOKEN` environment variable.
 
 **Domains / IP (26):** IP, domains on IP, DNS, WHOIS and history, reverse WHOIS (target and raw query), DNS history, timeline, IP security, SSL, headers, web stack, NMAP, WAF, malware/reputation, threat intel, JS secrets, subdomains, robots.txt, security.txt, social tags, cookies, Certificate Transparency, host discovery and IP2Location.io.
 

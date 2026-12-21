@@ -72,7 +72,7 @@ curl -fsSL https://raw.githubusercontent.com/Nighty3098/SkyFall/main/install.sh 
 | **Search4Faces**      | Reverse face search (VK photos)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **Dorking**           | ~7,900 Google dorks in 14 categories via DuckDuckGo or a local SearXNG                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **Graph**             | 28 entity types, 30 relation types, drag-and-drop palette, colour-coded entity cards, dotted canvas, Fit View, transforms that enrich nodes via the modules above (incl. Reddit OSINT, merged username, leaks, archive, geo, Shodan, MAC geolocation/vendor), **custom transform plugins from `~/.skyfall/transforms`**, agent-friendly build via MCP (dedup + auto-placement), shortest path / centrality / community detection, JSON + image export                                                                                                                                                                            |
-| **MCP**               | 184 tools over stdio/SSE so AI agents can drive the modules, including Shodan, camera inventory, Telegram OSINT/analyzer/downloader, IP Logger, proxy/download controls, metadata cleaning, graph transforms, cases and settings; optional bearer-token auth and a token-protected graph bridge on `127.0.0.1:9878`                                                                                                                                                                                                                                                                                                              |
+| **MCP**               | 184 tools over stdio/SSE so AI agents can drive the modules, including Shodan, camera inventory, Telegram OSINT/analyzer/downloader, IP Logger, proxy/download controls, metadata cleaning, graph transforms, cases and settings; bearer-token auth (always required) and a token-protected graph bridge on `127.0.0.1:9878`                                                                                                                                                                                                                                                                                                                           |
 | **Cases**             | Investigation workspace under `~/.skyfall/cases/` with `case.json` manifests, per-case SQLite storage (`case.db`: runs, results, evidence, notes, events, FTS5 search), automatic per-module Markdown autosave, recent-cases menu, per-case graph snapshots and Telegram storage, plus shared GUI/MCP case tools and zip export                                                                                                                                                                                                                                                                                                  |
 
 > Detailed per-tab reference, settings and API keys: [`DOC.md`](./DOC.md).
@@ -247,9 +247,9 @@ python3 src/skyfall_mcp_server.py --transport sse --host 127.0.0.1 --port 9877
 
 3. Restart opencode and verify the server appears in `/mcp`.
 
-### Optional: secure the MCP server with a bearer token
+### MCP authentication (required)
 
-The MCP server binds to `127.0.0.1`, but any local process could still call its tools. Enable `Require MCP Auth` in `SETTINGS` (or run the standalone server with `SKYFALL_MCP_REQUIRE_AUTH=1`). A token is generated at `~/.skyfall/mcp_token` and must then be sent by clients. In `opencode.json`:
+The MCP server binds to `127.0.0.1` and always requires a bearer token. The token is generated/stored at `~/.skyfall/mcp_token` (`0600`) and must be sent by clients. In `opencode.json`:
 
 ```json
 {
@@ -267,12 +267,14 @@ The MCP server binds to `127.0.0.1`, but any local process could still call its 
 }
 ```
 
+When running the standalone server, the token can be supplied via the `SKYFALL_MCP_TOKEN` environment variable.
+
 The same token also protects the graph bridge on `127.0.0.1:9878`, which the MCP server uses to read and modify the graph in a running GUI.
 
 ## `SECURITY`
 
 - **Secrets at rest** — API keys and tokens are encrypted (Fernet) inside `~/.skyfall/settings.json`; the encryption key lives in `~/.skyfall/secret.key` (`0600`). Existing plaintext files are migrated automatically the next time you press **Save** in `SETTINGS`.
-- **Local access token** — `~/.skyfall/mcp_token` (`0600`) secures the MCP server (`Require MCP Auth`) and the graph bridge.
+- **Local access token** - `~/.skyfall/mcp_token` (`0600`) secures the MCP server and the graph bridge (bearer token required).
 - **Bindings** — the MCP server (`127.0.0.1:9877`) and graph bridge (`127.0.0.1:9878`) listen on loopback only.
 
 > The encryption key is stored next to the data, so at-rest encryption protects

@@ -111,7 +111,7 @@ class McpController:
         try:
             with httpx.Client(timeout=3) as client:
                 resp = client.get(f"{self.url}/sse")
-                # 401 is expected when "Require MCP Auth" is enabled.
+                # 401 is expected because MCP auth is always required.
                 if resp.status_code in (200, 401, 405, 406):
                     logger.success(f"MCP server running at {self.url}")
                 else:

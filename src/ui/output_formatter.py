@@ -200,7 +200,7 @@ def render_html(text: str, theme: str | None = None) -> str:
 
     body = "".join(rows)
     return (
-        "<html><body style='margin:4px;font-family:monospace;"
+        "<html><body style='margin:4px;"
         f"font-size:{font_size};"
         f"color:{palette['text']};'>{body}</body></html>"
     )

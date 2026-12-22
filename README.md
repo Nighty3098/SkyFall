@@ -38,6 +38,12 @@ curl -fsSL https://raw.githubusercontent.com/Nighty3098/SkyFall/main/install.sh 
 
 ```
 
+```
+
+Invoke-RestMethod -Uri "https://raw.githubusercontent.com/Nighty3098/SkyFall/main/install.ps1" | Invoke-Expression
+
+```
+
 <br />
 
 [Full feature documentation](./DOC.md) · [License (MIT)](./LICENSE) · [Issues](https://github.com/Nighty3098/SkyFall/issues)

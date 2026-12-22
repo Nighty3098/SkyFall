@@ -2459,7 +2459,10 @@ class GraphWidget(QGraphicsView):
         from src.ui.theme import current_theme, get_palette
 
         palette = get_palette(current_theme())
-        painter.fillRect(rect, QColor(palette["graph_bg"]))
+
+        bg = QColor(palette["graph_bg"])
+        bg.setAlpha(0)
+        painter.fillRect(rect, bg)
 
         dot = QColor(palette["border"])
         dot.setAlpha(90)

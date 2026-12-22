@@ -154,7 +154,7 @@ def _custom_paint_event(self, event):
     if getattr(self, "_window_blur_enabled", True):
         # A higher alpha is needed on Linux because the compositor supplies
         # the blur, while Windows/macOS draw their own background effect.
-        tint.setAlpha(200 if platform.system() == "Linux" else 10)
+        tint.setAlpha(150 if platform.system() == "Linux" else 10)
         painter.setBrush(QBrush(tint))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawRoundedRect(self.rect(), 12, 12)

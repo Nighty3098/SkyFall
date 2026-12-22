@@ -529,9 +529,9 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
 /* ------------------------------------------------------------------- graph */
 
 GraphWidget, QGraphicsView {
-    background-color: $graph_bg;
-    border: 1px solid $border;
-    border-radius: $radius;
+    background-color: transparent;
+    border: none;
+    border-radius: 0px;
     padding: 0px;
 }
 

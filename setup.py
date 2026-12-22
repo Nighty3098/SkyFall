@@ -524,13 +524,44 @@ def ensure_venv(app_dir: Path) -> Path:
 def verify_deps(venv_python: Path) -> bool:
     """Проверить, что ключевые зависимости реально импортируются в venv."""
     rc, out = run(
-        [str(venv_python), "-c", "import qasync, PySide6; print('deps OK')"],
+        [
+            str(venv_python),
+            "-c",
+            "import qasync, PySide6, magic; print('deps OK')",
+        ],
         timeout=180,
     )
     if rc != 0:
         error("dependency verification failed:\n" + out.strip()[-2000:])
         return False
     return True
+
+
+def remove_conflicting_magic_packages(venv_python: Path) -> None:
+    """Убрать конфликтующие magic-пакеты перед установкой зависимостей.
+
+    На Windows python-magic-bin ставит пакет ``magic`` со встроенной
+    libmagic. Если в старом venv остался python-magic (он ставился до
+    разделения зависимостей по платформам), его файлы перезаписывают
+    ``magic`` из python-magic-bin, и ``import magic`` падает с ImportError.
+    pip не удаляет пакеты, пропавшие из requirements.txt, поэтому чистим
+    оба перед установкой.
+    """
+    if sys.platform != "win32":
+        return
+    run(
+        [
+            str(venv_python),
+            "-m",
+            "pip",
+            "uninstall",
+            "-y",
+            "python-magic",
+            "python-magic-bin",
+        ],
+        cwd=str(REPO_ROOT),
+        timeout=300,
+    )
 
 
 def pip_install(venv_python: Path, no_deps: bool = False) -> bool:
@@ -547,6 +578,8 @@ def pip_install(venv_python: Path, no_deps: bool = False) -> bool:
     if not req.is_file():
         warn("requirements.txt not found, skipping deps")
         return True
+    progress(38, "Python packages", status="Removing conflicting packages")
+    remove_conflicting_magic_packages(venv_python)
     progress(40, "Python packages", status="Installing requirements")
     try:
         p = subprocess.run(

@@ -49,6 +49,43 @@ class SetupInstallerTest(unittest.TestCase):
             setup.write_launcher(launcher, app_dir, True)
             self.assertIn('"%~dp0venv\\Scripts\\python.exe"', launcher.read_text())
 
+    def test_windows_dependency_repair_removes_conflicting_magic_packages(self):
+        venv_python = self.home / "venv" / "Scripts" / "python.exe"
+        calls = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            return 0, ""
+
+        with (
+            mock.patch.object(setup.sys, "platform", "win32"),
+            mock.patch.object(setup, "run", side_effect=fake_run),
+        ):
+            setup.remove_conflicting_magic_packages(venv_python)
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(
+            calls[0][1:],
+            [
+                "-m",
+                "pip",
+                "uninstall",
+                "-y",
+                "python-magic",
+                "python-magic-bin",
+            ],
+        )
+
+    def test_dependency_repair_is_windows_only(self):
+        venv_python = self.home / "venv" / "bin" / "python"
+        with (
+            mock.patch.object(setup.sys, "platform", "linux"),
+            mock.patch.object(setup, "run") as run_mock,
+        ):
+            setup.remove_conflicting_magic_packages(venv_python)
+
+        run_mock.assert_not_called()
+
     def test_macos_user_paths_create_application_bundle(self):
         with mock.patch.object(setup.sys, "platform", "darwin"):
             app_dir, launcher, desktop_file, share_dir = setup.user_install_paths(

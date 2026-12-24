@@ -5,6 +5,7 @@ from email import message_from_binary_file, message_from_string
 from email.message import Message
 from email.policy import default as default_policy
 from email.utils import getaddresses, parsedate_to_datetime
+from ipaddress import IPv4Address, IPv6Address, ip_address
 from pathlib import Path
 
 import dns.resolver
@@ -23,8 +24,6 @@ from src.ui.output_formatter import (
     title,
 )
 
-IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
-IP_BRACKET_RE = re.compile(r"\[(\d{1,3}(?:\.\d{1,3}){3})\]")
 RECEIVED_FROM_BY_RE = re.compile(
     r"from\s+(?P<from>.+?)\s+by\s+(?P<by>.+?)(?:\s+with\s+(?P<with>.+?))?"
     r"(?:\s+id\s+(?P<id>\S+?))?(?:\s+for\s+<(?P<for>[^>]+)>|;(?P<date>.*))?$",
@@ -37,38 +36,59 @@ HELO_RE = re.compile(r"helo=([^\s;]+)", re.IGNORECASE)
 MAILFROM_RE = re.compile(r"mailfrom=([^\s;]+)", re.IGNORECASE)
 HEADER_FROM_RE = re.compile(r"header\.from=([^\s;]+)", re.IGNORECASE)
 
-PRIVATE_NETS = (
-    "10.",
-    "192.168.",
-    "172.16.",
-    "172.17.",
-    "172.18.",
-    "172.19.",
-    "172.20.",
-    "172.21.",
-    "172.22.",
-    "172.23.",
-    "172.24.",
-    "172.25.",
-    "172.26.",
-    "172.27.",
-    "172.28.",
-    "172.29.",
-    "172.30.",
-    "172.31.",
-    "127.",
-    "169.254.",
-)
+IPAddress = IPv4Address | IPv6Address
 
 
-def _is_private_ip(ip: str) -> bool:
-    return ip.startswith(PRIVATE_NETS)
+def _parse_ip(value: str) -> IPAddress | None:
+    try:
+        addr = ip_address(value.strip())
+    except ValueError:
+        return None
+
+    if isinstance(addr, IPv6Address):
+        if addr.scope_id is not None:
+            return None
+        if addr.ipv4_mapped is not None:
+            return addr.ipv4_mapped
+    return addr
+
+
+def _is_global_unicast(addr: IPAddress) -> bool:
+    return (
+        addr.is_global
+        and not addr.is_multicast
+        and not addr.is_reserved
+        and not addr.is_private
+        and not addr.is_loopback
+        and not addr.is_link_local
+        and not addr.is_unspecified
+    )
+
+
+def _parse_global_ip(value: str) -> IPAddress | None:
+    addr = _parse_ip(value)
+    if addr is None or not _is_global_unicast(addr):
+        return None
+    return addr
+
+
+def _extract_ips(text: str) -> list[str]:
+    found: list[str] = []
+    for token in re.split(r"[\s\[\]()<>;,\"']+", text):
+        candidate = token.strip(".")
+        if candidate.lower().startswith("ipv6:"):
+            candidate = candidate[5:]
+        try:
+            found.append(str(ip_address(candidate)))
+        except ValueError:
+            continue
+    return found
 
 
 def _parse_received(raw: str) -> dict:
     """Parse a single Received header into from/by/with/for/date/ips."""
     unfolded = " ".join(raw.replace("\r", "").split())
-    parsed: dict = {"raw": unfolded, "ips": IP_RE.findall(unfolded)}
+    parsed: dict = {"raw": unfolded, "ips": _extract_ips(unfolded)}
 
     m = RECEIVED_FROM_BY_RE.search(unfolded)
     if m:
@@ -366,19 +386,25 @@ class EmailHeaderAnalyzer:
     def _pick_sender_ip(self, received: list[dict]) -> str | None:
         # Earliest hop = last Received header = first chronologically
         for hop in reversed(received):
-            for ip in hop.get("ips", []):
-                if not _is_private_ip(ip):
-                    return ip
+            for candidate in hop.get("ips", []):
+                addr = _parse_global_ip(candidate)
+                if addr is not None:
+                    return str(addr)
         return None
 
     async def _geo_section(self, ip: str) -> list[str]:
-        lines = []
-        lines.append(
-            kv(
-                "Private/loopback",
-                "yes (internal hop)" if _is_private_ip(ip) else "no (public)",
-            )
-        )
+        addr = _parse_global_ip(ip)
+        if addr is None:
+            return [
+                kv(
+                    "Global unicast",
+                    "no (non-global or invalid; external lookups skipped)",
+                ),
+                line("Reverse DNS / geo / IP2Location lookups skipped."),
+            ]
+
+        ip = str(addr)
+        lines = [kv("Global unicast", "yes (public)")]
 
         def _rdns():
             try:

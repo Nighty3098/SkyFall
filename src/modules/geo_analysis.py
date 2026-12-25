@@ -7,13 +7,17 @@
 * **NASA FIRMS** — active fire detections (requires a free ``MAP_KEY``).
 * **GDACS** — global disaster alerts (no key).
 
-All network providers are best-effort and never raise.
+Shadow-search inputs are validated and raise :class:`GeoValidationError` (a
+``ValueError``) for invalid measurements or grids that exceed the documented
+limits.  All network providers are best-effort and never raise.
 """
 
 import csv
 import io
 import math
+import re
 from datetime import UTC, datetime, timedelta
+from urllib.parse import quote, quote_plus
 
 import httpx
 from loguru import logger
@@ -23,6 +27,20 @@ _USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:151.0) Gecko/20100101 Firefox/
 
 FIRMS_API = "https://firms.modaps.eosdis.nasa.gov/api"
 GDACS_API = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH"
+
+# Inverse shadow-search limits.  A shadow ratio is shadow length / object
+# height.  Ratios above MAX_SHADOW_RATIO correspond to a sun altitude below
+# MIN_SHADOW_ALTITUDE_DEG (~0.057 deg), where shadows are effectively
+# unbounded and measurements are not physically meaningful for a grid search.
+MAX_SHADOW_RATIO = 1000.0
+MIN_SHADOW_ALTITUDE_DEG = math.degrees(math.atan2(1.0, MAX_SHADOW_RATIO))
+MIN_SHADOW_STEP_DEG = 0.01
+MAX_SHADOW_SEARCH_CANDIDATES = 100_000
+
+
+class GeoValidationError(ValueError):
+    """Raised for malformed geo-analysis inputs or unsafe search grids."""
+
 
 GDACS_EVENTS = {
     "EQ": "Earthquakes",
@@ -50,6 +68,64 @@ def _angle_diff(a: float, b: float) -> float:
     return abs((a - b + 180.0) % 360.0 - 180.0)
 
 
+def _finite_number(value, name: str) -> float:
+    if isinstance(value, bool):
+        raise GeoValidationError(f"{name} must be a finite number.")
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise GeoValidationError(f"{name} must be a finite number.") from exc
+    if not math.isfinite(number):
+        raise GeoValidationError(f"{name} must be finite.")
+    return number
+
+
+def _validate_range(
+    value, name: str, minimum: float, maximum: float
+) -> tuple[float, float]:
+    if isinstance(value, (str, bytes)):
+        raise GeoValidationError(f"{name} must be a two-value range.")
+    try:
+        first, second = value
+    except (TypeError, ValueError) as exc:
+        raise GeoValidationError(f"{name} must be a two-value range.") from exc
+    lo = _finite_number(first, name)
+    hi = _finite_number(second, name)
+    if not (minimum <= lo <= maximum and minimum <= hi <= maximum):
+        raise GeoValidationError(
+            f"{name} bounds must be between {minimum:g} and {maximum:g} degrees."
+        )
+    return (lo, hi) if lo <= hi else (hi, lo)
+
+
+def _redact_firms_key(text: str, map_key: str) -> str:
+    """Remove a FIRMS key (including URL-encoded forms) from a message."""
+    if not map_key or not text:
+        return text
+    variants = {map_key, quote(map_key, safe=""), quote_plus(map_key)}
+    for variant in sorted(variants, key=len, reverse=True):
+        if variant:
+            text = re.sub(
+                re.escape(variant),
+                "[REDACTED]",
+                text,
+                flags=re.IGNORECASE,
+            )
+    return text
+
+
+def _sanitize_firms_error(text, map_key: str, limit: int = 200) -> str:
+    """Return a bounded FIRMS error string with secrets and URLs removed."""
+    message = _redact_firms_key(str(text or ""), map_key)
+    message = re.sub(
+        r"[a-zA-Z][a-zA-Z0-9+.-]*://[^\s'\"<>]+", "[REDACTED_URL]", message
+    )
+    message = " ".join(message.split())
+    if len(message) > limit:
+        message = message[:limit].rstrip() + "..."
+    return message
+
+
 class GeoAnalysis:
     """Sun/shadow math plus FIRMS and GDACS lookups."""
 
@@ -64,11 +140,21 @@ class GeoAnalysis:
     def sun_shadow(lat: float, lon: float, when: datetime) -> dict:
         from suncalc import get_position
 
+        lat = _finite_number(lat, "latitude")
+        lon = _finite_number(lon, "longitude")
+        if not -90.0 <= lat <= 90.0:
+            raise GeoValidationError("latitude must be between -90 and 90 degrees.")
+        if not -180.0 <= lon <= 180.0:
+            raise GeoValidationError("longitude must be between -180 and 180 degrees.")
         if when.tzinfo is None:
             when = when.replace(tzinfo=UTC)
         pos = get_position(when, lon, lat)
         azimuth = float(pos["azimuth"])
         altitude = float(pos["altitude"])
+        if not (math.isfinite(azimuth) and math.isfinite(altitude)):
+            raise GeoValidationError(
+                "Sun position calculation returned non-finite data."
+            )
 
         # suncalc azimuth: radians from south, positive towards west.
         sun_bearing = _normalize_deg(math.degrees(azimuth) + 180.0)
@@ -77,7 +163,11 @@ class GeoAnalysis:
 
         ratio = None
         if altitude > 0.0:
-            ratio = 1.0 / math.tan(altitude)
+            tan_altitude = math.tan(altitude)
+            if math.isfinite(tan_altitude) and tan_altitude > 0.0:
+                candidate = 1.0 / tan_altitude
+                if math.isfinite(candidate):
+                    ratio = candidate
 
         return {
             "latitude": lat,
@@ -102,39 +192,103 @@ class GeoAnalysis:
         bearing_tol: float = 3.0,
         max_results: int = 100,
     ) -> list[dict]:
-        import numpy as np
-        from suncalc import get_position
+        """Search a coordinate grid for locations matching an observed shadow.
 
-        if shadow_ratio <= 0:
-            return []
+        ``shadow_ratio`` must be finite and in ``(0, MAX_SHADOW_RATIO]``;
+        ``shadow_bearing`` must be a finite compass bearing in ``[0, 360]``.
+        Ranges must lie within latitude ``[-90, 90]`` / longitude
+        ``[-180, 180]``; ``step`` must be at least ``MIN_SHADOW_STEP_DEG``.
+        Grid cardinality is checked against ``MAX_SHADOW_SEARCH_CANDIDATES``
+        before arrays are allocated or position calculations start.
+        Invalid inputs raise :class:`GeoValidationError`.
+        """
+        ratio = _finite_number(shadow_ratio, "shadow_ratio")
+        if ratio <= 0.0:
+            raise GeoValidationError("shadow_ratio must be greater than 0.")
+        if ratio > MAX_SHADOW_RATIO:
+            raise GeoValidationError(
+                f"shadow_ratio must be at most {MAX_SHADOW_RATIO:g}; "
+                "larger values place the sun at or below the horizon."
+            )
+        bearing_input = _finite_number(shadow_bearing, "shadow_bearing")
+        if not 0.0 <= bearing_input <= 360.0:
+            raise GeoValidationError(
+                "shadow_bearing must be between 0 and 360 degrees."
+            )
+        lat_lo, lat_hi = _validate_range(lat_range, "lat_range", -90.0, 90.0)
+        lon_lo, lon_hi = _validate_range(lon_range, "lon_range", -180.0, 180.0)
+        step = _finite_number(step, "step")
+        if step <= 0.0:
+            raise GeoValidationError("step must be greater than 0.")
+        if step < MIN_SHADOW_STEP_DEG:
+            raise GeoValidationError(
+                f"step must be at least {MIN_SHADOW_STEP_DEG:g} degrees."
+            )
+        altitude_tol = _finite_number(altitude_tol, "altitude_tol")
+        if altitude_tol < 0.0:
+            raise GeoValidationError("altitude_tol must be non-negative.")
+        bearing_tol = _finite_number(bearing_tol, "bearing_tol")
+        if bearing_tol < 0.0:
+            raise GeoValidationError("bearing_tol must be non-negative.")
+        if (
+            isinstance(max_results, bool)
+            or not isinstance(max_results, int)
+            or max_results <= 0
+        ):
+            raise GeoValidationError("max_results must be a positive integer.")
+
+        target_altitude = math.degrees(math.atan2(1.0, ratio))
+        if target_altitude <= 0.0:
+            raise GeoValidationError(
+                "shadow_ratio implies a sun altitude at or below the horizon."
+            )
+        if target_altitude < MIN_SHADOW_ALTITUDE_DEG - 1e-12:
+            raise GeoValidationError(
+                "shadow_ratio implies a sun altitude too close to the horizon."
+            )
+        target_bearing = _normalize_deg(bearing_input + 180.0)
+
+        lat_count = int(math.floor((lat_hi - lat_lo) / step + 1e-9)) + 1
+        lon_count = int(math.floor((lon_hi - lon_lo) / step + 1e-9)) + 1
+        candidate_count = lat_count * lon_count
+        if candidate_count > MAX_SHADOW_SEARCH_CANDIDATES:
+            raise GeoValidationError(
+                f"Shadow search grid has {candidate_count} candidates, "
+                f"exceeding the maximum of {MAX_SHADOW_SEARCH_CANDIDATES}. "
+                "Increase step or narrow the coordinate ranges."
+            )
+
         if when.tzinfo is None:
             when = when.replace(tzinfo=UTC)
 
-        target_altitude = math.degrees(math.atan(1.0 / shadow_ratio))
-        target_bearing = _normalize_deg(shadow_bearing + 180.0)
+        import numpy as np
+        from suncalc import get_position
 
-        lat_lo, lat_hi = sorted(lat_range)
-        lon_lo, lon_hi = sorted(lon_range)
         lats = np.arange(lat_lo, lat_hi + 1e-9, step)
         lons = np.arange(lon_lo, lon_hi + 1e-9, step)
 
         results: list[dict] = []
         for lat in lats:
+            lat_value = float(lat)
             for lon in lons:
-                pos = get_position(when, float(lon), float(lat))
+                lon_value = float(lon)
+                pos = get_position(when, lon_value, lat_value)
                 alt_deg = math.degrees(float(pos["altitude"]))
-                if alt_deg <= 0:
+                if not math.isfinite(alt_deg) or alt_deg <= 0.0:
                     continue
                 if abs(alt_deg - target_altitude) > altitude_tol:
                     continue
-                bearing = _normalize_deg(math.degrees(float(pos["azimuth"])) + 180.0)
+                azimuth = float(pos["azimuth"])
+                if not math.isfinite(azimuth):
+                    continue
+                bearing = _normalize_deg(math.degrees(azimuth) + 180.0)
                 diff = _angle_diff(bearing, target_bearing)
                 if diff > bearing_tol:
                     continue
                 results.append(
                     {
-                        "latitude": round(float(lat), 4),
-                        "longitude": round(float(lon), 4),
+                        "latitude": round(lat_value, 4),
+                        "longitude": round(lon_value, 4),
                         "sun_altitude_deg": round(alt_deg, 3),
                         "shadow_bearing_deg": round(_normalize_deg(bearing + 180.0), 3),
                         "error_deg": round(diff, 3),
@@ -152,7 +306,14 @@ class GeoAnalysis:
         bbox: tuple[float, float, float, float] | None = None,
         day_range: int = 1,
     ) -> dict:
-        map_key = map_key or self.firms_key
+        """Fetch FIRMS CSV detections without exposing the API key on failure.
+
+        The FIRMS API only accepts ``MAP_KEY`` as a URL path segment, so the
+        key cannot be moved to a header.  Every exception/error message is
+        sanitized before logging or returning; raw URLs and key values are
+        never surfaced.
+        """
+        map_key = str(map_key or self.firms_key or "")
         if not map_key:
             return {"error": "NASA FIRMS MAP_KEY not configured"}
         source = source if source in FIRMS_SOURCES else "VIIRS_SNPP_NRT"
@@ -162,19 +323,27 @@ class GeoAnalysis:
             area = f"{lon_lo},{lat_lo},{lon_hi},{lat_hi}"
         else:
             area = "world"
-        url = f"{FIRMS_API}/area/csv/{map_key}/{source}/{area}/{day_range}"
+        encoded_key = quote(map_key, safe="")
+        url = f"{FIRMS_API}/area/csv/{encoded_key}/{source}/{area}/{day_range}"
 
-        async with httpx.AsyncClient(
-            timeout=self.timeout, headers={"User-Agent": _USER_AGENT}
-        ) as client:
-            try:
+        try:
+            async with httpx.AsyncClient(
+                timeout=self.timeout, headers={"User-Agent": _USER_AGENT}
+            ) as client:
                 resp = await client.get(url)
-            except Exception as exc:
-                logger.debug(f"FIRMS error: {exc}")
-                return {"error": str(exc)}
+        except Exception as exc:
+            detail = _sanitize_firms_error(f"{type(exc).__name__}: {exc}", map_key)
+            logger.debug(f"FIRMS request failed: {detail}")
+            return {"error": f"NASA FIRMS request failed: {detail}"}
         text = resp.text.strip()
         if resp.status_code != 200 or text.lower().startswith("invalid"):
-            return {"error": text[:200] or f"HTTP {resp.status_code}"}
+            detail = _sanitize_firms_error(text, map_key)
+            if detail:
+                if resp.status_code != 200:
+                    detail = f"HTTP {resp.status_code}: {detail}"
+            else:
+                detail = f"HTTP {resp.status_code}"
+            return {"error": detail}
 
         rows = list(csv.DictReader(io.StringIO(text)))
         fires = []

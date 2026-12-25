@@ -9,6 +9,7 @@ web (``public_web``) - their passwords are pulled from the
 """
 
 import asyncio
+import math
 import random
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -30,15 +31,22 @@ HOTSPOT_COLUMNS = (
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = "SkyFallWifiMap/1.0 (+https://github.com/Nighty3098/SkyFall)"
 
-DEFAULT_LIMIT = None
+# Hard bounds for every public entry point.  ``None`` in a caller's argument
+# list means "use the documented default", never "fetch everything".
+DEFAULT_LIMIT = 1000
+MAX_LIMIT = 10000
+MAX_CANDIDATES = MAX_LIMIT
 COORD_DELTA = 0.1
 PAGE_SIZE = 1000
-MAX_PAGES = 1000
+MAX_PAGES = 10
 PASSWORD_WORKERS = 16
+PASSWORD_LIMIT = 100
 
 # The public view holds millions of hotspots, so the worldwide layer is a
 # bounded sample spread across the whole id range instead of every row.
 GLOBAL_LIMIT = 10000
+WORLD_MAX_LIMIT = GLOBAL_LIMIT
+WORLD_MAX_REFILL_PAGES = 4
 WORLD_BBOX = (-85.0, 85.0, -180.0, 180.0)
 
 # ``security_type`` is a numeric enum in the app.  The names below are a
@@ -195,14 +203,63 @@ class WifiMap:
         value = response.json()
         return value if isinstance(value, str) and value else None
 
+    @staticmethod
+    def _coerce_limit(limit, default: int, maximum: int):
+        """Return ``(bounded_limit, clamped)`` for a caller supplied limit.
+
+        ``None`` selects ``default``.  Negative limits become zero, huge or
+        non-finite limits clamp to ``maximum``, and invalid values fall back
+        to ``default``.  The result is always a finite non-negative integer
+        no larger than ``maximum``.
+        """
+        maximum = max(0, int(maximum))
+        default = max(0, min(int(default), maximum))
+        if limit is None:
+            return default, False
+        if isinstance(limit, bool):
+            return default, True
+        clamped = False
+        try:
+            if isinstance(limit, float):
+                if math.isnan(limit):
+                    return default, True
+                if math.isinf(limit):
+                    return (maximum if limit > 0 else 0), True
+                value = int(limit)
+                if value != limit:
+                    clamped = True
+            elif isinstance(limit, int):
+                value = limit
+            else:
+                text = str(limit).strip()
+                if not text:
+                    return default, True
+                value = int(text)
+        except (TypeError, ValueError, OverflowError):
+            return default, True
+        if value < 0:
+            return 0, True
+        if value > maximum:
+            return maximum, True
+        return value, clamped
+
     def _attach_passwords(self, hotspots, timeout: int = 20):
         targets = [h for h in hotspots if h.get("public_web") and h.get("has_password")]
-        if not targets:
-            return
+        limit = max(0, int(PASSWORD_LIMIT))
+        selected = targets[:limit]
+        meta = {
+            "password_candidates": len(targets),
+            "password_lookups": len(selected),
+            "password_truncated": len(selected) < len(targets),
+            "password_limit": limit,
+        }
+        if not selected:
+            return meta
 
-        with ThreadPoolExecutor(max_workers=PASSWORD_WORKERS) as pool:
+        workers = max(1, min(int(PASSWORD_WORKERS), len(selected)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = {
-                pool.submit(self.get_password, h["id"], timeout): h for h in targets
+                pool.submit(self.get_password, h["id"], timeout): h for h in selected
             }
             for future in as_completed(futures):
                 hotspot = futures[future]
@@ -211,26 +268,51 @@ class WifiMap:
                 except Exception as e:
                     logger.debug(f"Password lookup failed for {hotspot['id']}: {e}")
                     hotspot["password"] = None
+        return meta
 
     # ── Hotspots ──────────────────────────────────────────────────
 
-    def _fetch_all(self, bbox, limit, timeout: int = 20):
-        """Fetch every hotspot in ``bbox``, paging past the 1000-row server cap.
+    def _fetch_all_with_meta(self, bbox, limit, timeout: int = 20):
+        """Fetch hotspots in ``bbox`` and return ``(records, metadata)``.
 
-        ``limit`` caps the total number of rows; ``None`` means "all".
+        Paging is bounded by both the (finite) requested limit and
+        ``MAX_PAGES``.  The metadata reports the applied limit, pages and
+        candidate rows fetched, and whether any bound truncated the result.
         """
-        page_size = PAGE_SIZE
-        if limit is not None:
-            page_size = min(PAGE_SIZE, limit)
+        effective_limit, limit_clamped = self._coerce_limit(
+            limit, DEFAULT_LIMIT, MAX_LIMIT
+        )
+        max_pages = max(0, int(MAX_PAGES))
+        candidate_cap = max(0, min(int(MAX_CANDIDATES), MAX_LIMIT))
+        effective_limit = min(effective_limit, candidate_cap)
+        meta = {
+            "limit": effective_limit,
+            "requested_limit": effective_limit,
+            "limit_clamped": limit_clamped,
+            "pages": 0,
+            "candidates": 0,
+            "page_cap": max_pages,
+            "limit_reached": False,
+            "page_limit_reached": False,
+            "truncated": limit_clamped,
+        }
+        if effective_limit <= 0:
+            return [], meta
+        if max_pages <= 0:
+            meta["page_limit_reached"] = True
+            meta["truncated"] = True
+            return [], meta
 
+        page_size = min(PAGE_SIZE, effective_limit)
         records = []
         offset = 0
-        for _ in range(MAX_PAGES):
-            size = page_size
-            if limit is not None:
-                size = min(size, limit - len(records))
-                if size <= 0:
-                    break
+        pages = 0
+        last_batch_full = False
+        for _ in range(max_pages):
+            remaining = effective_limit - len(records)
+            if remaining <= 0:
+                break
+            size = min(page_size, remaining)
             response = requests.get(
                 self.base_url,
                 params=self.build_params(bbox, size, offset),
@@ -238,11 +320,35 @@ class WifiMap:
                 timeout=timeout,
             )
             response.raise_for_status()
-            batch = response.json()
+            raw_batch = response.json() or []
+            pages += 1
+            batch = list(raw_batch)[:size]
             records.extend(batch)
-            if len(batch) < size:
-                break
             offset += len(batch)
+            last_batch_full = len(batch) == size
+            if not last_batch_full:
+                break
+
+        meta["pages"] = pages
+        meta["candidates"] = len(records)
+        if len(records) >= effective_limit:
+            meta["limit_reached"] = True
+            if last_batch_full:
+                meta["truncated"] = True
+        elif pages >= max_pages and last_batch_full:
+            meta["page_limit_reached"] = True
+            meta["truncated"] = True
+        if limit_clamped:
+            meta["truncated"] = True
+        return records, meta
+
+    def _fetch_all(self, bbox, limit, timeout: int = 20):
+        """Fetch bounded hotspot rows in ``bbox`` (compatibility wrapper).
+
+        ``limit=None`` now uses ``DEFAULT_LIMIT`` rather than fetching every
+        row; pass a larger finite value up to ``MAX_LIMIT`` if needed.
+        """
+        records, _ = self._fetch_all_with_meta(bbox, limit, timeout)
         return records
 
     @staticmethod
@@ -263,6 +369,7 @@ class WifiMap:
         bbox,
         with_passwords: bool,
         timeout: int,
+        fetch_meta: dict | None = None,
     ):
         hotspots = [
             self._normalize(item)
@@ -270,11 +377,17 @@ class WifiMap:
             if item.get("lat") is not None and item.get("lng") is not None
         ]
         password_count = 0
+        password_meta = {
+            "password_candidates": 0,
+            "password_lookups": 0,
+            "password_truncated": False,
+            "password_limit": max(0, int(PASSWORD_LIMIT)),
+        }
         if with_passwords:
-            self._attach_passwords(hotspots, timeout=timeout)
+            password_meta = self._attach_passwords(hotspots, timeout=timeout)
             password_count = sum(1 for h in hotspots if h.get("password"))
 
-        return {
+        result = {
             "query": query,
             "location": location,
             "lat": lat,
@@ -285,6 +398,10 @@ class WifiMap:
             "passwords": password_count,
             "hotspots": hotspots,
         }
+        if fetch_meta:
+            result.update(fetch_meta)
+        result.update(password_meta)
+        return result
 
     def search(
         self,
@@ -308,7 +425,9 @@ class WifiMap:
             return {"query": query, "error": f"Could not locate '{query}'."}
 
         try:
-            records = self._fetch_all(location["bbox"], limit, timeout)
+            records, fetch_meta = self._fetch_all_with_meta(
+                location["bbox"], limit, timeout
+            )
         except Exception as e:
             logger.error(f"WifiMap hotspot fetch failed for '{query}': {e}")
             return {"query": query, "error": f"Hotspot request failed: {e}"}
@@ -322,6 +441,7 @@ class WifiMap:
             location["bbox"],
             with_passwords,
             timeout,
+            fetch_meta=fetch_meta,
         )
 
     def search_bbox(
@@ -333,7 +453,7 @@ class WifiMap:
     ):
         """Return hotspots inside an explicit ``(s, n, w, e)`` bounding box."""
         try:
-            records = self._fetch_all(bbox, limit, timeout)
+            records, fetch_meta = self._fetch_all_with_meta(bbox, limit, timeout)
         except Exception as e:
             logger.error(f"WifiMap bbox fetch failed for {bbox}: {e}")
             return {"query": "viewport", "error": f"Hotspot request failed: {e}"}
@@ -347,6 +467,7 @@ class WifiMap:
             bbox,
             with_passwords,
             timeout,
+            fetch_meta=fetch_meta,
         )
 
     @staticmethod
@@ -365,21 +486,44 @@ class WifiMap:
         ssid = str(ssid or "").strip()
         if not ssid:
             return {"query": ssid, "error": "Empty SSID."}
-        params = [
-            ("select", HOTSPOT_COLUMNS),
-            ("ssid", f"ilike.*{self._escape_like(ssid)}*"),
-            ("order", "id.desc"),
-            ("limit", str(limit if limit is not None else PAGE_SIZE)),
-        ]
-        try:
-            response = requests.get(
-                self.base_url, params=params, headers=self.headers, timeout=timeout
-            )
-            response.raise_for_status()
-            records = response.json()
-        except Exception as e:
-            logger.error(f"WifiMap SSID search failed for '{ssid}': {e}")
-            return {"query": ssid, "error": f"SSID search failed: {e}"}
+        effective_limit, limit_clamped = self._coerce_limit(
+            limit, DEFAULT_LIMIT, MAX_LIMIT
+        )
+        candidate_cap = max(0, min(int(MAX_CANDIDATES), MAX_LIMIT))
+        effective_limit = min(effective_limit, candidate_cap)
+        fetch_meta = {
+            "limit": effective_limit,
+            "requested_limit": effective_limit,
+            "limit_clamped": limit_clamped,
+            "pages": 0,
+            "candidates": 0,
+            "page_cap": 1,
+            "limit_reached": False,
+            "page_limit_reached": False,
+            "truncated": limit_clamped,
+        }
+        records = []
+        if effective_limit > 0:
+            params = [
+                ("select", HOTSPOT_COLUMNS),
+                ("ssid", f"ilike.*{self._escape_like(ssid)}*"),
+                ("order", "id.desc"),
+                ("limit", str(effective_limit)),
+            ]
+            try:
+                response = requests.get(
+                    self.base_url, params=params, headers=self.headers, timeout=timeout
+                )
+                response.raise_for_status()
+                records = list(response.json() or [])[:effective_limit]
+            except Exception as e:
+                logger.error(f"WifiMap SSID search failed for '{ssid}': {e}")
+                return {"query": ssid, "error": f"SSID search failed: {e}"}
+            fetch_meta["pages"] = 1
+            fetch_meta["candidates"] = len(records)
+            if len(records) >= effective_limit:
+                fetch_meta["limit_reached"] = True
+                fetch_meta["truncated"] = True
         return self._result(
             records,
             ssid,
@@ -389,18 +533,27 @@ class WifiMap:
             None,
             with_passwords,
             timeout,
+            fetch_meta=fetch_meta,
         )
 
     def search_world(
         self,
         limit: int | None = GLOBAL_LIMIT,
         timeout: int = 20,
+        *,
+        rng: random.Random | None = None,
+        seed: int | None = None,
     ):
-        """Return a bounded sample of hotspots from every country.
+        """Return a bounded, deterministic sample of hotspots worldwide.
 
-        No bounding box and no password lookups: the view has millions of
-        rows, so pages are taken from evenly spread offsets across the whole
-        dataset to keep the map worldwide and responsive.
+        No bounding box and no password lookups.  Planned pages are taken
+        from non-overlapping windows spread across the whole id range.  A
+        caller may pass ``rng`` or ``seed`` for reproducible jitter inside each
+        window; without either, offsets are deterministic centres.  If a page
+        is short or contains duplicate ids, bounded refill pages sample
+        unvisited gaps until the requested unique target is reached or the
+        retry/page caps are hit.  Result metadata reports requested/returned
+        counts, the sampling method, and whether the sample was truncated.
         """
         try:
             total = self._count(timeout)
@@ -410,22 +563,73 @@ class WifiMap:
 
         if not total:
             return {"query": "Worldwide", "error": "No hotspots available."}
+        total = int(total)
+        if total <= 0:
+            return {"query": "Worldwide", "error": "No hotspots available."}
 
-        target = min(total, limit) if limit is not None else total
-        page_size = min(PAGE_SIZE, target)
-        chunk_count = max(1, (target + page_size - 1) // page_size)
-        step = max(1, (total - page_size) // chunk_count)
-        rng = random.Random()
+        effective_limit, limit_clamped = self._coerce_limit(
+            limit, GLOBAL_LIMIT, WORLD_MAX_LIMIT
+        )
+        target = min(total, effective_limit)
+        max_pages = max(0, int(MAX_PAGES))
+        page_size = min(PAGE_SIZE, target) if target > 0 else 0
+        desired_chunks = (
+            max(1, (target + page_size - 1) // page_size) if target > 0 else 0
+        )
+        planned_pages = min(desired_chunks, max_pages) if target > 0 else 0
+
+        boundaries = (
+            [
+                (i * total // planned_pages, (i + 1) * total // planned_pages)
+                for i in range(planned_pages)
+            ]
+            if planned_pages
+            else []
+        )
+        capacities = [min(PAGE_SIZE, end - start) for start, end in boundaries]
+        planned_target = target
+        if desired_chunks > planned_pages and planned_pages:
+            planned_target = min(target, planned_pages * page_size)
+        planned_target = min(planned_target, sum(capacities))
+
+        sizes = []
+        if planned_pages and planned_target > 0:
+            suffix_capacities = [0] * (planned_pages + 1)
+            for i in range(planned_pages - 1, -1, -1):
+                suffix_capacities[i] = suffix_capacities[i + 1] + capacities[i]
+            remaining_target = planned_target
+            for i in range(planned_pages):
+                slots = planned_pages - i
+                min_take = max(0, remaining_target - suffix_capacities[i + 1])
+                desired = (remaining_target + slots - 1) // slots
+                take = min(capacities[i], remaining_target, max(min_take, desired))
+                sizes.append(take)
+                remaining_target -= take
+
+        if rng is None and seed is not None:
+            rng = random.Random(seed)
+        method = (
+            "seeded_non_overlapping_windows"
+            if rng is not None
+            else "deterministic_non_overlapping_windows"
+        )
 
         records = []
         seen = set()
+        visited = []
+        pages_fetched = 0
+        refill_pages = 0
         try:
-            for i in range(chunk_count):
-                size = min(page_size, target - len(records))
+            for i, (start, end) in enumerate(boundaries):
+                size = sizes[i]
                 if size <= 0:
-                    break
-                offset = i * step + rng.randint(0, step)
-                offset = min(offset, max(0, total - size))
+                    continue
+                slack = (end - start) - size
+                if rng is not None and slack > 0:
+                    offset = start + rng.randint(0, slack)
+                else:
+                    offset = start + max(0, slack) // 2
+                offset = max(0, min(offset, max(0, total - size)))
                 response = requests.get(
                     self.base_url,
                     params=self.build_global_params(size, offset),
@@ -433,13 +637,73 @@ class WifiMap:
                     timeout=timeout,
                 )
                 response.raise_for_status()
-                for item in response.json():
+                pages_fetched += 1
+                visited.append((offset, min(total, offset + size)))
+                batch = list(response.json() or [])[:size]
+                for item in batch:
                     hotspot_id = item.get("id")
                     if hotspot_id in seen:
                         continue
                     seen.add(hotspot_id)
                     records.append(item)
-                    if len(records) >= target:
+                    if len(records) >= planned_target:
+                        break
+                if len(records) >= planned_target:
+                    break
+
+            refill_attempts = 0
+            max_refills = max(0, int(WORLD_MAX_REFILL_PAGES))
+            while (
+                len(records) < planned_target
+                and pages_fetched < max_pages
+                and refill_attempts < max_refills
+            ):
+                merged = sorted(
+                    (max(0, start), min(total, end))
+                    for start, end in visited
+                    if end > start
+                )
+                gaps = []
+                cursor = 0
+                for start, end in merged:
+                    if start > cursor:
+                        gaps.append((cursor, start))
+                    cursor = max(cursor, end)
+                if cursor < total:
+                    gaps.append((cursor, total))
+                if not gaps:
+                    break
+                gap_start, gap_end = max(
+                    gaps, key=lambda gap: (gap[1] - gap[0], -gap[0])
+                )
+                need = planned_target - len(records)
+                size = min(PAGE_SIZE, need, gap_end - gap_start)
+                if size <= 0:
+                    break
+                slack = (gap_end - gap_start) - size
+                if rng is not None and slack > 0:
+                    offset = gap_start + rng.randint(0, slack)
+                else:
+                    offset = gap_start + max(0, slack) // 2
+                response = requests.get(
+                    self.base_url,
+                    params=self.build_global_params(size, offset),
+                    headers=self.headers,
+                    timeout=timeout,
+                )
+                response.raise_for_status()
+                pages_fetched += 1
+                refill_pages += 1
+                refill_attempts += 1
+                visited.append((offset, min(total, offset + size)))
+                batch = list(response.json() or [])[:size]
+                for item in batch:
+                    hotspot_id = item.get("id")
+                    if hotspot_id in seen:
+                        continue
+                    seen.add(hotspot_id)
+                    records.append(item)
+                    if len(records) >= planned_target:
                         break
         except Exception as e:
             logger.error(f"WifiMap worldwide hotspot fetch failed: {e}")
@@ -450,26 +714,67 @@ class WifiMap:
             for item in records
             if item.get("lat") is not None and item.get("lng") is not None
         ]
+        returned = len(hotspots)
+        truncated = bool(limit_clamped or returned < target)
+        limit_reached = bool(target > 0 and (target < total or limit_clamped))
+        page_limit_reached = bool(
+            desired_chunks > planned_pages
+            or (returned < target and max_pages > 0 and pages_fetched >= max_pages)
+        )
+        sampling = {
+            "requested": target,
+            "returned": returned,
+            "method": method,
+            "truncated": truncated,
+            "requested_limit": effective_limit,
+            "limit_clamped": limit_clamped,
+            "limit_reached": limit_reached,
+            "page_limit_reached": page_limit_reached,
+            "total_available": total,
+            "pages": pages_fetched,
+            "planned_pages": planned_pages,
+            "refill_pages": refill_pages,
+            "candidates": len(records),
+            "unique": len(seen),
+            "page_cap": max_pages,
+        }
         return {
             "query": "Worldwide",
             "location": "Worldwide",
             "lat": 20.0,
             "lng": 0.0,
             "bbox": WORLD_BBOX,
-            "total": len(hotspots),
+            "total": returned,
             "total_available": total,
             "public_web": sum(1 for h in hotspots if h.get("public_web")),
             "passwords": 0,
             "hotspots": hotspots,
-            "sampled": len(hotspots) < total,
+            "sampled": returned < total,
+            "limit": effective_limit,
+            "requested": target,
+            "returned": returned,
+            "method": method,
+            "sampling_method": method,
+            "truncated": truncated,
+            "limit_clamped": limit_clamped,
+            "limit_reached": limit_reached,
+            "page_limit_reached": page_limit_reached,
+            "pages": pages_fetched,
+            "candidates": len(records),
+            "sampling": sampling,
         }
 
     async def search_world_async(
         self,
         limit: int | None = GLOBAL_LIMIT,
         timeout: int = 20,
+        *,
+        rng: random.Random | None = None,
+        seed: int | None = None,
     ):
-        return await asyncio.to_thread(self.search_world, limit, timeout)
+        return await asyncio.to_thread(
+            self.search_world, limit, timeout, rng=rng, seed=seed
+        )
 
     async def search_bbox_async(
         self,

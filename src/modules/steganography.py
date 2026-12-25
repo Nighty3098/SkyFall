@@ -1,6 +1,8 @@
 import asyncio
 import io
 import struct
+import warnings
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +25,129 @@ JPEG_EOI = b"\xff\xd9"
 GIF_TRAILER = b"\x3b"
 BMP_END_OFFSET = 2  # BMP files have no end marker, just fixed header
 
+# Resource budgets for full-pixel steganography analysis.
+#
+# Opening an image with Pillow only parses its header, so these limits are
+# checked against Pillow's reported dimensions *before* any pixel decode,
+# conversion, NumPy array allocation, or FFT. The effective pixel limit is
+# min(MAX_ANALYSIS_PIXELS, Pillow's Image.MAX_IMAGE_PIXELS) so Pillow's
+# decompression-bomb protection is always honored in addition to this module's
+# stricter default budget.
+#
+# Working-set estimates are deliberately conservative peak bytes-per-pixel
+# figures covering Pillow decode buffers, NumPy copies, statistics scratch
+# space, and FFT workspace. A 12 MP (4000x3000) image fits all three estimates
+# within the 1.5 GiB budget; larger inputs are rejected with a clear error
+# asking the caller to downscale or crop. Each analysis method accepts optional
+# keyword-only max_pixels and max_working_set_bytes arguments to override these
+# defaults for a single call.
+MAX_ANALYSIS_PIXELS = 12_000_000
+MAX_WORKING_SET_BYTES = 1536 * 1024 * 1024  # 1.5 GiB
+LSB_WORKING_SET_BYTES_PER_PIXEL = 24
+SPECTRAL_WORKING_SET_BYTES_PER_PIXEL = 128
+ELA_WORKING_SET_BYTES_PER_PIXEL = 64
+
+
+class ImageAnalysisLimitError(ValueError):
+    """Raised when an image exceeds an analysis pixel or memory budget."""
+
+
+def _validate_image_dimensions(img: Image.Image) -> tuple[int, int]:
+    try:
+        size = img.size
+        width, height = size
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise ImageAnalysisLimitError(
+            "Image metadata does not report valid width and height."
+        ) from exc
+
+    if (
+        not isinstance(width, int)
+        or isinstance(width, bool)
+        or not isinstance(height, int)
+        or isinstance(height, bool)
+        or width <= 0
+        or height <= 0
+    ):
+        raise ImageAnalysisLimitError(
+            f"Image metadata reported invalid dimensions: {width!r}x{height!r}."
+        )
+    return width, height
+
+
+def _check_image_limits(
+    img: Image.Image,
+    *,
+    analysis: str,
+    bytes_per_pixel: int,
+    max_pixels: int | None = None,
+    max_working_set_bytes: int | None = None,
+) -> tuple[int, int]:
+    width, height = _validate_image_dimensions(img)
+    pixels = width * height
+
+    configured_pixel_limit = MAX_ANALYSIS_PIXELS if max_pixels is None else max_pixels
+    pixel_limit = configured_pixel_limit
+    pillow_limit = Image.MAX_IMAGE_PIXELS
+    if pillow_limit is not None:
+        pixel_limit = min(pixel_limit, pillow_limit)
+    if pixels > pixel_limit:
+        raise ImageAnalysisLimitError(
+            f"Image too large for {analysis}: {width}x{height} = {pixels:,} "
+            f"pixels exceeds the {pixel_limit:,} pixel limit (configured maximum "
+            "or Pillow decompression-bomb protection). Downscale or crop the "
+            "image before analysis."
+        )
+
+    working_set_limit = (
+        MAX_WORKING_SET_BYTES
+        if max_working_set_bytes is None
+        else max_working_set_bytes
+    )
+    estimated_working_set = pixels * bytes_per_pixel
+    if estimated_working_set > working_set_limit:
+        raise ImageAnalysisLimitError(
+            f"Image too large for {analysis}: {width}x{height} = {pixels:,} "
+            f"pixels needs an estimated {estimated_working_set:,} bytes of "
+            f"working memory, exceeding the {working_set_limit:,} byte budget. "
+            "Downscale or crop the image before analysis."
+        )
+    return width, height
+
+
+def _open_image_for_analysis(
+    path: str,
+    *,
+    analysis: str,
+    bytes_per_pixel: int,
+    max_pixels: int | None = None,
+    max_working_set_bytes: int | None = None,
+) -> Image.Image:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            img = Image.open(path)
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        raise ImageAnalysisLimitError(
+            f"Image rejected for {analysis} before decoding by Pillow "
+            "decompression-bomb protection."
+        ) from exc
+
+    try:
+        _check_image_limits(
+            img,
+            analysis=analysis,
+            bytes_per_pixel=bytes_per_pixel,
+            max_pixels=max_pixels,
+            max_working_set_bytes=max_working_set_bytes,
+        )
+    except Exception:
+        close = getattr(img, "close", None)
+        if callable(close):
+            close()
+        raise
+    return img
+
 
 def _is_image(path: str) -> bool:
     ext = Path(path).suffix.lower()
@@ -40,7 +165,13 @@ class SteganographyAnalyzer:
 
         return await asyncio.to_thread(_read)
 
-    async def analyze_lsb(self, path: str) -> str:
+    async def analyze_lsb(
+        self,
+        path: str,
+        *,
+        max_pixels: int | None = None,
+        max_working_set_bytes: int | None = None,
+    ) -> str:
         result = divider() + "\n"
         result += title("LSB Steganography Analysis") + "\n"
 
@@ -54,14 +185,30 @@ class SteganographyAnalyzer:
         try:
 
             def _lsb_analysis(p):
-                img = Image.open(p)
-                if img.mode == "P":
-                    img = img.convert("RGB")
-                elif img.mode not in ("RGB", "RGBA"):
-                    img = img.convert("RGB")
-                pixels = np.array(img, dtype=np.uint8)
+                # Only the first frame of animated/multi-frame formats is
+                # decoded and analyzed; later frames are never loaded.
+                with closing(
+                    _open_image_for_analysis(
+                        p,
+                        analysis="LSB analysis",
+                        bytes_per_pixel=LSB_WORKING_SET_BYTES_PER_PIXEL,
+                        max_pixels=max_pixels,
+                        max_working_set_bytes=max_working_set_bytes,
+                    )
+                ) as source:
+                    if source.mode == "P":
+                        img = source.convert("RGB")
+                    elif source.mode not in ("RGB", "RGBA"):
+                        img = source.convert("RGB")
+                    else:
+                        img = source
+                    mode = img.mode
+                    width, height = img.size
+                    pixels = np.array(img, dtype=np.uint8)
+                    if img is not source:
+                        img.close()
                 channels = ["R", "G", "B"]
-                if img.mode == "RGBA":
+                if mode == "RGBA":
                     channels.append("A")
 
                 report = ""
@@ -108,7 +255,7 @@ class SteganographyAnalyzer:
                         kv("  Verdict", "High chi2 - LSBs are noisy (normal)") + "\n"
                     )
 
-                if img.mode == "RGBA":
+                if mode == "RGBA":
                     alpha = pixels[:, :, 3]
                     unique_alpha = len(np.unique(alpha))
                     report += "\n"
@@ -131,13 +278,13 @@ class SteganographyAnalyzer:
                             + "\n"
                         )
 
-                size_kb = img.size[0] * img.size[1] * len(channels) / 1024
+                size_kb = width * height * len(channels) / 1024
                 report += "\n"
-                report += kv("Image dimensions", f"{img.size[0]}x{img.size[1]}") + "\n"
-                report += kv("Mode", img.mode) + "\n"
+                report += kv("Image dimensions", f"{width}x{height}") + "\n"
+                report += kv("Mode", mode) + "\n"
                 report += kv("Pixel data size", f"{size_kb:.1f} KB") + "\n"
 
-                max_bits = img.size[0] * img.size[1] * len(channels)
+                max_bits = width * height * len(channels)
                 max_bytes = max_bits // 8
                 report += kv("Max hidden data (all LSBs)", f"{max_bytes} bytes") + "\n"
                 report += (
@@ -159,7 +306,13 @@ class SteganographyAnalyzer:
         result += divider() + "\n"
         return result
 
-    async def analyze_spectral(self, path: str) -> str:
+    async def analyze_spectral(
+        self,
+        path: str,
+        *,
+        max_pixels: int | None = None,
+        max_working_set_bytes: int | None = None,
+    ) -> str:
         result = divider() + "\n"
         result += title("Spectral Analysis") + "\n"
 
@@ -173,15 +326,30 @@ class SteganographyAnalyzer:
         try:
 
             def _spectral(p):
-                img = Image.open(p)
-                if img.mode == "P":
-                    img = img.convert("L")
-                elif img.mode != "L":
-                    img = img.convert("L")
-                pixels = np.array(img, dtype=np.float64)
+                # Only the first frame of animated/multi-frame formats is
+                # decoded and analyzed; later frames are never loaded.
+                with closing(
+                    _open_image_for_analysis(
+                        p,
+                        analysis="spectral analysis",
+                        bytes_per_pixel=SPECTRAL_WORKING_SET_BYTES_PER_PIXEL,
+                        max_pixels=max_pixels,
+                        max_working_set_bytes=max_working_set_bytes,
+                    )
+                ) as source:
+                    if source.mode == "P":
+                        img = source.convert("L")
+                    elif source.mode != "L":
+                        img = source.convert("L")
+                    else:
+                        img = source
+                    width, height = img.size
+                    pixels = np.array(img, dtype=np.float64)
+                    if img is not source:
+                        img.close()
 
                 report = ""
-                report += kv("Image dimensions", f"{img.size[0]}x{img.size[1]}") + "\n"
+                report += kv("Image dimensions", f"{width}x{height}") + "\n"
 
                 f_transform = np.fft.fft2(pixels)
                 f_shifted = np.fft.fftshift(f_transform)
@@ -616,16 +784,35 @@ class SteganographyAnalyzer:
         result += divider() + "\n"
         return result
 
-    async def run_full_analysis(self, path: str) -> dict:
+    async def run_full_analysis(
+        self,
+        path: str,
+        *,
+        max_pixels: int | None = None,
+        max_working_set_bytes: int | None = None,
+    ) -> dict:
         results = {}
-        results["lsb"] = await self.analyze_lsb(path)
-        results["spectral"] = await self.analyze_spectral(path)
+        results["lsb"] = await self.analyze_lsb(
+            path, max_pixels=max_pixels, max_working_set_bytes=max_working_set_bytes
+        )
+        results["spectral"] = await self.analyze_spectral(
+            path, max_pixels=max_pixels, max_working_set_bytes=max_working_set_bytes
+        )
         results["eoi"] = await self.analyze_eoi(path)
         results["tail"] = await self.detect_tail_data(path)
-        results["ela"] = await self.analyze_ela(path)
+        results["ela"] = await self.analyze_ela(
+            path, max_pixels=max_pixels, max_working_set_bytes=max_working_set_bytes
+        )
         return results
 
-    async def analyze_ela(self, path: str, quality: int = 90) -> str:
+    async def analyze_ela(
+        self,
+        path: str,
+        quality: int = 90,
+        *,
+        max_pixels: int | None = None,
+        max_working_set_bytes: int | None = None,
+    ) -> str:
         result = divider() + "\n"
         result += title("ELA (Error Level Analysis)") + "\n"
 
@@ -639,7 +826,18 @@ class SteganographyAnalyzer:
         try:
 
             def _ela(p, q):
-                orig = Image.open(p).convert("RGB")
+                # Only the first frame of animated/multi-frame formats is
+                # decoded and analyzed; later frames are never loaded.
+                with closing(
+                    _open_image_for_analysis(
+                        p,
+                        analysis="ELA analysis",
+                        bytes_per_pixel=ELA_WORKING_SET_BYTES_PER_PIXEL,
+                        max_pixels=max_pixels,
+                        max_working_set_bytes=max_working_set_bytes,
+                    )
+                ) as source:
+                    orig = source.convert("RGB")
                 buf = io.BytesIO()
                 orig.save(buf, format="JPEG", quality=q)
                 buf.seek(0)

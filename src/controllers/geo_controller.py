@@ -43,7 +43,11 @@ class GeoController:
             widget.setPlainText("Enter coordinates as 'lat, lon'")
             return
         widget.setPlainText("Computing sun / shadow geometry...")
-        data = self.geo.sun_shadow(coords[0], coords[1], self._when())
+        try:
+            data = self.geo.sun_shadow(coords[0], coords[1], self._when())
+        except ValueError as exc:
+            widget.setPlainText(f"Invalid sun / shadow input: {exc}")
+            return
         summary = self.geo.summarize_sun_shadow(data)
         widget.setPlainText(render(summary, "Sun / shadow geometry"))
 
@@ -64,7 +68,11 @@ class GeoController:
         except ValueError:
             widget.setPlainText("Shadow ratio / bearing must be numbers")
             return
-        results = self.geo.shadow_search(ratio, bearing, self._when())
+        try:
+            results = self.geo.shadow_search(ratio, bearing, self._when())
+        except ValueError as exc:
+            widget.setPlainText(f"Invalid shadow search input: {exc}")
+            return
         params = {
             "ratio": ratio,
             "bearing": bearing,

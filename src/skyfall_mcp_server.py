@@ -2352,10 +2352,13 @@ def skyfall_geo_sun_shadow(latitude: float, longitude: float) -> str:
 
     Returns sun altitude/azimuth, shadow bearing and shadow length ratio.
     """
-    from src.modules.geo_analysis import GeoAnalysis
+    from src.modules.geo_analysis import GeoAnalysis, GeoValidationError
 
     engine = GeoAnalysis()
-    data = engine.sun_shadow(latitude, longitude, datetime.now())
+    try:
+        data = engine.sun_shadow(latitude, longitude, datetime.now())
+    except GeoValidationError as exc:
+        return _extract_json({"error": str(exc)})
     return _extract_json(data)
 
 
@@ -2376,9 +2379,12 @@ def skyfall_shadow_geolocate(
     """
     from src.modules.geo_analysis import GeoAnalysis
 
-    when = datetime.fromisoformat(iso_time) if iso_time else datetime.now()
     engine = GeoAnalysis()
-    results = engine.shadow_search(shadow_ratio, shadow_bearing, when, step=step)
+    try:
+        when = datetime.fromisoformat(iso_time) if iso_time else datetime.now()
+        results = engine.shadow_search(shadow_ratio, shadow_bearing, when, step=step)
+    except ValueError as exc:
+        return _extract_json({"error": str(exc)})
     return _extract_json({"count": len(results), "candidates": results})
 
 
@@ -2440,14 +2446,17 @@ async def skyfall_geo_report(
     from src.modules.geo_analysis import GeoAnalysis
 
     engine = GeoAnalysis()
-    timestamp = datetime.fromisoformat(when) if when else None
-    data = await engine.report(
-        latitude,
-        longitude,
-        when=timestamp,
-        firms_key=str(_settings.get("firms_map_key", "") or ""),
-        firms_delta=max(0.1, min(20.0, float(firms_delta))),
-    )
+    try:
+        timestamp = datetime.fromisoformat(when) if when else None
+        data = await engine.report(
+            latitude,
+            longitude,
+            when=timestamp,
+            firms_key=str(_settings.get("firms_map_key", "") or ""),
+            firms_delta=max(0.1, min(20.0, float(firms_delta))),
+        )
+    except ValueError as exc:
+        return _extract_json({"error": str(exc)})
     return _extract_json(data)
 
 
@@ -2551,7 +2560,12 @@ async def skyfall_file_virustotal(
     filepath = str(_resolve_investigation_file(filepath))
     s = _settings
     fa = FileAnalyzer(virustotal_api_key=s.get("virustotal_api_key", ""))
-    result = await fa.virustotal_analyze(filepath, upload_if_unknown=upload_if_unknown)
+    try:
+        result = await fa.virustotal_analyze(
+            filepath, upload_if_unknown=upload_if_unknown
+        )
+    except (OSError, ValueError) as exc:
+        return _extract_json({"error": str(exc)})
     return (
         result
         if result
@@ -2568,7 +2582,10 @@ async def skyfall_file_tail_data(filepath: str) -> str:
 
     filepath = str(_resolve_investigation_file(filepath))
     fa = FileAnalyzer(virustotal_api_key="")
-    return await fa.check_tail_data(filepath)
+    try:
+        return await fa.check_tail_data(filepath)
+    except (OSError, ValueError) as exc:
+        return _extract_json({"error": str(exc)})
 
 
 @mcp.tool()
@@ -2579,11 +2596,14 @@ async def skyfall_file_strings(filepath: str, min_length: int = 6) -> str:
         filepath: Path to the file
         min_length: Minimum string length (default: 6)
     """
-    from src.modules.file_analyzer import FileAnalyzer
+    from src.modules.file_analyzer import FileAnalyzer, FileSizeLimitError
 
     filepath = str(_resolve_investigation_file(filepath))
     fa = FileAnalyzer(virustotal_api_key="")
-    strings = await fa.get_strings(filepath, min_len=min_length)
+    try:
+        strings = await fa.get_strings(filepath, min_len=min_length)
+    except (FileSizeLimitError, OSError) as exc:
+        return _extract_json({"error": str(exc)})
     return _extract_json({"strings_found": len(strings), "strings": strings[:200]})
 
 
@@ -3583,7 +3603,8 @@ async def skyfall_metadata_remove(filepath: str, backup: bool = False) -> str:
     """
     from src.modules.metadata_cleaner import (
         METADATA_SUPPORTED_EXTENSIONS,
-        remove_metadata,
+        CleanStatus,
+        remove_metadata_with_status,
     )
 
     try:
@@ -3612,19 +3633,31 @@ async def skyfall_metadata_remove(filepath: str, backup: bool = False) -> str:
 
     size_before = path.stat().st_size
     try:
-        removed = await anyio.to_thread.run_sync(lambda: remove_metadata(str(path)))
+        clean_result = await anyio.to_thread.run_sync(
+            lambda: remove_metadata_with_status(str(path))
+        )
     except Exception as exc:
         return _extract_json({"error": str(exc), "backup": backup_path})
     size_after = path.stat().st_size if path.exists() else 0
-    return _extract_json(
-        {
-            "file": str(path),
-            "removed": bool(removed),
-            "size_before": size_before,
-            "size_after": size_after,
-            "backup": backup_path,
-        }
-    )
+    payload = {
+        "file": str(path),
+        "removed": clean_result.changed,
+        "ok": clean_result.ok,
+        "status": clean_result.status.value,
+        "message": clean_result.message,
+        "size_before": size_before,
+        "size_after": size_after,
+        "backup": backup_path,
+    }
+    if clean_result.status in (
+        CleanStatus.FAILED,
+        CleanStatus.VERIFICATION_FAILED,
+        CleanStatus.UNSUPPORTED,
+    ):
+        payload["error"] = clean_result.message or (
+            f"Metadata cleaning status: {clean_result.status.value}"
+        )
+    return _extract_json(payload)
 
 
 # ── Dorking ────────────────────────────────────────────────────────────────

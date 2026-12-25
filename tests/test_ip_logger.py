@@ -320,7 +320,9 @@ class ClientAddressTest(unittest.TestCase):
     def test_trusted_proxy_honours_xff(self):
         async def scenario():
             logger = IpLogger(
-                geo=FakeGeo(), template_dirs=[], trusted_proxies=["127.0.0.1"]
+                geo=FakeGeo(),
+                template_dirs=[],
+                trusted_proxies=["127.0.0.1", "10.0.0.0/8"],
             )
             await logger.start_server(free_port())
             try:

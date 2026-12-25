@@ -13,12 +13,17 @@ that owns the low port and relays connections back to the app.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import inspect
 import ipaddress
 import json
+import math
 import secrets
 import socket
+import threading
+import time
 import urllib.request
+from collections import OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -58,6 +63,17 @@ META_KEYS = (
     "browser_language",
 )
 
+# Security and resource bounds.  Tokens use 256/192 bits of entropy; history,
+# enrichment work and outstanding page view tickets are all bounded per run.
+BEACON_TOKEN_BYTES = 32
+VIEW_ID_BYTES = 24
+MAX_VIEW_ID_LENGTH = 128
+DEFAULT_MAX_HITS = 500
+DEFAULT_MAX_PENDING_ENRICHMENT = 16
+DEFAULT_MAX_PENDING_VIEWS = 1024
+DEFAULT_VIEW_TTL = 300.0
+GEO_BACKPRESSURE_NOTE = "Geolocation skipped: enrichment queue full"
+
 # Public-IP services used to advertise a reachable external link.  Tried in
 # order; the first valid answer wins.
 PUBLIC_IP_ENDPOINTS = (
@@ -86,6 +102,67 @@ FALLBACK_HTML = """<!DOCTYPE html>
 class SiteTemplate:
     label: str
     path: Path
+
+
+@dataclass(slots=True)
+class ViewTicket:
+    """Server-side record authorising one beacon for a served page view."""
+
+    expires_at: float
+    client_ip: str
+    user_agent_digest: bytes
+    hit: dict[str, Any] | None = None
+
+
+def _positive_int(name: str, value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be a positive integer")
+    return value
+
+
+def _positive_float(name: str, value: Any) -> float:
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a positive finite number")
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a positive finite number") from exc
+    if not math.isfinite(parsed) or parsed <= 0:
+        raise ValueError(f"{name} must be a positive finite number")
+    return parsed
+
+
+def _header_values(headers: Any, name: str) -> list[str]:
+    """Return every value for a header, including repeated header lines."""
+    getall = getattr(headers, "getall", None)
+    if callable(getall):
+        try:
+            values = getall(name, [])
+        except TypeError:
+            values = getall(name)
+        if values is None:
+            return []
+        if isinstance(values, (str, bytes)):
+            return [values.decode("latin-1") if isinstance(values, bytes) else values]
+        return [str(value) for value in values]
+    value = None
+    if hasattr(headers, "get"):
+        value = headers.get(name)
+        if value is None and hasattr(headers, "keys"):
+            lowered = name.lower()
+            for key in headers.keys():
+                if str(key).lower() == lowered:
+                    value = headers.get(key)
+                    break
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        return [str(item) for item in value]
+    return [str(value)]
+
+
+def _user_agent_digest(user_agent: str) -> bytes:
+    return hashlib.sha256(user_agent.encode("utf-8", "replace")).digest()
 
 
 def default_template_dirs() -> list[Path]:
@@ -280,25 +357,92 @@ class IpLogger:
         geo_timeout: float = 6.0,
         template_dirs: list[Path] | None = None,
         trusted_proxies: list[str] | None = None,
+        max_hits: int = DEFAULT_MAX_HITS,
+        max_pending_enrichment: int = DEFAULT_MAX_PENDING_ENRICHMENT,
+        view_ttl: float = DEFAULT_VIEW_TTL,
+        max_pending_views: int = DEFAULT_MAX_PENDING_VIEWS,
+        clock: Callable[[], float] | None = None,
     ):
         logger.debug("Init: IP Logger")
         self._geo_timeout = geo_timeout
         self._geo = geo or IP2LocationIO(api_key=api_key, timeout=geo_timeout)
         self._template_dirs = list(template_dirs or default_template_dirs())
         self._trusted_networks = _parse_networks(trusted_proxies)
+        self._max_hits = _positive_int("max_hits", max_hits)
+        self._max_pending_enrichment = _positive_int(
+            "max_pending_enrichment", max_pending_enrichment
+        )
+        self._view_ttl = _positive_float("view_ttl", view_ttl)
+        self._max_pending_views = _positive_int("max_pending_views", max_pending_views)
+        self._clock = clock or time.monotonic
+        self._lock = threading.RLock()
         self._runner: web.AppRunner | None = None
         self._server: asyncio.Server | None = None
         self._forwarder: PrivilegedForwarder | None = None
         self._on_hit: HitCallback | None = None
         self._on_state: Callable[[], None] | None = None
         self._tasks: set[asyncio.Task] = set()
+        self._enrich_tasks: set[asyncio.Task] = set()
+        self._closing = False
         self.port: int | None = None
         self.public_ip = ""
-        self.hits: list[dict[str, Any]] = []
-        self._beacon_token = secrets.token_urlsafe(6)
+        self.hits: deque[dict[str, Any]] = deque(maxlen=self._max_hits)
+        self._views: OrderedDict[str, ViewTicket] = OrderedDict()
+        self._stats: dict[str, int] = {}
+        self._reset_stats()
+        self._beacon_token = secrets.token_urlsafe(BEACON_TOKEN_BYTES)
         self._templates: list[SiteTemplate] = []
         self._template_index = 0
         self.refresh_templates()
+
+    def _reset_stats(self) -> None:
+        self._stats = {
+            "hits_recorded": 0,
+            "hits_evicted": 0,
+            "enrichment_scheduled": 0,
+            "enrichment_completed": 0,
+            "enrichment_dropped": 0,
+            "beacons_accepted": 0,
+            "beacons_rejected": 0,
+            "beacons_rejected_unknown": 0,
+            "beacons_rejected_expired": 0,
+            "beacons_rejected_context": 0,
+            "views_expired": 0,
+            "views_evicted": 0,
+        }
+
+    @property
+    def max_hits(self) -> int:
+        return self._max_hits
+
+    @property
+    def max_pending_enrichment(self) -> int:
+        return self._max_pending_enrichment
+
+    @property
+    def view_ttl(self) -> float:
+        return self._view_ttl
+
+    @property
+    def max_pending_views(self) -> int:
+        return self._max_pending_views
+
+    @property
+    def stats(self) -> dict[str, int]:
+        """Snapshot of retention, enrichment and beacon decisions."""
+        with self._lock:
+            snapshot = dict(self._stats)
+            snapshot.update(
+                {
+                    "hits_retained": len(self.hits),
+                    "max_hits": self._max_hits,
+                    "max_pending_enrichment": self._max_pending_enrichment,
+                    "enrichment_active": len(self._enrich_tasks),
+                    "views_pending": len(self._views),
+                    "max_pending_views": self._max_pending_views,
+                }
+            )
+            return snapshot
 
     @property
     def is_running(self) -> bool:
@@ -345,14 +489,17 @@ class IpLogger:
             self._notify_state()
         return ip
 
-    def _is_trusted_proxy(self, address: str) -> bool:
+    def _is_trusted_ip(self, ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
         if not self._trusted_networks:
             return False
+        return any(ip in network for network in self._trusted_networks)
+
+    def _is_trusted_proxy(self, address: str) -> bool:
         try:
             ip = ipaddress.ip_address((address or "").strip())
         except ValueError:
             return False
-        return any(ip in network for network in self._trusted_networks)
+        return self._is_trusted_ip(ip)
 
     def refresh_templates(self) -> list[SiteTemplate]:
         """Re-scan template folders, keeping the same site selected if possible."""
@@ -421,25 +568,117 @@ class IpLogger:
         except OSError:
             return "127.0.0.1"
 
-    def _resolve_client(self, request: web.Request) -> tuple[str, str]:
-        """Return ``(client_ip, source)`` without trusting spoofable headers.
+    def _resolve_client_details(
+        self, request: web.Request
+    ) -> tuple[str, str, dict[str, Any]]:
+        """Resolve the client address using a trusted-proxy chain algorithm.
 
-        The real TCP peer wins by default.  ``X-Forwarded-For``/``X-Real-IP``
-        are only honoured when the immediate peer is a configured trusted proxy
-        (or when the elevated forwarder already replaced the peer via the PROXY
-        protocol).
+        The immediate TCP peer is authoritative unless it belongs to a
+        configured trusted proxy network.  For a trusted peer,
+        ``X-Forwarded-For`` is walked right-to-left: each entry in a trusted
+        network is treated as another proxy hop and stripped, and the first
+        untrusted valid address is the client.  Spoofed values to the left of
+        the client are therefore ignored.  Malformed chains are rejected as a
+        whole rather than partially trusted.
+
+        ``X-Real-IP`` is only considered when no ``X-Forwarded-For`` header is
+        present.  It must be a single valid, untrusted address supplied by the
+        trusted proxy; repeated or comma-separated values are rejected.
         """
         remote = request.remote or "unknown"
-        if self._is_trusted_proxy(remote):
-            forwarded = request.headers.get("X-Forwarded-For", "")
-            if forwarded:
-                candidate = forwarded.split(",", 1)[0].strip()
-                if _is_ip(candidate):
-                    return candidate, "x-forwarded-for"
-            real_ip = request.headers.get("X-Real-IP", "")
-            if _is_ip(real_ip):
-                return real_ip, "x-real-ip"
-        return remote, "direct"
+        headers = request.headers
+        decision: dict[str, Any] = {
+            "peer": remote,
+            "peer_trusted": False,
+            "source": "direct",
+            "accepted_forwarded": False,
+            "reason": "peer_not_trusted",
+            "stripped_trusted_hops": 0,
+            "chain_length": 0,
+        }
+
+        if not self._is_trusted_proxy(remote):
+            decision["reason"] = (
+                "peer_not_trusted" if self._trusted_networks else "no_trusted_proxies"
+            )
+            return remote, "direct", decision
+
+        decision["peer_trusted"] = True
+        xff_values = _header_values(headers, "X-Forwarded-For")
+        if xff_values:
+            chain: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
+            valid = True
+            for raw in xff_values:
+                for part in raw.split(","):
+                    token = part.strip()
+                    if not token:
+                        valid = False
+                        break
+                    try:
+                        chain.append(ipaddress.ip_address(token))
+                    except ValueError:
+                        valid = False
+                        break
+                if not valid:
+                    break
+            decision["chain_length"] = len(chain)
+            if not valid or not chain:
+                decision["reason"] = "invalid_x_forwarded_for"
+                return remote, "direct", decision
+
+            stripped = 0
+            for hop in reversed(chain):
+                if self._is_trusted_ip(hop):
+                    stripped += 1
+                    continue
+                decision.update(
+                    {
+                        "source": "x-forwarded-for",
+                        "accepted_forwarded": True,
+                        "reason": "trusted_proxy_chain",
+                        "stripped_trusted_hops": stripped,
+                    }
+                )
+                return str(hop), "x-forwarded-for", decision
+
+            decision["reason"] = "all_forwarded_hops_trusted"
+            decision["stripped_trusted_hops"] = stripped
+            return remote, "direct", decision
+
+        real_values = _header_values(headers, "X-Real-IP")
+        if real_values:
+            decision["chain_length"] = len(real_values)
+            if len(real_values) != 1:
+                decision["reason"] = "multiple_x_real_ip_headers"
+                return remote, "direct", decision
+            token = real_values[0].strip()
+            if not token or "," in token:
+                decision["reason"] = "invalid_x_real_ip"
+                return remote, "direct", decision
+            try:
+                candidate = ipaddress.ip_address(token)
+            except ValueError:
+                decision["reason"] = "invalid_x_real_ip"
+                return remote, "direct", decision
+            if self._is_trusted_ip(candidate):
+                decision["reason"] = "x_real_ip_is_trusted_hop"
+                return remote, "direct", decision
+            decision.update(
+                {
+                    "source": "x-real-ip",
+                    "accepted_forwarded": True,
+                    "reason": "canonical_x_real_ip",
+                }
+            )
+            return str(candidate), "x-real-ip", decision
+
+        decision["reason"] = "no_forwarded_header"
+        return remote, "direct", decision
+
+    def _resolve_client(self, request: web.Request) -> tuple[str, str]:
+        """Return ``(client_ip, source)`` using the trusted-proxy chain policy."""
+        client_ip, source, _ = self._resolve_client_details(request)
+        return client_ip, source
 
     def _client_ip(self, request: web.Request) -> str:
         return self._resolve_client(request)[0]
@@ -481,7 +720,7 @@ class IpLogger:
 
         port_number = self._parse_port(port)
         self.refresh_templates()
-        self._beacon_token = secrets.token_urlsafe(6)
+        self._beacon_token = secrets.token_urlsafe(BEACON_TOKEN_BYTES)
         beacon_path = f"{BEACON_PREFIX}{self._beacon_token}/pixel.gif"
 
         app = web.Application()
@@ -533,7 +772,11 @@ class IpLogger:
         self._forwarder = forwarder
         self.port = port_number
         self.public_ip = ""
-        self.hits.clear()
+        self._closing = False
+        with self._lock:
+            self.hits.clear()
+            self._views.clear()
+            self._reset_stats()
         template = self.current_template
         logger.info(
             f"IP logger listening on port {port_number}"
@@ -545,9 +788,16 @@ class IpLogger:
             "template": template.label if template else "",
             "elevated": elevated,
             "beacon": beacon_path,
+            "limits": {
+                "max_hits": self._max_hits,
+                "max_pending_enrichment": self._max_pending_enrichment,
+                "max_pending_views": self._max_pending_views,
+                "view_ttl": self._view_ttl,
+            },
         }
 
     async def stop(self) -> None:
+        self._closing = True
         runner = self._runner
         server = self._server
         forwarder = self._forwarder
@@ -561,17 +811,91 @@ class IpLogger:
             server.close()
             await server.wait_closed()
 
-        tasks = list(self._tasks)
-        for task in tasks:
-            task.cancel()
-        if tasks:
+        for _ in range(2):
+            tasks = list(set(self._enrich_tasks) | set(self._tasks))
+            if not tasks:
+                break
+            for task in tasks:
+                task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+        self._enrich_tasks.clear()
+        self._tasks.clear()
+        with self._lock:
+            self._views.clear()
         if forwarder is not None:
             await forwarder.stop()
         if runner is not None:
             await runner.cleanup()
 
+    def _purge_expired_views_locked(self, now: float) -> None:
+        while self._views:
+            view_id, ticket = next(iter(self._views.items()))
+            if ticket.expires_at > now:
+                break
+            self._views.pop(view_id, None)
+            self._stats["views_expired"] += 1
+
+    def _register_view(self, view_id: str, client_ip: str, user_agent: str) -> None:
+        ticket = ViewTicket(
+            expires_at=self._clock() + self._view_ttl,
+            client_ip=client_ip,
+            user_agent_digest=_user_agent_digest(user_agent),
+        )
+        with self._lock:
+            now = self._clock()
+            self._purge_expired_views_locked(now)
+            while len(self._views) >= self._max_pending_views:
+                self._views.popitem(last=False)
+                self._stats["views_evicted"] += 1
+            self._views[view_id] = ticket
+
+    def _bind_view_hit(self, view_id: str, hit: dict[str, Any]) -> None:
+        with self._lock:
+            ticket = self._views.get(view_id)
+            if ticket is not None:
+                ticket.hit = hit
+
+    def _consume_view_ticket(
+        self, view_id: str, request: web.Request
+    ) -> tuple[ViewTicket | None, str]:
+        if not view_id or len(view_id) > MAX_VIEW_ID_LENGTH:
+            with self._lock:
+                self._stats["beacons_rejected"] += 1
+                self._stats["beacons_rejected_unknown"] += 1
+            return None, "unknown"
+
+        client_ip, _, _ = self._resolve_client_details(request)
+        user_agent = request.headers.get("User-Agent", "")
+        digest = _user_agent_digest(user_agent)
+        now = self._clock()
+        with self._lock:
+            ticket = self._views.get(view_id)
+            if ticket is not None and ticket.expires_at <= now:
+                self._views.pop(view_id, None)
+                self._stats["views_expired"] += 1
+                self._stats["beacons_rejected"] += 1
+                self._stats["beacons_rejected_expired"] += 1
+                return None, "expired"
+            self._purge_expired_views_locked(now)
+            ticket = self._views.get(view_id)
+            if ticket is None:
+                self._stats["beacons_rejected"] += 1
+                self._stats["beacons_rejected_unknown"] += 1
+                return None, "unknown"
+            if not (
+                secrets.compare_digest(ticket.client_ip, client_ip)
+                and secrets.compare_digest(ticket.user_agent_digest, digest)
+            ):
+                self._stats["beacons_rejected"] += 1
+                self._stats["beacons_rejected_context"] += 1
+                return None, "context_mismatch"
+            self._views.pop(view_id, None)
+            self._stats["beacons_accepted"] += 1
+            return ticket, "accepted"
+
     async def _handle_page(self, request: web.Request) -> web.Response:
+        if request.path.startswith(BEACON_PREFIX):
+            return web.Response(status=404, text="Not found")
         template = self.current_template
         path = request.path.lstrip("/")
         target: Path | None = None
@@ -597,8 +921,11 @@ class IpLogger:
         if not is_page:
             return web.FileResponse(target, headers={"Cache-Control": "no-store"})
 
-        view_id = secrets.token_urlsafe(8)
-        self._record_hit(request, view_id=view_id, page_path="/" + path)
+        view_id = secrets.token_urlsafe(VIEW_ID_BYTES)
+        client_ip, _, _ = self._resolve_client_details(request)
+        self._register_view(view_id, client_ip, request.headers.get("User-Agent", ""))
+        hit = self._record_hit(request, view_id=view_id, page_path="/" + path)
+        self._bind_view_hit(view_id, hit)
         try:
             source = target.read_text(encoding="utf-8") if target else FALLBACK_HTML
         except OSError:
@@ -612,22 +939,14 @@ class IpLogger:
 
     async def _handle_beacon(self, request: web.Request) -> web.Response:
         view_id = request.query.get("v", "")
-        meta = self._decode_meta(request.query.get("e", ""))
-        hit: dict[str, Any] | None = None
-        if view_id:
-            hit = next(
-                (
-                    item
-                    for item in reversed(self.hits[-100:])
-                    if item.get("view_id") == view_id
-                ),
-                None,
-            )
-        if hit is not None:
-            hit.update(meta)
-            self._notify(hit)
-        else:
-            self._record_hit(request, view_id=view_id, extras=meta)
+        ticket, _reason = self._consume_view_ticket(view_id, request)
+        if ticket is not None:
+            meta = self._decode_meta(request.query.get("e", ""))
+            hit = ticket.hit
+            if hit is not None:
+                with self._lock:
+                    hit.update(meta)
+                self._notify(hit)
         return web.Response(
             body=PIXEL,
             content_type="image/gif",
@@ -641,11 +960,12 @@ class IpLogger:
         page_path: str = "",
         extras: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        client_ip, ip_source = self._resolve_client(request)
+        client_ip, ip_source, trust = self._resolve_client_details(request)
         hit: dict[str, Any] = {
             "time": datetime.now(UTC).isoformat(timespec="seconds"),
             "ip": client_ip,
             "ip_source": ip_source,
+            "ip_trust": trust,
             "method": request.method,
             "path": page_path or request.path,
             "page_path": page_path or request.path,
@@ -660,13 +980,53 @@ class IpLogger:
         }
         if extras:
             hit.update(extras)
-        self.hits.append(hit)
+        with self._lock:
+            if len(self.hits) >= self._max_hits:
+                self._stats["hits_evicted"] += 1
+            self.hits.append(hit)
+            self._stats["hits_recorded"] += 1
+        self._notify(hit)
+        self._schedule_enrichment(hit)
+        return hit
+
+    def _mark_geo_dropped(self, hit: dict[str, Any], note: str) -> None:
+        with self._lock:
+            self._stats["enrichment_dropped"] += 1
+            hit["geo_status"] = "SKIPPED"
+            hit["geo_note"] = note
+            hit["geo_dropped"] = True
         self._notify(hit)
 
+    def _schedule_enrichment(self, hit: dict[str, Any]) -> None:
+        if self._closing:
+            self._mark_geo_dropped(hit, "Geolocation skipped: logger stopping")
+            return
+        if len(self._enrich_tasks) >= self._max_pending_enrichment:
+            self._mark_geo_dropped(hit, GEO_BACKPRESSURE_NOTE)
+            return
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            self._mark_geo_dropped(hit, "Geolocation skipped: no running loop")
+            return
         task = asyncio.create_task(self._enrich(hit))
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
-        return hit
+        self._enrich_tasks.add(task)
+        task.add_done_callback(self._on_enrich_done)
+        with self._lock:
+            self._stats["enrichment_scheduled"] += 1
+
+    def _on_enrich_done(self, task: asyncio.Task) -> None:
+        self._enrich_tasks.discard(task)
+        if task.cancelled():
+            return
+        try:
+            exc = task.exception()
+        except asyncio.CancelledError:
+            return
+        if exc is not None:
+            logger.debug(f"IP logger enrichment failed: {type(exc).__name__}")
+        with self._lock:
+            self._stats["enrichment_completed"] += 1
 
     async def _enrich(self, hit: dict[str, Any]) -> None:
         try:
@@ -678,16 +1038,20 @@ class IpLogger:
         if not isinstance(geo, dict):
             geo = {}
 
-        hit["location"] = ", ".join(
-            str(geo[key]) for key in ("city", "region", "country") if geo.get(key)
-        )
-        hit["lat"] = _as_float(geo.get("lat", geo.get("latitude")))
-        hit["lng"] = _as_float(geo.get("lon", geo.get("longitude")))
-        hit["isp"] = geo.get("isp", "")
-        hit["asn"] = geo.get("asn", "")
-        hit["geo_status"] = geo.get("status", "")
+        updates: dict[str, Any] = {
+            "location": ", ".join(
+                str(geo[key]) for key in ("city", "region", "country") if geo.get(key)
+            ),
+            "lat": _as_float(geo.get("lat", geo.get("latitude"))),
+            "lng": _as_float(geo.get("lon", geo.get("longitude"))),
+            "isp": geo.get("isp", ""),
+            "asn": geo.get("asn", ""),
+            "geo_status": geo.get("status", ""),
+        }
         if geo.get("note"):
-            hit["geo_note"] = str(geo["note"])[:200]
+            updates["geo_note"] = str(geo["note"])[:200]
+        with self._lock:
+            hit.update(updates)
         self._notify(hit)
 
     def _notify(self, hit: dict[str, Any]) -> None:

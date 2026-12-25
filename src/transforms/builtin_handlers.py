@@ -3370,7 +3370,10 @@ async def _transform_geo_shadow_search(content, modules):
     ratio = float(ratio_match.group(1))
     bearing = float(bearing_match.group(1))
     when = datetime.now(UTC)
-    results = engine.shadow_search(ratio, bearing, when)
+    try:
+        results = engine.shadow_search(ratio, bearing, when)
+    except ValueError as exc:
+        return TransformResult(content=f"Shadow search input error: {exc}")
     params = {"ratio": ratio, "bearing": bearing, "time": when.isoformat()}
     return _parse_geo_shadow_search(results, params)
 

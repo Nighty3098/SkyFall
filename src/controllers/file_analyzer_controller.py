@@ -84,9 +84,15 @@ class FileAnalyzeController:
                 self.ui.metadataMapView.hide()
 
         if self.ui.fileStringsCheck.isChecked():
+            from src.modules.file_analyzer import FileSizeLimitError
+
             self.ui.stringsFileDebug.setPlainText(info("Loading..."))
-            strings_result = await self.file_analyzer.get_strings(path)
-            self.ui.stringsFileDebug.setPlainText("\n".join(strings_result))
+            try:
+                strings_result = await self.file_analyzer.get_strings(path)
+            except FileSizeLimitError as exc:
+                self.ui.stringsFileDebug.setPlainText(info(str(exc)))
+            else:
+                self.ui.stringsFileDebug.setPlainText("\n".join(strings_result))
 
         if self.ui.fileVirustotalCheck.isChecked():
             self.ui.virustotalFileDebug.setPlainText(info("Loading..."))

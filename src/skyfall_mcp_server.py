@@ -396,16 +396,11 @@ def _tg_credentials() -> tuple[str, str]:
 def _make_tg_osint(log_callback):
     from src.modules.tg_osint import TgOSINT
 
-    from src.modules.tg.session import default_data_dir, default_session_dir
-
     api_id, api_hash = _tg_credentials()
     proxy = _default_proxy()
-    session_path = default_session_dir()
-    data_path = (
-        Path(str(current["path"])) / "telegram"
-        if (current := case_registry.get_current_case())
-        else default_data_dir()
-    )
+    session_path = Path.home() / ".skyfall" / "data"
+    current = case_registry.get_current_case()
+    data_path = Path(str(current["path"])) / "telegram" if current else session_path
     data_path.mkdir(parents=True, exist_ok=True)
     return TgOSINT(
         {
@@ -3043,9 +3038,7 @@ def _tg_downloader_config(
     max_requests: int,
     pause_duration: int,
 ) -> dict:
-    from src.modules.tg.session import default_data_dir, default_session_dir
-
-    target = Path(path or (default_data_dir() / "telegram"))
+    target = Path(path or (Path.home() / ".skyfall" / "data" / "telegram"))
     target = target.expanduser().resolve()
     target.mkdir(parents=True, exist_ok=True)
     api_id, api_hash = _tg_credentials()
@@ -3055,7 +3048,7 @@ def _tg_downloader_config(
         "api_hash": api_hash,
         "channel": str(channel or "").strip().lstrip("@"),
         "path": str(target),
-        "session_path": str(default_session_dir()),
+        "session_path": str(target),
         "collect_members": bool(collect_members),
         "collect_links": bool(collect_links),
         "download_media": bool(download_media),

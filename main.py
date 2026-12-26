@@ -422,10 +422,7 @@ class MainWindow(QMainWindow):
         self.proxy = Proxy(self.ui, settings=self.settings)
         from pathlib import Path
 
-        from src.modules.tg.session import default_session_dir
-
         tg_data_path = str(Path.home() / ".skyfall" / "data")
-        tg_session_dir = str(default_session_dir())
         tg_case_path = (
             self.case_manager.get_tg_dir()
             if self.case_manager.current_case_path
@@ -460,7 +457,7 @@ class MainWindow(QMainWindow):
                 "api_id": self.ui.tgApiKeyEdit.text(),
                 "api_hash": self.ui.telegramApiHashEdit.text(),
                 "path": tg_case_path,
-                "session_path": tg_session_dir,
+                "session_path": tg_data_path,
                 "use_proxy": bool(self.proxy.get_proxy_url()),
                 "proxy_list": self.proxy.get_proxy_url() or "",
             }
@@ -471,7 +468,7 @@ class MainWindow(QMainWindow):
                 "api_hash": self.ui.telegramApiHashEdit.text(),
                 "channel": "",
                 "path": tg_case_path,
-                "session_path": tg_session_dir,
+                "session_path": tg_data_path,
                 "proxy_list": self.proxy.get_proxy_url() or "",
             }
         )
@@ -801,9 +798,6 @@ class MainWindow(QMainWindow):
         asyncio.ensure_future(self.wifiMapController.show_world())
         setup_ip_logger_connectors(self.ipLoggerController)
         setup_tg_connectors(self.tgOsintController)
-        from src.controllers.tg_login_controller import setup_tg_login_connectors
-
-        setup_tg_login_connectors(self.ui, self.tgOSINT, self.proxy)
         setup_camera_inventory_connectors(self.cameraInventoryController)
         asyncio.ensure_future(self.cameraInventoryController.load_from_url())
         setup_blockchain_connectors(self.blockchainController)

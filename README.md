@@ -77,7 +77,7 @@ Invoke-RestMethod -Uri "https://raw.githubusercontent.com/Nighty3098/SkyFall/mai
 | **WI-FI map**         | A map showing access points with the option to upload a WiGLE CSV/JSON/SQLite database; common variations in column names are supported                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | **Search4Faces**      | Reverse face search (VK photos)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **Dorking**           | ~7,900 Google dorks in 14 categories via DuckDuckGo or a local SearXNG                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| **Graph**             | 28 entity types, 30 relation types, drag-and-drop palette, type-specific circular nodes with image previews, Shift-drag connections, dotted canvas, Fit View, transforms that enrich nodes via the modules above (incl. Reddit OSINT, merged username, leaks, archive, geo, Shodan, MAC geolocation/vendor), **custom transform plugins from `~/.skyfall/transforms`**, agent-friendly build via MCP (dedup + auto-placement), shortest path / centrality / community detection, JSON + image export                                                                                                                                                                            |
+| **Graph**             | 28 entity types, 30 relation types, drag-and-drop palette, colour-coded entity cards, dotted canvas, Fit View, transforms that enrich nodes via the modules above (incl. Reddit OSINT, merged username, leaks, archive, geo, Shodan, MAC geolocation/vendor), **custom transform plugins from `~/.skyfall/transforms`**, agent-friendly build via MCP (dedup + auto-placement), shortest path / centrality / community detection, JSON + image export                                                                                                                                                                            |
 | **MCP**               | 184 tools over stdio/SSE so AI agents can drive the modules, including Shodan, camera inventory, Telegram OSINT/analyzer/downloader, IP Logger, proxy/download controls, metadata cleaning, graph transforms, cases and settings; bearer-token auth (always required) and a token-protected graph bridge on `127.0.0.1:9878`                                                                                                                                                                                                                                                                                                                           |
 | **Cases**             | Investigation workspace under `~/.skyfall/cases/` with `case.json` manifests, per-case SQLite storage (`case.db`: runs, results, evidence, notes, events, FTS5 search), automatic per-module Markdown autosave, recent-cases menu, per-case graph snapshots and Telegram storage, plus shared GUI/MCP case tools and zip export                                                                                                                                                                                                                                                                                                  |
 
@@ -217,11 +217,14 @@ python3 main.py -d
 
 ## `TELEGRAM SESSION`
 
-Set the Telegram API ID and Hash in Settings, then open the Telegram tab and
-select **Sign in to Telegram**. The phone code and optional two-step password are
-entered in a separate window. SkyFall stores the Telethon session at
-`~/.skyfall/tg_session.session`; the Telegram tab, downloader, analyzer, and
-Telegram graph transforms all reuse it.
+Before using the Telegram downloader/analyzer, authorize a Telethon session
+(`tg_session.session`):
+
+```bash
+
+python3 setup_telegram.py
+
+```
 
 ## `CONNECT MCP TO OPENCODE`
 

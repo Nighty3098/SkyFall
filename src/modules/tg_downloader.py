@@ -38,12 +38,6 @@ from src.modules.tg.db import (
 )
 from src.modules.tg.extractors import extract_links, get_link_type
 from src.modules.tg.proxy import get_working_proxy, load_proxies, parse_proxies_text
-from src.modules.tg.session import (
-    SESSION_NAME,
-    ensure_session_dir,
-    resolve_session_dir,
-    session_file_path,
-)
 from src.modules.tg.session_manager import get_random_session, load_multi_acc_sessions
 from src.modules.tg.state import CollectorState
 from src.modules.tg.throttler import handle_flood_wait, safe_sleep
@@ -54,6 +48,7 @@ LONG_BREAK_DURATION = 60
 MAX_CONSECUTIVE_REQUESTS = 100
 MEMBER_DELAY = 3
 REPLY_DELAY = 1
+SESSION_NAME = "tg_session.session"
 
 
 class TgDownloader:
@@ -73,7 +68,7 @@ class TgDownloader:
         self.api_hash = config.get("api_hash")
         self.channel_name = config.get("channel")
         self.path = config.get("path")
-        self.session_path = resolve_session_dir(config)
+        self.session_path = config.get("session_path") or self.path
         self.collect_members = config.get("collect_members", True)
         self.collect_links = config.get("collect_links", True)
         self.download_media = config.get("download_media", True)
@@ -113,7 +108,7 @@ class TgDownloader:
         logger.info("Starting data collection...")
 
         provided_api_id, provided_api_hash = self._get_env_creds()
-        session_path = session_file_path(ensure_session_dir(self.session_path))
+        session_path = os.path.join(os.path.abspath(self.session_path), SESSION_NAME)
         logger.debug("run: path={}, session_path={}", self.path, session_path)
         logger.debug("run: channel_name={}", self.channel_name)
 
@@ -437,7 +432,7 @@ class TgDownloader:
         self.state.reset()
 
         provided_api_id, provided_api_hash = self._get_env_creds()
-        session_path = session_file_path(ensure_session_dir(self.session_path))
+        session_path = os.path.join(os.path.abspath(self.session_path), SESSION_NAME)
         logger.debug(
             "download_avatars: path={}, session_path={}", self.path, session_path
         )

@@ -84,7 +84,7 @@ python3 main.py -d
 
 **Development:** `./check.sh` (lint), `./format.sh` (autoformat).
 
-**Telegram:** for the downloader to work, you must first authorize a session via `setup_telegram.py` (creates `tg_session.session`).
+**Telegram:** set the API ID/Hash in Settings, then use **Sign in to Telegram** in the Telegram tab. The phone code and optional two-step password are entered in a separate window. The shared Telethon session is stored at `~/.skyfall/tg_session.session` and reused by Telegram OSINT, the downloader, analyzer, and graph transforms.
 
 ---
 
@@ -165,6 +165,8 @@ Additionally (`src/ui/layout_polish.py`):
 ### Telegram Downloader
 
 Collecting data from a Telegram channel/group via MTProto (the Telethon library) into the SQLite `SkyFall_TG.db`.
+
+The **Sign in to Telegram** button opens the interactive phone-code login dialog. Its shared `~/.skyfall/tg_session.session` session is used by this downloader and the other Telegram features; case-specific post/media databases remain in the selected case folder.
 
 **Fields and elements:**
 
@@ -567,6 +569,7 @@ Nodes render as cards with an entity-coloured header band, symbol chip, and type
 - **Statistics panel** — the right sidebar keeps a live **Graph Statistics** breakdown: total nodes, edges and evidence, visible/selected/isolated node counts, plus per-entity-type and per-relationship-type tallies with shares. It updates automatically after every canvas change; the same counters are exposed to agents through `skyfall_graph_summary`.
 - **Transient canvas HUD** — status, transform progress, undo/redo and filter feedback are painted over the viewport instead of creating a `QStatusBar`, so the canvas layout never shifts.
 - **Photo nodes** — a gallery of thumbnails from files/URLs (with caching and a `+N` badge).
+- **Telegram graph cards** — channels, groups, profiles, authors, referrals, photos, videos, video notes, raw image documents, sticker packs and observed message-ID gaps each have a dedicated color, symbol and label. Channel transforms include linked discussion groups, Telegram-recommended channels, public author signatures, bot referral links, attributed forward sources, media, sticker/emoji sets and message-ID gaps; group cards list admins visible to the signed-in account. Gaps are observations, not proof of deleted posts.
 - **Geolocation nodes** — a built-in map (OpenStreetMap tiles, zoom 5–18, marker, Ctrl+wheel to zoom).
 - Context menu: edit node/edge, edge style, attach evidence, color, delete; **Analysis** — shortest path (by click), degree centrality (node scaling + top-5), community detection (greedy modularity).
 - **Searchable transforms** — `⚡ Transforms → Search Transforms…` or `Ctrl+T` opens a filterable transform picker with descriptions. A transform can run on one node or on a common subset of the current multi-selection; result nodes are selected and grouped into one undo step.
@@ -593,6 +596,7 @@ Nodes render as cards with an entity-coloured header band, symbol chip, and type
   - **Nameserver** → DNS records, IP resolution, WHOIS, web search;
   - **Phrase** → web search, Shodan search, Infostealer/Leaks;
   - **Passport / Crypto / Custom** → web search (Custom also exposes **Telegram Lookup**, **Telegram ID → Username**, **Check Telegram Bot Token**, inverse Shadow Search from sun/shadow ratio and bearing, **Shodan Search** and **Shodan Exploits**).
+  - **Telegram Profile** → public account fields and web search; private phone-number resolution and call-based IP collection are not included.
 - **Custom transforms** — plugins are loaded automatically from `~/.skyfall/transforms/*.py`; see [Custom Graph Transforms](#custom-graph-transforms) below.
 - Persistence: JSON (`to_dict`/`from_dict`, `save_to_json`/`load_from_json`).
 

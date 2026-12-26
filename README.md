@@ -217,14 +217,11 @@ python3 main.py -d
 
 ## `TELEGRAM SESSION`
 
-Before using the Telegram downloader/analyzer, authorize a Telethon session
-(`tg_session.session`):
-
-```bash
-
-python3 setup_telegram.py
-
-```
+Set the Telegram API ID and Hash in Settings, then open the Telegram tab and
+select **Sign in to Telegram**. The phone code and optional two-step password are
+entered in a separate window. SkyFall stores the Telethon session at
+`~/.skyfall/tg_session.session`; the Telegram tab, downloader, analyzer, and
+Telegram graph transforms all reuse it.
 
 ## `CONNECT MCP TO OPENCODE`
 

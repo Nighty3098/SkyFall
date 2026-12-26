@@ -50,6 +50,26 @@ class GraphNodeCardsTest(unittest.TestCase):
 
         self.assertEqual(rendered.pixelColor(10, 10).alpha(), 0)
 
+    def test_empty_node_has_no_entity_type_caption(self):
+        rendered = self._render(NodeItem(title="192.0.2.1", entity_type="IP"))
+
+        self.assertEqual(rendered.pixelColor(80, 105).alpha(), 0)
+
+    def test_content_preview_replaces_caption_and_expands_when_selected(self):
+        node = NodeItem(title="192.0.2.1", entity_type="IP")
+        node.content = "Address: 192.0.2.1\nASN: AS64500\nRegion: Example"
+
+        preview = self._render(node)
+        node.setSelected(True)
+        expanded_preview = self._render(node)
+
+        self.assertGreater(preview.pixelColor(80, 108).alpha(), 0)
+        self.assertNotEqual(
+            preview.copy(10, 98, 140, 22),
+            expanded_preview.copy(10, 98, 140, 22),
+        )
+        self.assertIn("Region: Example", node.toolTip())
+
     def test_selected_node_gets_a_thin_accent_ring(self):
         node = NodeItem(title="Alice", entity_type="Person")
         node.setSelected(True)
@@ -57,6 +77,15 @@ class GraphNodeCardsTest(unittest.TestCase):
         rendered = self._render(node)
 
         self.assertEqual(rendered.pixelColor(41, 38).name(), "#f0a52b")
+
+    def test_selected_node_has_no_resize_or_connection_handles(self):
+        node = NodeItem(title="Alice", entity_type="Person")
+        node.setSelected(True)
+
+        rendered = self._render(node)
+
+        self.assertEqual(rendered.pixelColor(0, 60).alpha(), 0)
+        self.assertEqual(rendered.pixelColor(156, 116).alpha(), 0)
 
     def test_sticker_set_has_a_distinct_visual_preview(self):
         sticker = NodeItem(title="cute_pack", entity_type="Telegram Sticker Set")

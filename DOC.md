@@ -557,11 +557,11 @@ Aliases map Maltego-style names onto these types (for example `url`/`uri`→`URL
 
 Edge styles: `normal` (solid), `dashed` (dotted), `bold` (thickened). Edges are cubic Bezier curves with an arrow. A relation-type chip is shown while the edge is hovered or selected, and a user label is always shown. Common relationship aliases (`employed_by`, `lives in`, `subdomain`, `has_port`, `ssl`, `aka`, `redirected_to`, …) are normalised to the canonical vocabulary.
 
-Nodes render as cards with an entity-coloured header band, symbol chip, and type caption; ports stay subtle until the node is hovered. The canvas paints a dotted grid, and an empty graph shows a short "how to start" hint.
+Nodes use type-coloured circular icons with a short title and a compact preview of their content when available; the entity type is communicated by the icon and colour instead of a repeated caption. Selecting or hovering a node reveals another content line, and the tooltip retains the full content. Image evidence is cropped into a circular preview. The selected node gets a thin accent ring, and connection handles are not shown. The canvas paints a dotted grid, and an empty graph shows a short "how to start" hint.
 
 ### Canvas Capabilities
 
-- Nodes: move, resize (corner handle), drag ports to create edges, double-click — edit dialog.
+- Nodes: drag to move; hold **Shift** and drag from one node icon to another to connect. Edges attach to the circular icon boundary from any direction. Double-click to edit; nodes are not resizable.
 - **Quick add** — double-click empty canvas (or `Add Node…` in the context menu) to open the full node editor at that position. Dropping an entity from the palette also selects the new node ready for editing.
 - **Clipboard** — `Ctrl+C` / `Ctrl+X` / `Ctrl+V` copy, cut and paste nodes together with their internal edges; `Ctrl+D` duplicates the selection with a small offset. Every operation is a single undo step.
 - **Selection toolkit** — context menu → `Select`: connected nodes, same entity type, invert selection, select all. Multi-selection supports align (6 edges/centres), distribute horizontally/vertically and connect in sequence or all pairs. `Shift+F` frames only the selected nodes.
@@ -571,6 +571,7 @@ Nodes render as cards with an entity-coloured header band, symbol chip, and type
 - **Photo nodes** — a gallery of thumbnails from files/URLs (with caching and a `+N` badge).
 - **Telegram graph cards** — channels, groups, profiles, authors, referrals, photos, videos, video notes, raw image documents, sticker packs and observed message-ID gaps each have a dedicated color, symbol and label. Channel transforms include linked discussion groups, Telegram-recommended channels, public author signatures, bot referral links, attributed forward sources, media, sticker/emoji sets and message-ID gaps; group cards list admins visible to the signed-in account. Gaps are observations, not proof of deleted posts.
 - **Geolocation nodes** — a built-in map (OpenStreetMap tiles, zoom 5–18, marker, Ctrl+wheel to zoom).
+- **Open submenu** — right-click a geolocation to open its coordinates or place name in Google Maps, Yandex Maps, 2GIS, OpenStreetMap or Bing Maps. Local image and document evidence can be opened with the system's associated application.
 - Context menu: edit node/edge, edge style, attach evidence, color, delete; **Analysis** — shortest path (by click), degree centrality (node scaling + top-5), community detection (greedy modularity).
 - **Searchable transforms** — `⚡ Transforms → Search Transforms…` or `Ctrl+T` opens a filterable transform picker with descriptions. A transform can run on one node or on a common subset of the current multi-selection; result nodes are selected and grouped into one undo step.
 - **⚡ Transforms** (graph enrichment, `graph_transform_controller`): child result nodes are built from a node and arranged in an arc:

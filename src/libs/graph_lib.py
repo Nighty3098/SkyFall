@@ -1387,7 +1387,9 @@ class NodeItem(QGraphicsItem):
         return self._height
 
     def _paint_node_icon(self, painter, icon_rect, images):
-        color = QColor(ENTITY_COLORS[self.entity_type])
+        colors = _theme_colors()
+        color = QColor(self.color or ENTITY_COLORS[self.entity_type])
+        neutral = QColor(colors["card_bg"])
         center = icon_rect.center()
 
         if images:
@@ -1415,6 +1417,10 @@ class NodeItem(QGraphicsItem):
                 )
             return
 
+        painter.setBrush(QBrush(neutral))
+        painter.setPen(QPen(color, 2.5))
+        painter.drawEllipse(icon_rect.adjusted(1.5, 1.5, -1.5, -1.5))
+
         if self.entity_type == "Geolocation":
             coords = _resolve_coordinates(self)
             map_pix = None
@@ -1439,6 +1445,9 @@ class NodeItem(QGraphicsItem):
                 self._draw_scaled_pixmap(painter, map_pix, map_rect)
                 painter.restore()
                 painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(QPen(color, 2.5))
+                painter.drawEllipse(map_rect)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.setPen(QPen(QColor("#ffffff"), 2))
                 painter.drawEllipse(center, 6, 6)
                 painter.setBrush(QBrush(QColor("#e74c3c")))
@@ -1446,25 +1455,20 @@ class NodeItem(QGraphicsItem):
                 painter.drawEllipse(center, 4, 4)
                 return
 
-            painter.setBrush(QBrush(color))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(center, 32, 32)
             pin = QPainterPath()
             pin.addEllipse(QPointF(center.x(), center.y() - 4), 10, 10)
             pin.moveTo(center.x() - 7, center.y() + 3)
             pin.lineTo(center.x() + 7, center.y() + 3)
             pin.lineTo(center.x(), center.y() + 22)
             pin.closeSubpath()
-            painter.setBrush(QBrush(QColor("#ffffff")))
+            painter.setBrush(QBrush(color))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.drawPath(pin)
-            painter.setBrush(QBrush(color))
+            painter.setBrush(QBrush(neutral))
             painter.drawEllipse(QPointF(center.x(), center.y() - 4), 3, 3)
         elif self.entity_type == "Telegram Video":
             painter.setBrush(QBrush(color))
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(center, 32, 32)
-            painter.setBrush(QBrush(QColor("#ffffff")))
             painter.drawPolygon(
                 QPolygonF(
                     [
@@ -1475,49 +1479,25 @@ class NodeItem(QGraphicsItem):
                 )
             )
         elif self.entity_type == "Telegram Circle":
-            painter.setBrush(QBrush(color))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(center, 32, 32)
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor("#ffffff"), 3))
+            painter.setPen(QPen(color, 2.5))
             painter.drawEllipse(center, 19, 19)
-            painter.setPen(QPen(QColor("#ffffff")))
+            painter.setPen(QPen(colors["card_title"]))
             painter.setFont(_ui_font(18, bold=True))
-            painter.drawText(icon_rect, Qt.AlignmentFlag.AlignCenter, self.symbol())
-        elif self.entity_type in IDENTITY_ENTITY_TYPES:
-            painter.setBrush(QBrush(color))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(center, 32, 32)
-            painter.setPen(QPen(QColor("#ffffff")))
-            painter.setFont(_ui_font(24, bold=True))
-            painter.drawText(icon_rect, Qt.AlignmentFlag.AlignCenter, self.symbol())
-        elif self.entity_type in GROUP_ENTITY_TYPES:
-            painter.setBrush(QBrush(color))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(center, 32, 32)
-            painter.setPen(QPen(QColor("#ffffff")))
-            painter.setFont(_ui_font(23, bold=True))
-            painter.drawText(icon_rect, Qt.AlignmentFlag.AlignCenter, self.symbol())
-        elif self.entity_type in TECHNICAL_ENTITY_TYPES:
-            painter.setBrush(QBrush(color))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(center, 32, 32)
-            painter.setPen(QPen(QColor("#ffffff")))
-            painter.setFont(_ui_font(18, bold=True))
-            painter.drawText(icon_rect, Qt.AlignmentFlag.AlignCenter, self.symbol())
-        elif self.entity_type in MEDIA_ENTITY_TYPES:
-            painter.setBrush(QBrush(color))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(center, 32, 32)
-            painter.setPen(QPen(QColor("#ffffff")))
-            painter.setFont(_ui_font(23, bold=True))
             painter.drawText(icon_rect, Qt.AlignmentFlag.AlignCenter, self.symbol())
         else:
-            painter.setBrush(QBrush(color))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(center, 32, 32)
-            painter.setPen(QPen(QColor("#ffffff")))
-            painter.setFont(_ui_font(22, bold=True))
+            symbol_size = (
+                24
+                if self.entity_type in IDENTITY_ENTITY_TYPES
+                else 23
+                if self.entity_type in GROUP_ENTITY_TYPES
+                or self.entity_type in MEDIA_ENTITY_TYPES
+                else 18
+                if self.entity_type in TECHNICAL_ENTITY_TYPES
+                else 22
+            )
+            painter.setPen(QPen(colors["card_title"]))
+            painter.setFont(_ui_font(symbol_size, bold=True))
             painter.drawText(icon_rect, Qt.AlignmentFlag.AlignCenter, self.symbol())
 
     def boundingRect(self):

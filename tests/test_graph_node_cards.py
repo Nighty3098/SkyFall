@@ -9,7 +9,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtGui import QImage, QPainter  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from src.libs.graph_lib import ENTITY_COLORS, ENTITY_NAMES, NodeItem  # noqa: E402
+from src.libs.graph_lib import (  # noqa: E402
+    ENTITY_COLORS,
+    ENTITY_NAMES,
+    NodeItem,
+    _theme_colors,
+)
 
 _app = QApplication.instance() or QApplication([])
 
@@ -87,6 +92,15 @@ class GraphNodeCardsTest(unittest.TestCase):
         self.assertEqual(rendered.pixelColor(0, 60).alpha(), 0)
         self.assertEqual(rendered.pixelColor(156, 116).alpha(), 0)
 
+    def test_node_icon_uses_neutral_fill_and_entity_color_outline(self):
+        rendered = self._render(NodeItem(title="example.com", entity_type="Domain"))
+
+        self.assertEqual(
+            rendered.pixelColor(53, 38).name(),
+            _theme_colors()["card_bg"].name(),
+        )
+        self.assertEqual(rendered.pixelColor(80, 5).name(), ENTITY_COLORS["Domain"])
+
     def test_sticker_set_has_a_distinct_visual_preview(self):
         sticker = NodeItem(title="cute_pack", entity_type="Telegram Sticker Set")
         sticker.content = "kind: sticker\nchannel: example"
@@ -97,7 +111,7 @@ class GraphNodeCardsTest(unittest.TestCase):
         generic_card = self._render(generic)
 
         self.assertEqual(
-            sticker_card.pixelColor(68, 52).name(),
+            sticker_card.pixelColor(80, 5).name(),
             ENTITY_COLORS["Telegram Sticker Set"],
         )
         self.assertNotEqual(

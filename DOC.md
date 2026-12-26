@@ -557,7 +557,7 @@ Aliases map Maltego-style names onto these types (for example `url`/`uri`→`URL
 
 Edge styles: `normal` (solid), `dashed` (dotted), `bold` (thickened). Edges are cubic Bezier curves with an arrow. A relation-type chip is shown while the edge is hovered or selected, and a user label is always shown. Common relationship aliases (`employed_by`, `lives in`, `subdomain`, `has_port`, `ssl`, `aka`, `redirected_to`, …) are normalised to the canonical vocabulary.
 
-Nodes use type-coloured circular icons with a short title and a compact preview of their content when available; the entity type is communicated by the icon and colour instead of a repeated caption. Selecting or hovering a node reveals another content line, and the tooltip retains the full content. Image evidence is cropped into a circular preview. The selected node gets a thin accent ring, and connection handles are not shown. The canvas paints a dotted grid, and an empty graph shows a short "how to start" hint.
+Nodes use type-coloured circular icons with a short title; the entity type is communicated by the icon and colour instead of a repeated caption. All non-empty content lines are displayed below the title, and the node grows vertically to fit them. The tooltip also retains the full content. Image evidence is cropped into a circular preview. The selected node gets a thin accent ring, and connection handles are not shown. The canvas paints a dotted grid, and an empty graph shows a short "how to start" hint.
 
 ### Canvas Capabilities
 

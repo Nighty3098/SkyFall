@@ -27,6 +27,7 @@ from PySide6.QtGui import (
     QColor,
     QDesktopServices,
     QFont,
+    QFontMetrics,
     QImage,
     QPainter,
     QPainterPath,
@@ -987,7 +988,6 @@ class NodeItem(QGraphicsItem):
         super().__init__(parent)
         self.id = node_id if node_id is not None else uuid.uuid4().hex
         self.title = title
-        self.content = content
         self.entity_type = entity_type if entity_type in ENTITY_NAMES else "Custom"
         self.evidence = []
         self.color = None
@@ -999,6 +999,7 @@ class NodeItem(QGraphicsItem):
         self._map_zoom = MAP_ZOOM
         self._width = 160
         self._height = 120
+        self.content = content
         self._dragging_edge = False
         self._temp_edge = None
         self._hovered = False
@@ -1011,6 +1012,34 @@ class NodeItem(QGraphicsItem):
             "Shift+drag from this icon to another icon to create a connection"
         )
         self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
+
+    @property
+    def content(self):
+        return self._content
+
+    @content.setter
+    def content(self, value):
+        content = str(value or "")
+        if content == getattr(self, "_content", None):
+            return
+        new_height = self._height_for_content(content)
+        if hasattr(self, "_content") and new_height != self._height:
+            self.prepareGeometryChange()
+        self._content = content
+        self._height = new_height
+        if hasattr(self, "_edges"):
+            self.update()
+            for edge in self._edges:
+                edge.adjust()
+
+    @staticmethod
+    def _height_for_content(content):
+        lines = str(content or "").strip().splitlines()
+        if not lines:
+            return 120
+        line_height = QFontMetrics(_ui_font(8)).height()
+        preview_height = max(30, line_height * len(lines))
+        return max(120, math.ceil(98 + preview_height - 8))
 
     def symbol(self):
         return ENTITY_SYMBOLS.get(self.entity_type, "\u2699\ufe0f")
@@ -1539,17 +1568,17 @@ class NodeItem(QGraphicsItem):
 
         content = str(self.content or "").strip()
         if content:
-            preview_rect = QRectF(5, 98, self._width - 10, 30)
-            lines = [line.strip() for line in content.splitlines() if line.strip()]
-            visible_lines = lines[: 2 if selected or hovered else 1]
+            lines = content.splitlines()
             painter.setFont(_ui_font(8))
             content_fm = painter.fontMetrics()
             painter.setPen(QPen(c["card_title"]))
             line_height = content_fm.height()
+            preview_height = max(30, line_height * len(lines))
+            preview_rect = QRectF(5, 98, self._width - 10, preview_height)
             first_line_y = (
-                preview_rect.center().y() - line_height * len(visible_lines) / 2
+                preview_rect.center().y() - line_height * len(lines) / 2
             )
-            for index, line in enumerate(visible_lines):
+            for index, line in enumerate(lines):
                 line_rect = QRectF(
                     10,
                     first_line_y + index * line_height,
@@ -3569,9 +3598,9 @@ class GraphWidget(QGraphicsView):
             node.content = record.get("content", "")
             node.evidence = list(record.get("evidence", []))
             node.color = record.get("color")
-            node._width = int(record.get("width", node._width))
-            node._height = int(record.get("height", node._height))
             node.prepareGeometryChange()
+            node._width = int(record.get("width", node._width))
+            node._height = max(int(record.get("height", node._height)), node._height)
             node.update()
             node_map[record["id"]] = node
             pasted_nodes.append(node)
@@ -4731,7 +4760,7 @@ class GraphWidget(QGraphicsView):
                 n.get("merged_from") or node.metadata.get("merged_from") or []
             )
             node._width = int(n.get("width", 160))
-            node._height = int(n.get("height", 120))
+            node._height = max(int(n.get("height", 120)), node._height)
             node.setPos(n.get("x", 0), n.get("y", 0))
             self._scene.addItem(node)
             node_map[nid] = node

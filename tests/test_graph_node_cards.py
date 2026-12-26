@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtGui import QImage, QPainter  # noqa: E402
+from PySide6.QtGui import QFontMetrics, QImage, QPainter  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from src.libs.graph_lib import (  # noqa: E402
@@ -22,7 +22,11 @@ _app = QApplication.instance() or QApplication([])
 
 class GraphNodeCardsTest(unittest.TestCase):
     def _render(self, node):
-        image = QImage(160, 120, QImage.Format.Format_ARGB32_Premultiplied)
+        image = QImage(
+            160,
+            node._get_height() + 8,
+            QImage.Format.Format_ARGB32_Premultiplied,
+        )
         image.fill(0)
         painter = QPainter(image)
         node.paint(painter, None)
@@ -61,29 +65,51 @@ class GraphNodeCardsTest(unittest.TestCase):
 
         self.assertEqual(rendered.pixelColor(80, 105).alpha(), 0)
 
-    def test_content_preview_replaces_caption_and_expands_when_selected(self):
+    def test_content_preview_renders_all_lines_and_expands_node_height(self):
         node = NodeItem(title="192.0.2.1", entity_type="IP")
-        node.content = "Address: 192.0.2.1\nASN: AS64500\nRegion: Example"
+        node.content = "\n".join(
+            [
+                "Address: 192.0.2.1",
+                "ASN: AS64500",
+                "Region: Example",
+                "Organization: Example Corp",
+                "Source: geolocation lookup",
+            ]
+        )
 
         preview = self._render(node)
+        self.assertGreater(node._height, 120)
+        self.assertGreater(preview.height(), 128)
+        line_height = QFontMetrics(_ui_font(8)).height()
+        for line_index in range(5):
+            line_has_ink = any(
+                preview.pixelColor(x, y).alpha()
+                for x in range(10, 150)
+                for y in range(
+                    98 + line_index * line_height,
+                    98 + (line_index + 1) * line_height,
+                )
+            )
+            self.assertTrue(
+                line_has_ink,
+                f"content line {line_index + 1} is not rendered",
+            )
+
         node.setSelected(True)
         expanded_preview = self._render(node)
-
-        self.assertGreater(preview.pixelColor(80, 108).alpha(), 0)
         self.assertEqual(preview.pixelColor(6, 110).alpha(), 0)
-        self.assertEqual(preview.pixelColor(80, 98).alpha(), 0)
         preview_colors = {
             preview.pixelColor(x, y).name()
-            for x in range(10, 150)
-            for y in range(98, 128)
+            for x in range(10, preview.width() - 10)
+            for y in range(98, preview.height())
             if preview.pixelColor(x, y).alpha()
         }
         self.assertIn(_theme_colors()["card_title"].name(), preview_colors)
-        self.assertNotEqual(
-            preview.copy(10, 98, 140, 22),
-            expanded_preview.copy(10, 98, 140, 22),
+        self.assertEqual(
+            preview.copy(0, 98, 160, preview.height() - 98),
+            expanded_preview.copy(0, 98, 160, expanded_preview.height() - 98),
         )
-        self.assertIn("Region: Example", node.toolTip())
+        self.assertIn("Source: geolocation lookup", node.toolTip())
 
     def test_content_preview_font_matches_node_title_size(self):
         node = NodeItem(title="Person", entity_type="Person")

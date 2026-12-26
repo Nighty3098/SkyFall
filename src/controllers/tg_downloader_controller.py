@@ -124,6 +124,8 @@ class TgDownloaderController:
     def build_collection_config(self) -> dict:
         from pathlib import Path
 
+        from src.modules.tg.session import default_session_dir
+
         default_path = str(Path.home() / ".skyfall" / "data")
         tg_data_path = (
             str(self.case_manager.current_case_path / "telegram")
@@ -135,7 +137,7 @@ class TgDownloaderController:
             "api_hash": self.ui.telegramApiHashEdit.text(),
             "channel": self.ui.telegramUsernameEdit.text(),
             "path": tg_data_path,
-            "session_path": default_path,
+            "session_path": str(default_session_dir()),
             "collect_members": self.ui.telegramCollectMembersCheck.isChecked(),
             "collect_links": self.ui.telegramCollectLinksCheck.isChecked(),
             "download_media": self.ui.telegramDownloadMediaCheck.isChecked(),

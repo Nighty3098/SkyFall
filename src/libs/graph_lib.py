@@ -27,6 +27,7 @@ from PySide6.QtGui import (
     QColor,
     QDesktopServices,
     QFont,
+    QFontMetrics,
     QImage,
     QPainter,
     QPainterPath,
@@ -98,12 +99,68 @@ ENTITY_TYPES = [
     ("Malware", "#c23616", "\U0001f9a0"),
     ("Nameserver", "#0097e6", "\U0001f5c4\ufe0f"),
     ("Phrase", "#9c88ff", "\U0001f524"),
+    ("Telegram Channel", "#229ed9", "\U0001f4e2"),
+    ("Telegram Group", "#0088cc", "\U0001f465"),
+    ("Telegram Profile", "#4a90e2", "\U0001f464"),
+    ("Telegram Author", "#7b61ff", "\u270d\ufe0f"),
+    ("Telegram Referral", "#00a884", "\U0001f517"),
+    ("Telegram Photo", "#e67e22", "\U0001f5bc\ufe0f"),
+    ("Telegram Video", "#e74c3c", "\U0001f3a5"),
+    ("Telegram Circle", "#f39c12", "\U0001f4f9"),
+    ("Telegram Raw Photo", "#d35400", "\U0001f4f7"),
+    ("Telegram Sticker Set", "#a569bd", "\U0001f3a8"),
+    ("Telegram Message Gap", "#7f8c8d", "\u22ef"),
     ("Custom", "#636e72", "\u2699\ufe0f"),
 ]
 
 ENTITY_NAMES = [e[0] for e in ENTITY_TYPES]
 ENTITY_COLORS = {e[0]: e[1] for e in ENTITY_TYPES}
 ENTITY_SYMBOLS = {e[0]: e[2] for e in ENTITY_TYPES}
+
+MEDIA_ENTITY_TYPES = {
+    "Photo",
+    "Document",
+    "Telegram Photo",
+    "Telegram Video",
+    "Telegram Circle",
+    "Telegram Raw Photo",
+    "Telegram Sticker Set",
+}
+IDENTITY_ENTITY_TYPES = {
+    "Person",
+    "Username",
+    "SocialMedia",
+    "Telegram Profile",
+    "Telegram Author",
+}
+TECHNICAL_ENTITY_TYPES = {
+    "Domain",
+    "IP",
+    "MAC",
+    "URL",
+    "ASN",
+    "Netblock",
+    "Port",
+    "Service",
+    "Certificate",
+    "Hash",
+    "Device",
+    "Malware",
+    "Nameserver",
+}
+GROUP_ENTITY_TYPES = {"Organization", "Telegram Channel", "Telegram Group"}
+DETAIL_ENTITY_TYPES = {
+    "Email",
+    "Phone",
+    "Crypto",
+    "Passport",
+    "Event",
+    "Vehicle",
+    "Phrase",
+    "Telegram Referral",
+    "Telegram Message Gap",
+    "Custom",
+}
 
 PORT_DIR = {
     "left": (-1, 0),
@@ -183,6 +240,17 @@ ENTITY_DESCRIPTIONS = {
     "Malware": "Malicious software or an exploit",
     "Nameserver": "A DNS nameserver",
     "Phrase": "A free-form phrase or keyword",
+    "Telegram Channel": "A Telegram broadcast channel",
+    "Telegram Group": "A Telegram group or discussion chat",
+    "Telegram Profile": "A Telegram account visible to this session",
+    "Telegram Author": "A public post author signature",
+    "Telegram Referral": "A Telegram bot referral link",
+    "Telegram Photo": "A photo posted in a Telegram channel",
+    "Telegram Video": "A video posted in a Telegram channel",
+    "Telegram Circle": "A round video note posted in a Telegram channel",
+    "Telegram Raw Photo": "An image document posted in a Telegram channel",
+    "Telegram Sticker Set": "A sticker or custom emoji set used in a channel",
+    "Telegram Message Gap": "A gap in observed message IDs, not proof of deletion",
     "Custom": "Anything that does not fit another type",
 }
 
@@ -475,6 +543,24 @@ def build_edge_path(src, tgt, sdir, tdir):
     return path
 
 
+def _circle_edge_anchors(source_center, target_center, source_radius, target_radius):
+    dx = target_center.x() - source_center.x()
+    dy = target_center.y() - source_center.y()
+    length = math.hypot(dx, dy)
+    if length <= 1e-6:
+        dx, dy, length = 1.0, 0.0, 1.0
+    ux, uy = dx / length, dy / length
+    source_point = QPointF(
+        source_center.x() + ux * source_radius,
+        source_center.y() + uy * source_radius,
+    )
+    target_point = QPointF(
+        target_center.x() - ux * target_radius,
+        target_center.y() - uy * target_radius,
+    )
+    return source_point, target_point, QPointF(ux, uy), QPointF(-ux, -uy)
+
+
 def _theme_colors(dark=None):
     from src.ui.theme import current_theme, get_palette
 
@@ -652,6 +738,91 @@ def _location_query(node: "NodeItem") -> str:
     return ""
 
 
+def _map_urls(node: "NodeItem") -> list[tuple[str, str]]:
+    coordinates = _node_coordinates(node)
+    if coordinates is not None:
+        lat, lon = coordinates
+        query = f"{lat},{lon}"
+        center = f"{lon},{lat}"
+        return [
+            (
+                "Google Maps",
+                "https://www.google.com/maps/search/?"
+                + urllib.parse.urlencode({"api": "1", "query": query}),
+            ),
+            ("Yandex Maps", f"https://yandex.com/maps/?ll={center}&z=16"),
+            ("2GIS", f"https://2gis.ru/geo/{center}"),
+            (
+                "OpenStreetMap",
+                f"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}"
+                f"#map=16/{lat}/{lon}",
+            ),
+            ("Bing Maps", f"https://www.bing.com/maps?cp={lat}~{lon}&lvl=16"),
+        ]
+
+    query = _location_query(node)
+    if not query:
+        return []
+    encoded_query = urllib.parse.quote(query, safe="")
+    return [
+        (
+            "Google Maps",
+            "https://www.google.com/maps/search/?"
+            + urllib.parse.urlencode({"api": "1", "query": query}),
+        ),
+        ("Yandex Maps", f"https://yandex.com/maps/?text={encoded_query}"),
+        ("2GIS", f"https://2gis.ru/search/{encoded_query}"),
+        (
+            "OpenStreetMap",
+            "https://www.openstreetmap.org/search?"
+            + urllib.parse.urlencode({"query": query}),
+        ),
+        ("Bing Maps", f"https://www.bing.com/maps?q={encoded_query}"),
+    ]
+
+
+def _local_node_files(node: "NodeItem") -> list[str]:
+    candidates = [*getattr(node, "evidence", []), getattr(node, "title", "")]
+    for key in ("file", "file_path", "filename", "local_path", "path", "source_file"):
+        value = (getattr(node, "metadata", None) or {}).get(key)
+        if value:
+            candidates.append(value)
+    for line in str(getattr(node, "content", "") or "").splitlines():
+        key, separator, value = line.partition(":")
+        if separator and key.strip().casefold() in {
+            "file",
+            "file path",
+            "filepath",
+            "filename",
+            "local file",
+            "path",
+            "source file",
+        }:
+            candidates.append(value.strip())
+
+    paths = []
+    seen = set()
+    for candidate in candidates:
+        if not isinstance(candidate, str):
+            continue
+        value = candidate.strip().strip("\"'")
+        if value.lower().startswith("file:"):
+            value = QUrl(value).toLocalFile()
+        elif value.lower().startswith(("http://", "https://", "tg://")):
+            continue
+        if not value:
+            continue
+        path = Path(value).expanduser()
+        if not path.is_file():
+            continue
+        resolved = str(path.resolve())
+        normalized = os.path.normcase(resolved)
+        if normalized not in seen:
+            seen.add(normalized)
+            paths.append(resolved)
+    return paths
+
+
 def _location_label(node: "NodeItem") -> str:
     coords = _node_coordinates(node)
     if coords:
@@ -811,13 +982,18 @@ def _on_map_tile(
 
 
 class NodeItem(QGraphicsItem):
+    _ICON_TOP = 4
+    _ICON_SIZE = 68
+    _TEXT_GAP = 6
+    _TEXT_FONT_SIZE = 8
+    _TEXT_SIDE_PADDING = 10
+
     def __init__(
         self, title="Node", content="", entity_type="Custom", node_id=None, parent=None
     ):
         super().__init__(parent)
         self.id = node_id if node_id is not None else uuid.uuid4().hex
         self.title = title
-        self.content = content
         self.entity_type = entity_type if entity_type in ENTITY_NAMES else "Custom"
         self.evidence = []
         self.color = None
@@ -829,32 +1005,136 @@ class NodeItem(QGraphicsItem):
         self._map_zoom = MAP_ZOOM
         self._width = 160
         self._height = 120
-        self._port_radius = 6
+        self.content = content
         self._dragging_edge = False
-        self._drag_port = None
         self._temp_edge = None
-        self._resizing = False
-        self._resize_start = QPointF()
-        self._resize_size = QPointF()
         self._hovered = False
 
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, True)
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges, True)
         self.setAcceptHoverEvents(True)
+        self.setToolTip(
+            "Shift+drag from this icon to another icon to create a connection"
+        )
         self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
+
+    @property
+    def content(self):
+        return self._content
+
+    @content.setter
+    def content(self, value):
+        content = str(value or "")
+        if content == getattr(self, "_content", None):
+            return
+        new_height = self._height_for_content(content, self._width)
+        if hasattr(self, "_content") and new_height != self._height:
+            self.prepareGeometryChange()
+        self._content = content
+        self._height = new_height
+        if hasattr(self, "_edges"):
+            self.update()
+            for edge in self._edges:
+                edge.adjust()
+
+    @staticmethod
+    def _height_for_content(content, width=160):
+        font = _ui_font(NodeItem._TEXT_FONT_SIZE)
+        font_metrics = QFontMetrics(font)
+        lines = NodeItem._wrap_content_lines(
+            content, font_metrics, width - 2 * NodeItem._TEXT_SIDE_PADDING
+        )
+        if not lines:
+            return 120
+        title_height = QFontMetrics(
+            _ui_font(NodeItem._TEXT_FONT_SIZE, bold=True)
+        ).height()
+        content_top = (
+            NodeItem._ICON_TOP
+            + NodeItem._ICON_SIZE
+            + NodeItem._TEXT_GAP
+            + title_height
+            + NodeItem._TEXT_GAP
+        )
+        return max(120, math.ceil(content_top + font_metrics.height() * len(lines) - 8))
+
+    @staticmethod
+    def _wrap_content_lines(content, font_metrics, width):
+        wrapped = []
+        width = max(1, width)
+
+        def append_long_word(word):
+            while font_metrics.horizontalAdvance(word) > width:
+                low, high, fit = 1, len(word), 1
+                while low <= high:
+                    middle = (low + high) // 2
+                    if font_metrics.horizontalAdvance(word[:middle]) <= width:
+                        fit = middle
+                        low = middle + 1
+                    else:
+                        high = middle - 1
+                wrapped.append(word[:fit])
+                word = word[fit:]
+            return word
+
+        for raw_line in str(content or "").strip().splitlines():
+            words = raw_line.split()
+            if not words:
+                wrapped.append("")
+                continue
+            current = ""
+            for word in words:
+                candidate = f"{current} {word}".strip()
+                if font_metrics.horizontalAdvance(candidate) <= width:
+                    current = candidate
+                    continue
+                if current:
+                    wrapped.append(current)
+                    current = ""
+                current = append_long_word(word)
+            if current:
+                wrapped.append(current)
+        return wrapped
 
     def symbol(self):
         return ENTITY_SYMBOLS.get(self.entity_type, "\u2699\ufe0f")
 
-    def _photo_evidence(self):
-        if self.entity_type != "Photo":
+    def _icon_rect(self):
+        return QRectF(
+            self._width / 2 - self._ICON_SIZE / 2,
+            self._ICON_TOP,
+            self._ICON_SIZE,
+            self._ICON_SIZE,
+        )
+
+    def _connection_center(self):
+        return self._icon_rect().center()
+
+    def _connection_radius(self):
+        return self._icon_rect().width() / 2 - 2
+
+    def _contains_connection_circle(self, pos):
+        center = self._connection_center()
+        return math.hypot(pos.x() - center.x(), pos.y() - center.y()) <= (
+            self._connection_radius() + 4
+        )
+
+    def _media_evidence(self):
+        if (
+            self.entity_type not in MEDIA_ENTITY_TYPES
+            and self.entity_type not in IDENTITY_ENTITY_TYPES
+        ):
             return []
-        photos = []
+        images = []
         for ev in self.evidence:
             if not isinstance(ev, str) or not ev:
                 continue
             if ev.startswith(("http://", "https://")):
+                if self.entity_type != "Photo" and not _is_image_path(
+                    urllib.parse.urlparse(ev).path
+                ):
+                    continue
                 pix = _REMOTE_CACHE.get(ev, _MISSING)
                 if pix is _MISSING:
                     pix = _load_remote_pixmap(ev, self)
@@ -868,10 +1148,10 @@ class NodeItem(QGraphicsItem):
                             pix = pm
                     self._photo_cache[ev] = pix
             if pix is not None:
-                photos.append(pix)
-        return photos
+                images.append(pix)
+        return images
 
-    def _draw_scaled_pixmap(self, painter, pm, rect):
+    def _draw_scaled_pixmap(self, painter, pm, rect, clip_path=None):
         if rect.width() < 2 or rect.height() < 2:
             return
         scaled = pm.scaled(
@@ -884,10 +1164,11 @@ class NodeItem(QGraphicsItem):
             return
         x = rect.x() + (rect.width() - scaled.width()) / 2.0
         y = rect.y() + (rect.height() - scaled.height()) / 2.0
-        clip = QPainterPath()
-        clip.addRoundedRect(rect, 6, 6)
+        if clip_path is None:
+            clip_path = QPainterPath()
+            clip_path.addRoundedRect(rect, 6, 6)
         painter.save()
-        painter.setClipPath(clip)
+        painter.setClipPath(clip_path, Qt.ClipOperation.IntersectClip)
         painter.drawPixmap(int(x), int(y), scaled)
         painter.restore()
 
@@ -926,6 +1207,210 @@ class NodeItem(QGraphicsItem):
             painter.setPen(QPen(QColor("#ffffff")))
             painter.setFont(_ui_font(8, bold=True))
             painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, f"+{extra}")
+
+    def _paint_media_card(self, painter, y_offset, content_area, images):
+        if images:
+            self._paint_photo_gallery(painter, images, y_offset, content_area)
+            return
+
+        c = _theme_colors()
+        media_rect = QRectF(10, y_offset, self._width - 20, content_area).adjusted(
+            1, 1, -1, -1
+        )
+        painter.setBrush(QBrush(c["card_bg"].darker(108)))
+        painter.setPen(QPen(c["card_border"], 1))
+        painter.drawRoundedRect(media_rect, 8, 8)
+
+        center = QPointF(media_rect.center().x(), media_rect.top() + 29)
+        symbol = self.symbol()
+        if self.entity_type == "Telegram Video":
+            painter.setBrush(QBrush(QColor(ENTITY_COLORS[self.entity_type])))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawEllipse(center, 16, 16)
+            painter.setBrush(QBrush(QColor("#ffffff")))
+            painter.drawPolygon(
+                QPolygonF(
+                    [
+                        QPointF(center.x() - 4, center.y() - 7),
+                        QPointF(center.x() + 7, center.y()),
+                        QPointF(center.x() - 4, center.y() + 7),
+                    ]
+                )
+            )
+        elif self.entity_type == "Telegram Circle":
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(ENTITY_COLORS[self.entity_type]), 3))
+            painter.drawEllipse(center, 17, 17)
+            painter.setFont(_ui_font(16, bold=True))
+            painter.drawText(
+                QRectF(center.x() - 16, center.y() - 16, 32, 32),
+                Qt.AlignmentFlag.AlignCenter,
+                symbol,
+            )
+        else:
+            painter.setBrush(QBrush(QColor(ENTITY_COLORS[self.entity_type])))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawRoundedRect(
+                QRectF(center.x() - 18, center.y() - 18, 36, 36), 10, 10
+            )
+            painter.setPen(QPen(QColor("#ffffff")))
+            painter.setFont(_ui_font(16, bold=True))
+            painter.drawText(
+                QRectF(center.x() - 18, center.y() - 18, 36, 36),
+                Qt.AlignmentFlag.AlignCenter,
+                symbol,
+            )
+
+        labels = {
+            "Telegram Sticker Set": "STICKER PACK",
+            "Telegram Raw Photo": "IMAGE FILE",
+            "Telegram Circle": "VIDEO NOTE",
+            "Telegram Video": "VIDEO",
+        }
+        painter.setPen(QPen(c["card_title"]))
+        painter.setFont(_ui_font(7, bold=True))
+        painter.drawText(
+            QRectF(media_rect.left() + 6, center.y() + 20, media_rect.width() - 12, 12),
+            Qt.AlignmentFlag.AlignCenter,
+            labels.get(self.entity_type, self.entity_type.upper()),
+        )
+
+        details = self.content.strip() or self.title
+        painter.setPen(QPen(c["card_content"]))
+        painter.setFont(_ui_font(7))
+        self._draw_wrapped(
+            painter,
+            details,
+            QRectF(
+                media_rect.left() + 7,
+                center.y() + 32,
+                media_rect.width() - 14,
+                max(0, media_rect.bottom() - center.y() - 34),
+            ),
+        )
+
+    def _paint_identity_card(self, painter, y_offset, content_area):
+        avatar = QRectF(12, y_offset + 4, 48, 48)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QBrush(QColor(ENTITY_COLORS[self.entity_type]).darker(125)))
+        painter.drawEllipse(avatar)
+        painter.setPen(QPen(QColor("#ffffff")))
+        painter.setFont(_ui_font(18, bold=True))
+        painter.drawText(avatar, Qt.AlignmentFlag.AlignCenter, self.symbol())
+
+        c = _theme_colors()
+        painter.setPen(QPen(c["card_title"]))
+        painter.setFont(_ui_font(7, bold=True))
+        painter.drawText(
+            QRectF(68, y_offset + 3, self._width - 80, 14),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            "IDENTITY",
+        )
+        detail = self.content.strip()
+        if not detail:
+            for evidence in self.evidence:
+                parsed = urllib.parse.urlparse(str(evidence))
+                if parsed.netloc.lower().endswith("t.me"):
+                    detail = "@" + parsed.path.strip("/").split("/")[0]
+                    break
+        self._draw_wrapped(
+            painter,
+            detail or self.title,
+            QRectF(68, y_offset + 18, self._width - 80, max(0, content_area - 20)),
+        )
+
+    def _paint_technical_card(self, painter, y_offset, content_area):
+        c = _theme_colors()
+        panel = QRectF(10, y_offset + 2, self._width - 20, content_area - 4)
+        painter.setBrush(QBrush(c["card_bg"].darker(108)))
+        painter.setPen(QPen(c["card_border"], 1))
+        painter.drawRoundedRect(panel, 6, 6)
+        painter.setPen(QPen(QColor(ENTITY_COLORS[self.entity_type]), 3))
+        painter.drawLine(
+            panel.topLeft() + QPointF(1, 5), panel.bottomLeft() - QPointF(1, 5)
+        )
+
+        lines = [line.strip() for line in self.content.splitlines() if line.strip()]
+        primary = lines[0] if lines else self.title
+        painter.setPen(QPen(c["card_title"]))
+        painter.setFont(_ui_font(9, bold=True))
+        self._draw_wrapped(
+            painter,
+            primary,
+            QRectF(panel.left() + 9, panel.top() + 5, panel.width() - 17, 28),
+        )
+        if len(lines) > 1:
+            painter.setPen(QPen(c["card_content"]))
+            painter.setFont(_ui_font(7))
+            self._draw_wrapped(
+                painter,
+                "\n".join(lines[1:]),
+                QRectF(
+                    panel.left() + 9,
+                    panel.top() + 34,
+                    panel.width() - 17,
+                    max(0, panel.height() - 38),
+                ),
+            )
+
+    def _paint_group_card(self, painter, y_offset, content_area):
+        c = _theme_colors()
+        badge = QRectF(12, y_offset + 4, 42, 42)
+        painter.setBrush(QBrush(QColor(ENTITY_COLORS[self.entity_type])))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawRoundedRect(badge, 10, 10)
+        painter.setPen(QPen(QColor("#ffffff")))
+        painter.setFont(_ui_font(15, bold=True))
+        painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, self.symbol())
+        painter.setPen(QPen(c["card_title"]))
+        painter.setFont(_ui_font(7, bold=True))
+        painter.drawText(
+            QRectF(62, y_offset + 4, self._width - 74, 14),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            "GROUP / ORGANIZATION",
+        )
+        self._draw_wrapped(
+            painter,
+            self.content or self.title,
+            QRectF(62, y_offset + 20, self._width - 74, max(0, content_area - 22)),
+        )
+
+    def _paint_detail_card(self, painter, y_offset, content_area):
+        labels = {
+            "Email": "CONTACT",
+            "Phone": "CONTACT",
+            "Crypto": "WALLET",
+            "Passport": "DOCUMENT",
+            "Event": "EVENT",
+            "Vehicle": "VEHICLE",
+            "Phrase": "KEYWORD",
+            "Telegram Referral": "INVITE LINK",
+            "Telegram Message Gap": "OBSERVED GAP",
+            "Custom": "CUSTOM ENTITY",
+        }
+        c = _theme_colors()
+        color = QColor(self.color or ENTITY_COLORS[self.entity_type])
+        icon = QRectF(12, y_offset + 4, 42, 42)
+        painter.setBrush(QBrush(color.darker(125)))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawEllipse(icon)
+        painter.setPen(QPen(QColor("#ffffff")))
+        painter.setFont(_ui_font(14, bold=True))
+        painter.drawText(icon, Qt.AlignmentFlag.AlignCenter, self.symbol())
+        painter.setPen(QPen(color))
+        painter.setFont(_ui_font(7, bold=True))
+        painter.drawText(
+            QRectF(62, y_offset + 3, self._width - 74, 14),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            labels[self.entity_type],
+        )
+        painter.setPen(QPen(c["card_content"]))
+        painter.setFont(_ui_font(8))
+        self._draw_wrapped(
+            painter,
+            self.content or self.title,
+            QRectF(62, y_offset + 19, self._width - 74, max(0, content_area - 21)),
+        )
 
     def _paint_map(self, painter, pm, y_offset, area_h, coords, zoom=MAP_ZOOM):
         rect = QRectF(10, y_offset, self._width - 20, area_h)
@@ -992,144 +1477,42 @@ class NodeItem(QGraphicsItem):
     def _get_height(self):
         return self._height
 
-    def boundingRect(self):
-        m = self._port_radius + 4
-        return QRectF(-m, -m, self._width + 2 * m, self._get_height() + 2 * m)
+    def _paint_node_icon(self, painter, icon_rect, images):
+        colors = _theme_colors()
+        color = QColor(self.color or ENTITY_COLORS[self.entity_type])
+        neutral = QColor(colors["card_bg"])
+        center = icon_rect.center()
 
-    def paint(self, painter, option, widget=None):
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        c = _theme_colors()
-        rect = QRectF(0, 0, self._width, self._get_height()).adjusted(1, 1, -1, -1)
-        type_color = QColor(ENTITY_COLORS.get(self.entity_type, "#636e72"))
+        if images:
+            image_rect = icon_rect.adjusted(2, 2, -2, -2)
+            clip = QPainterPath()
+            clip.addEllipse(image_rect)
+            self._draw_scaled_pixmap(painter, images[0], image_rect, clip)
+            if len(images) > 1:
+                badge = QRectF(
+                    image_rect.right() - 22, image_rect.bottom() - 16, 20, 14
+                )
+                painter.save()
+                painter.setClipPath(clip, Qt.ClipOperation.IntersectClip)
+                painter.setBrush(QBrush(QColor(0, 0, 0, 175)))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.drawRoundedRect(badge, 7, 7)
+                painter.setPen(QPen(QColor("#ffffff")))
+                painter.setFont(_ui_font(6, bold=True))
+                painter.drawText(
+                    badge, Qt.AlignmentFlag.AlignCenter, f"+{len(images) - 1}"
+                )
+                painter.restore()
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(color, 1.5))
+            painter.drawEllipse(image_rect)
+            return
 
-        custom = QColor(self.color) if self.color else None
-        if custom is not None:
-            contrast = _contrast_color(custom)
-            card_bg = custom
-            title_color = contrast
-            content_color = QColor(contrast)
-            content_color.setAlpha(210)
-            border_color = QColor(contrast)
-            border_color.setAlpha(180)
-        else:
-            card_bg = c["card_bg"]
-            title_color = c["card_title"]
-            content_color = c["card_content"]
-            border_color = c["card_border"]
+        painter.setBrush(QBrush(neutral))
+        painter.setPen(QPen(color, 2.5))
+        painter.drawEllipse(icon_rect.adjusted(1.5, 1.5, -1.5, -1.5))
 
-        selected = self.isSelected()
-        hovered = self._hovered
-        header_h = min(30.0, rect.height() * 0.42)
-
-        # Card body.
-        painter.setBrush(QBrush(card_bg))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawRoundedRect(rect, 10, 10)
-
-        # Entity-coloured header band, clipped to the rounded card.
-        clip = QPainterPath()
-        clip.addRoundedRect(rect, 10, 10)
-        painter.save()
-        painter.setClipPath(clip)
-        band = QColor(type_color)
-        band.setAlpha(0)
-        painter.fillRect(QRectF(rect.left(), rect.top(), rect.width(), header_h), band)
-        painter.restore()
-
-        # Accent line under the header.
-        accent = QColor(type_color)
-        accent.setAlpha(0)
-        painter.setPen(QPen(accent, 2))
-        painter.drawLine(
-            QPointF(rect.left() + 1, rect.top() + header_h),
-            QPointF(rect.right() - 1, rect.top() + header_h),
-        )
-
-        # Border: entity colour when engaged, neutral otherwise.
-        if selected:
-            border = QColor(type_color)
-            border.setAlpha(255)
-            border_w = 2.0
-        elif hovered:
-            border = QColor(type_color)
-            border.setAlpha(255)
-            border_w = 2.0
-        else:
-            border = QColor(type_color)
-            border.setAlpha(255)
-            border_w = 2.0
-
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(border, border_w))
-        painter.drawRoundedRect(
-            rect.adjusted(border_w / 2, border_w / 2, -border_w / 2, -border_w / 2),
-            10,
-            10,
-        )
-
-        # Symbol chip.
-        chip_r = min(10.0, header_h / 2 - 2)
-        chip_c = QPointF(rect.left() + 15, rect.top() + header_h / 2)
-        chip_bg = QColor(type_color)
-        chip_bg.setAlpha(255)
-        painter.setPen(QPen(accent, 1))
-        painter.drawEllipse(chip_c, chip_r, chip_r)
-        painter.setPen(QPen(QColor(type_color)))
-        painter.setFont(_ui_font(8, bold=True))
-        painter.drawText(
-            QRectF(
-                chip_c.x() - chip_r,
-                chip_c.y() - chip_r,
-                chip_r * 2,
-                chip_r * 2,
-            ),
-            Qt.AlignmentFlag.AlignCenter,
-            self.symbol(),
-        )
-
-        # Title + entity type caption.
-        title_left = rect.left() + 30
-        title_right = rect.right() - 10
-
-        type_text = self.entity_type.upper()
-        painter.setFont(_ui_font(7, bold=True))
-        fm = painter.fontMetrics()
-        type_w = min(fm.horizontalAdvance(type_text), rect.width() * 0.5)
-        painter.setPen(QPen(title_color))
-        painter.drawText(
-            QRectF(title_right - type_w, rect.top(), type_w, header_h),
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-            type_text,
-        )
-        title_right -= type_w + 8
-
-        title_rect = QRectF(
-            title_left,
-            rect.top(),
-            max(10.0, title_right - title_left),
-            header_h,
-        )
-        painter.setFont(_ui_font(9, bold=True))
-        painter.setPen(QPen(title_color))
-        title_fm = painter.fontMetrics()
-        painter.drawText(
-            title_rect,
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            title_fm.elidedText(
-                self.title or self.entity_type,
-                Qt.TextElideMode.ElideRight,
-                int(title_rect.width()),
-            ),
-        )
-
-        y_offset = header_h + 8
-        content_area = self._get_height() - y_offset - 6
-
-        photos = self._photo_evidence() if self.entity_type == "Photo" else None
-        if photos:
-            self._paint_photo_gallery(painter, photos, y_offset, content_area)
-        elif self.entity_type == "Geolocation":
+        if self.entity_type == "Geolocation":
             coords = _resolve_coordinates(self)
             map_pix = None
             if coords:
@@ -1138,81 +1521,148 @@ class NodeItem(QGraphicsItem):
                 grid = _map_grid_for_size(self, scale)
                 map_pix = _load_map_pixmap(self, grid, zoom)
                 if map_pix is None:
-                    for g in range(grid - 1, 1, -1):
-                        pm = _MAP_CACHE.get(_map_key(*coords, g, zoom))
-                        if pm is not None:
-                            map_pix = pm
+                    for fallback_grid in range(grid - 1, 1, -1):
+                        map_pix = _MAP_CACHE.get(
+                            _map_key(*coords, fallback_grid, zoom)
+                        )
+                        if map_pix is not None:
                             break
             if map_pix is not None:
-                self._paint_map(painter, map_pix, y_offset, content_area, coords, zoom)
-            else:
-                label = _location_label(self)
-                painter.setPen(content_color)
-                painter.setFont(_ui_font(8))
-                if not label:
-                    painter.drawText(
-                        QRectF(10, y_offset, self._width - 20, content_area),
-                        Qt.AlignmentFlag.AlignCenter,
-                        "No location",
-                    )
-                else:
-                    text = f"\U0001f4cd {label}"
-                    if coords is None:
-                        text += " \u2026"
-                    painter.drawText(
-                        QRectF(10, y_offset, self._width - 20, content_area),
-                        Qt.AlignmentFlag.AlignCenter,
-                        text,
-                    )
-        elif self.content:
-            painter.setPen(content_color)
-            painter.setFont(_ui_font(8))
-            content_rect = QRectF(10, y_offset, self._width - 20, content_area)
-            self._draw_wrapped(painter, self.content, content_rect)
-        elif self.evidence:
-            painter.setPen(content_color)
-            painter.setFont(_ui_font(7))
-            max_items = min(len(self.evidence), max(1, int(content_area // 16)))
-            for i in range(max_items):
-                ev_path = self.evidence[i]
-                label = (
-                    os.path.basename(ev_path) if os.path.exists(ev_path) else ev_path
-                )
-                if len(label) > 22:
-                    label = label[:19] + "..."
-                ev_rect = QRectF(12, y_offset, self._width - 24, 14)
-                painter.drawText(
-                    ev_rect,
-                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                    f"\u2022 {label}",
-                )
-                y_offset += 16
-        elif self.entity_type == "Photo":
-            painter.setPen(content_color)
-            painter.setFont(_ui_font(8))
-            painter.drawText(
-                QRectF(10, y_offset, self._width - 20, content_area),
-                Qt.AlignmentFlag.AlignCenter,
-                "No photos",
-            )
+                map_rect = icon_rect.adjusted(2, 2, -2, -2)
+                clip = QPainterPath()
+                clip.addEllipse(map_rect)
+                self._draw_scaled_pixmap(painter, map_pix, map_rect, clip)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(QPen(color, 2.5))
+                painter.drawEllipse(map_rect)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(QPen(QColor("#ffffff"), 2))
+                painter.drawEllipse(center, 6, 6)
+                painter.setBrush(QBrush(QColor("#e74c3c")))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.drawEllipse(center, 4, 4)
+                return
 
-        # Ports stay subtle until the node is hovered or selected.
-        port_color = QColor(type_color)
-        port_color.setAlpha(255)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(port_color))
-        for _, pos in self._ports().items():
-            painter.drawEllipse(pos, self._port_radius - 1, self._port_radius - 1)
-
-        if selected:
-            hr = self._resize_handle_rect()
-            center = hr.center()
-            radius = min(hr.width(), hr.height()) / 2.0
-            fill = QColor(c["port_color"])
-            fill.setAlpha(80)
-            painter.setBrush(QBrush(fill))
+            pin = QPainterPath()
+            pin.addEllipse(QPointF(center.x(), center.y() - 4), 10, 10)
+            pin.moveTo(center.x() - 7, center.y() + 3)
+            pin.lineTo(center.x() + 7, center.y() + 3)
+            pin.lineTo(center.x(), center.y() + 22)
+            pin.closeSubpath()
+            painter.setBrush(QBrush(color))
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(center, radius, radius)
+            painter.drawPath(pin)
+            painter.setBrush(QBrush(neutral))
+            painter.drawEllipse(QPointF(center.x(), center.y() - 4), 3, 3)
+        elif self.entity_type == "Telegram Video":
+            painter.setBrush(QBrush(color))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawPolygon(
+                QPolygonF(
+                    [
+                        QPointF(center.x() - 7, center.y() - 12),
+                        QPointF(center.x() + 13, center.y()),
+                        QPointF(center.x() - 7, center.y() + 12),
+                    ]
+                )
+            )
+        elif self.entity_type == "Telegram Circle":
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(color, 2.5))
+            painter.drawEllipse(center, 19, 19)
+            painter.setPen(QPen(colors["card_title"]))
+            painter.setFont(_ui_font(18, bold=True))
+            painter.drawText(icon_rect, Qt.AlignmentFlag.AlignCenter, self.symbol())
+        else:
+            symbol_size = (
+                24
+                if self.entity_type in IDENTITY_ENTITY_TYPES
+                else 23
+                if self.entity_type in GROUP_ENTITY_TYPES
+                or self.entity_type in MEDIA_ENTITY_TYPES
+                else 18
+                if self.entity_type in TECHNICAL_ENTITY_TYPES
+                else 22
+            )
+            painter.setPen(QPen(colors["card_title"]))
+            painter.setFont(_ui_font(symbol_size, bold=True))
+            painter.drawText(icon_rect, Qt.AlignmentFlag.AlignCenter, self.symbol())
+
+    def boundingRect(self):
+        m = 8
+        return QRectF(-m, -m, self._width + 2 * m, self._get_height() + 2 * m)
+
+    def paint(self, painter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        c = _theme_colors()
+        type_color = QColor(
+            self.color or ENTITY_COLORS.get(self.entity_type, "#636e72")
+        )
+        selected = self.isSelected()
+        hovered = self._hovered
+        icon_rect = self._icon_rect()
+        ring_color = QColor("#f0a52b") if selected else type_color
+        if selected or hovered:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(ring_color, 2 if selected else 1.5))
+            painter.drawEllipse(icon_rect.adjusted(-5, -5, 5, 5))
+
+        images = self._media_evidence()
+        self._paint_node_icon(painter, icon_rect, images)
+
+        painter.setPen(QPen(c["card_title"]))
+        painter.setFont(_ui_font(self._TEXT_FONT_SIZE, bold=True))
+        title_fm = painter.fontMetrics()
+        title_rect = QRectF(
+            4,
+            icon_rect.bottom() + self._TEXT_GAP,
+            self._width - 8,
+            title_fm.height(),
+        )
+        painter.drawText(
+            title_rect,
+            Qt.AlignmentFlag.AlignCenter,
+            title_fm.elidedText(
+                self.title or self.entity_type,
+                Qt.TextElideMode.ElideRight,
+                int(title_rect.width()),
+            ),
+        )
+
+        content = str(self.content or "").strip()
+        if content:
+            painter.setFont(_ui_font(self._TEXT_FONT_SIZE))
+            content_fm = painter.fontMetrics()
+            painter.setPen(QPen(c["card_title"]))
+            line_height = content_fm.height()
+            lines = self._wrap_content_lines(
+                content,
+                content_fm,
+                self._width - 2 * self._TEXT_SIDE_PADDING,
+            )
+            content_top = title_rect.bottom() + self._TEXT_GAP
+            for index, line in enumerate(lines):
+                line_rect = QRectF(
+                    self._TEXT_SIDE_PADDING,
+                    content_top + index * line_height,
+                    self._width - 2 * self._TEXT_SIDE_PADDING,
+                    line_height,
+                )
+                painter.drawText(
+                    line_rect,
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    line,
+                )
+
+        tooltip = f"{self.title or self.entity_type}\n{self.entity_type}"
+        if content:
+            tooltip += f"\n\n{content}"
+        tooltip += (
+            "\n\nShift+drag from this icon to another icon to create a connection"
+        )
+        if self.toolTip() != tooltip:
+            self.setToolTip(tooltip)
 
     @staticmethod
     def _draw_wrapped(painter, text, rect):
@@ -1251,25 +1701,6 @@ class NodeItem(QGraphicsItem):
             y += line_h
         painter.restore()
 
-    def _resize_handle_rect(self):
-        s = 16
-        return QRectF(self._width - s, self._height - s, s, s)
-
-    def _on_resize_handle(self, pos):
-        return self._resize_handle_rect().adjusted(-2, -2, 2, 2).contains(pos)
-
-    def _ports(self):
-        h = self._get_height()
-        return {
-            "left": QPointF(0, h / 2),
-            "right": QPointF(self._width, h / 2),
-            "top": QPointF(self._width / 2, 0),
-            "bottom": QPointF(self._width / 2, h),
-        }
-
-    def port_pos(self, name):
-        return self._ports()[name]
-
     def itemChange(self, change, value):
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
             for edge in self._connected_edges():
@@ -1290,13 +1721,6 @@ class NodeItem(QGraphicsItem):
     def _connected_edges(self):
         return list(self._edges)
 
-    def _port_at_pos(self, pos):
-        r = self._port_radius + 4
-        for name, p in self._ports().items():
-            if (pos - p).manhattanLength() < r:
-                return name
-        return None
-
     def _set_connected_edges_highlight(self, highlighted):
         for edge in self._connected_edges():
             edge.set_node_highlight(id(self), highlighted)
@@ -1308,9 +1732,10 @@ class NodeItem(QGraphicsItem):
         super().hoverEnterEvent(event)
 
     def hoverMoveEvent(self, event):
-        if self._on_resize_handle(event.pos()):
-            self.setCursor(Qt.CursorShape.SizeFDiagCursor)
-        elif self._port_at_pos(event.pos()):
+        if (
+            event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+            and self._contains_connection_circle(event.pos())
+        ):
             self.setCursor(Qt.CursorShape.CrossCursor)
         else:
             self.setCursor(Qt.CursorShape.ArrowCursor)
@@ -1324,11 +1749,7 @@ class NodeItem(QGraphicsItem):
         super().hoverLeaveEvent(event)
 
     def mouseDoubleClickEvent(self, event):
-        if (
-            event.button() == Qt.MouseButton.LeftButton
-            and not self._port_at_pos(event.pos())
-            and not self._on_resize_handle(event.pos())
-        ):
+        if event.button() == Qt.MouseButton.LeftButton:
             for view in self.scene().views():
                 if isinstance(view, GraphWidget):
                     view.edit_node(self)
@@ -1336,57 +1757,41 @@ class NodeItem(QGraphicsItem):
         super().mouseDoubleClickEvent(event)
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            if self._on_resize_handle(event.pos()):
-                self._resizing = True
-                self._resize_start = event.pos()
-                self._resize_size = QPointF(self._width, self._height)
-                self.setCursor(Qt.CursorShape.SizeFDiagCursor)
-                event.accept()
-                return
-            port = self._port_at_pos(event.pos())
-            if port:
-                self._drag_port = port
-                self._start_edge_drag(event)
-                return
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+            and self._contains_connection_circle(event.pos())
+        ):
+            self._start_edge_drag()
+            event.accept()
+            return
         super().mousePressEvent(event)
 
-    def _start_edge_drag(self, event):
+    def _start_edge_drag(self):
         self._temp_edge = QGraphicsPathItem()
-        pen = QPen(QColor("#2c3e50"), 2, Qt.PenStyle.DashLine)
+        pen = QPen(QColor(self.color or ENTITY_COLORS[self.entity_type]), 2)
         self._temp_edge.setPen(pen)
+        self._temp_edge.setZValue(-1)
         self.scene().addItem(self._temp_edge)
         self._dragging_edge = True
 
     def mouseMoveEvent(self, event):
-        if self._resizing:
-            delta = event.pos() - self._resize_start
-            new_w = max(100, int(self._resize_size.x() + delta.x()))
-            new_h = max(60, int(self._resize_size.y() + delta.y()))
-            if new_w != self._width or new_h != self._height:
-                self.prepareGeometryChange()
-                self._width = new_w
-                self._height = new_h
-                for edge in self._connected_edges():
-                    edge.adjust()
-                self.update()
-            event.accept()
-            return
         if self._dragging_edge and self._temp_edge:
-            start = self.mapToScene(self.port_pos(self._drag_port))
+            center = self.mapToScene(self._connection_center())
             end = event.scenePos()
-            dx, dy = PORT_DIR[self._drag_port]
-            path = build_edge_path(start, end, QPointF(dx, dy), QPointF())
+            start, _, direction, _ = _circle_edge_anchors(
+                center,
+                end,
+                self._connection_radius(),
+                0,
+            )
+            path = build_edge_path(start, end, direction, QPointF())
             self._temp_edge.setPath(path)
+            event.accept()
         else:
             super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
-        if self._resizing:
-            self._resizing = False
-            self.setCursor(Qt.CursorShape.ArrowCursor)
-            event.accept()
-            return
         if self._dragging_edge:
             self._dragging_edge = False
             if self._temp_edge:
@@ -1395,22 +1800,22 @@ class NodeItem(QGraphicsItem):
 
             target_node = None
             for item in self.scene().items(event.scenePos()):
-                if isinstance(item, NodeItem) and item != self:
+                if (
+                    isinstance(item, NodeItem)
+                    and item != self
+                    and item._contains_connection_circle(
+                        item.mapFromScene(event.scenePos())
+                    )
+                ):
                     target_node = item
                     break
 
             if target_node:
                 for view in self.scene().views():
                     if isinstance(view, GraphWidget):
-                        tp = (
-                            target_node._port_at_pos(
-                                target_node.mapFromScene(event.scenePos())
-                            )
-                            or "left"
-                        )
-                        view.add_edge(self, target_node, self._drag_port, tp)
+                        view.add_edge(self, target_node)
                         break
-            self._drag_port = None
+            event.accept()
         else:
             super().mouseReleaseEvent(event)
 
@@ -1490,42 +1895,16 @@ class EdgeItem(QGraphicsPathItem):
         self.update()
         super().hoverLeaveEvent(event)
 
-    def _prefer_topdown_ports(self):
-        try:
-            s = self.source
-            t = self.target
-            sc = s.pos() + QPointF(s._width / 2, s._height / 2)
-            tc = t.pos() + QPointF(t._width / 2, t._height / 2)
-            dy = tc.y() - sc.y()
-            dx = tc.x() - sc.x()
-            if abs(dy) > abs(dx) * 1.15 and abs(dy) > 10:
-                if dy > 0:
-                    self.source_port = "bottom"
-                    self.target_port = "top"
-                    return
-                else:
-                    self.source_port = "top"
-                    self.target_port = "bottom"
-                    return
-            if abs(dx) > 10:
-                if dx > 0:
-                    self.source_port = "right"
-                    self.target_port = "left"
-                    return
-                else:
-                    self.source_port = "left"
-                    self.target_port = "right"
-                    return
-        except Exception:
-            pass
-
     def adjust(self):
-        self._prefer_topdown_ports()
-        src = self.source.mapToScene(self.source.port_pos(self.source_port))
-        tgt = self.target.mapToScene(self.target.port_pos(self.target_port))
-        sdx, sdy = PORT_DIR[self.source_port]
-        tdx, tdy = PORT_DIR[self.target_port]
-        path = build_edge_path(src, tgt, QPointF(sdx, sdy), QPointF(tdx, tdy))
+        source_center = self.source.mapToScene(self.source._connection_center())
+        target_center = self.target.mapToScene(self.target._connection_center())
+        src, tgt, source_direction, target_direction = _circle_edge_anchors(
+            source_center,
+            target_center,
+            self.source._connection_radius(),
+            self.target._connection_radius(),
+        )
+        path = build_edge_path(src, tgt, source_direction, target_direction)
         self.setPath(path)
 
     def shape(self):
@@ -2698,6 +3077,61 @@ class GraphWidget(QGraphicsView):
         if hasattr(self, "_minimap") and self._minimap.isVisible():
             self._minimap.update()
 
+    def _open_url(self, url: QUrl):
+        if not QDesktopServices.openUrl(url):
+            self.status_message("Could not open the selected location or file")
+
+    def _add_local_open_actions(self, menu: QMenu, label: str, paths: list[str]):
+        def add_action(parent, text, path):
+            action = QAction(text, parent)
+            action.setToolTip(path)
+            action.triggered.connect(
+                lambda checked=False, target=path: self._open_url(
+                    QUrl.fromLocalFile(target)
+                )
+            )
+            parent.addAction(action)
+
+        if len(paths) == 1:
+            add_action(menu, label, paths[0])
+            return
+        submenu = QMenu(label, menu)
+        for path in paths:
+            add_action(submenu, Path(path).name or path, path)
+        menu.addMenu(submenu)
+
+    def _build_node_open_menu(self, node: NodeItem) -> QMenu | None:
+        map_urls = _map_urls(node) if node.entity_type == "Geolocation" else []
+        local_files = _local_node_files(node)
+        image_files = [path for path in local_files if _is_image_path(path)]
+        document_files = (
+            [path for path in local_files if path not in image_files]
+            if node.entity_type == "Document"
+            else []
+        )
+        if not map_urls and not image_files and not document_files:
+            return None
+
+        open_menu = QMenu("Open", self)
+        if map_urls:
+            maps_menu = QMenu("Open in Maps", open_menu)
+            for label, target in map_urls:
+                action = QAction(label, maps_menu)
+                action.triggered.connect(
+                    lambda checked=False, url=target: self._open_url(QUrl(url))
+                )
+                maps_menu.addAction(action)
+            open_menu.addMenu(maps_menu)
+        if image_files:
+            self._add_local_open_actions(
+                open_menu, "Open Image in System Viewer", image_files
+            )
+        if document_files:
+            self._add_local_open_actions(
+                open_menu, "Open File in System Viewer", document_files
+            )
+        return open_menu
+
     def _show_context_menu(self, pos):
         scene_pos = self.mapToScene(pos)
         item = self._scene.itemAt(scene_pos, self.transform())
@@ -2755,6 +3189,11 @@ class GraphWidget(QGraphicsView):
             edit_action = QAction("Edit Node\u2026", self)
             edit_action.triggered.connect(lambda: self.edit_node(item))
             menu.addAction(edit_action)
+
+            open_menu = self._build_node_open_menu(item)
+            if open_menu is not None:
+                menu.addMenu(open_menu)
+                menu.addSeparator()
 
             duplicate_action = QAction("Duplicate", self)
             duplicate_action.setShortcut("Ctrl+D")
@@ -3221,9 +3660,12 @@ class GraphWidget(QGraphicsView):
             node.content = record.get("content", "")
             node.evidence = list(record.get("evidence", []))
             node.color = record.get("color")
-            node._width = int(record.get("width", node._width))
-            node._height = int(record.get("height", node._height))
             node.prepareGeometryChange()
+            node._width = int(record.get("width", node._width))
+            node._height = max(
+                int(record.get("height", node._height)),
+                node._height_for_content(node.content, node._width),
+            )
             node.update()
             node_map[record["id"]] = node
             pasted_nodes.append(node)
@@ -4383,7 +4825,10 @@ class GraphWidget(QGraphicsView):
                 n.get("merged_from") or node.metadata.get("merged_from") or []
             )
             node._width = int(n.get("width", 160))
-            node._height = int(n.get("height", 120))
+            node._height = max(
+                int(n.get("height", 120)),
+                node._height_for_content(node.content, node._width),
+            )
             node.setPos(n.get("x", 0), n.get("y", 0))
             self._scene.addItem(node)
             node_map[nid] = node

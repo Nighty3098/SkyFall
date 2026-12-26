@@ -11,6 +11,7 @@ from telethon.errors import (
     AccessTokenExpiredError,
     AccessTokenInvalidError,
     FloodWaitError,
+    SessionPasswordNeededError,
     UsernameInvalidError,
     UsernameNotOccupiedError,
 )
@@ -24,6 +25,11 @@ except ImportError:
     _CONNECTION = None
 
 from src.modules.tg.proxy import get_working_proxy, load_proxies, parse_proxies_text
+from src.modules.tg.session import (
+    ensure_session_dir,
+    resolve_session_dir,
+    session_file_path,
+)
 from src.modules.tg.state import CollectorState
 from src.modules.tg.throttler import handle_flood_wait, safe_sleep
 
@@ -32,7 +38,6 @@ CONNECT_TIMEOUT = 120
 DIALOGS_SCAN_LIMIT = 500
 MAX_PROXY_ROTATIONS = 20
 MAX_RETRIES = 3
-SESSION_NAME = "tg_session.session"
 
 _USERNAME_RE = re.compile(r"[A-Za-z0-9_]{4,32}")
 _BOT_TOKEN_RE = re.compile(r"\d{5,}:[A-Za-z0-9_-]{30,}")
@@ -59,12 +64,14 @@ class TgOSINT:
         self.log_callback = log_callback
         self.api_id = config.get("api_id")
         self.api_hash = config.get("api_hash")
-        self.session_path = config.get("session_path") or config.get("path") or "."
+        self.session_path = resolve_session_dir(config)
         self.base_delay = config.get("base_delay", BASE_DELAY)
 
         self.state = CollectorState()
         self.client: TelegramClient | None = None
         self._proxy_ready = False
+        self._login_phone: str | None = None
+        self._login_phone_code_hash: str | None = None
         self._id_cache: dict[
             str, tuple[int, int]
         ] = {}  # username -> (raw_id, marked_id)
@@ -207,6 +214,67 @@ class TgOSINT:
                 await bot_client.disconnect()
             except Exception:
                 pass
+
+    async def get_client(self) -> TelegramClient | None:
+        """Return the connected Telethon client used by graph transforms."""
+        if await self._ensure_client():
+            return self.client
+        return None
+
+    async def request_login_code(self, phone: str) -> bool:
+        """Send a Telegram sign-in code using the shared SkyFall session."""
+        phone = str(phone or "").strip()
+        if not phone:
+            raise ValueError("Enter the phone number for the Telegram account")
+        api_id, api_hash = self._get_env_creds()
+        if not api_id or not api_hash:
+            raise ValueError("Telegram API_ID and API_HASH are required")
+        if not self._proxy_ready:
+            await self._setup_proxy()
+        if self.client is None or not self.client.is_connected():
+            if self.client is not None:
+                await self.client.disconnect()
+            path = session_file_path(ensure_session_dir(self.session_path))
+            self.client = self._build_client(path, api_id, api_hash)
+            if self.client is None:
+                raise RuntimeError("Could not create the Telegram client")
+            await asyncio.wait_for(self.client.connect(), timeout=CONNECT_TIMEOUT)
+        if await self.client.is_user_authorized():
+            return True
+        sent_code = await asyncio.wait_for(
+            self.client.send_code_request(phone), timeout=CONNECT_TIMEOUT
+        )
+        self._login_phone = phone
+        self._login_phone_code_hash = sent_code.phone_code_hash
+        return False
+
+    async def complete_login(self, code: str, password: str | None = None):
+        """Finish phone-code or two-step verification on the shared session."""
+        if (
+            self.client is None
+            or not self.client.is_connected()
+            or not self._login_phone
+            or not self._login_phone_code_hash
+        ):
+            raise RuntimeError("Request a Telegram sign-in code first")
+        code = str(code or "").strip()
+        if not code and not password:
+            raise ValueError("Enter the Telegram sign-in code")
+        try:
+            await self.client.sign_in(
+                self._login_phone,
+                code=code,
+                phone_code_hash=self._login_phone_code_hash,
+            )
+        except SessionPasswordNeededError:
+            if not password:
+                raise
+            await self.client.sign_in(password=password)
+        if not await self.client.is_user_authorized():
+            raise RuntimeError("Telegram did not authorize this session")
+        self._login_phone = None
+        self._login_phone_code_hash = None
+        return await self.client.get_me()
 
     async def close(self):
         if self.client is not None:
@@ -372,7 +440,14 @@ class TgOSINT:
     async def _ensure_client(self) -> bool:
         """Lazily connect the user client with proxy rotation."""
         if self.client is not None and self.client.is_connected() and self._proxy_ready:
-            return True
+            if await self.client.is_user_authorized():
+                return True
+            if self._login_phone_code_hash:
+                self.log_callback(
+                    "Interactive sign-in is in progress; finish it in the "
+                    "Telegram window."
+                )
+                return False
 
         api_id, api_hash = self._get_env_creds()
         if not api_id or not api_hash:
@@ -392,7 +467,7 @@ class TgOSINT:
                 pass
             self.client = None
 
-        session_path = os.path.join(os.path.abspath(self.session_path), SESSION_NAME)
+        session_path = session_file_path(ensure_session_dir(self.session_path))
         self.client = self._build_client(session_path, api_id, api_hash)
         if self.client is None:
             return False

@@ -93,10 +93,38 @@ from .builtin_handlers import (
     _transform_web_search,
 )
 from .models import TransformDef
+from .telegram_handlers import (
+    transform_authors,
+    transform_bot_referrals,
+    transform_circles,
+    transform_emoji_sets,
+    transform_forward_sources,
+    transform_group_admins,
+    transform_linked_group,
+    transform_message_gaps,
+    transform_photos,
+    transform_profile_details,
+    transform_public_entity,
+    transform_raw_photos,
+    transform_similar_channels,
+    transform_sticker_sets,
+    transform_videos,
+)
 
 
 def build_builtin_registry():
     """Return the built-in transforms keyed by supported entity type."""
+
+    def telegram_web_search(entity_type):
+        return TransformDef(
+            name="Web Search (Dorks)",
+            description="Search the web for this Telegram item",
+            input_types=[entity_type],
+            output_type="Custom",
+            relationship="associated_with",
+            handler=_transform_web_search,
+        )
+
     return {
         "Username": [
             TransformDef(
@@ -170,6 +198,16 @@ def build_builtin_registry():
                 output_type="Custom",
                 relationship="resolved_to",
                 handler=_transform_tg_username_to_id,
+            ),
+            TransformDef(
+                name="Telegram Public Entity",
+                description=(
+                    "Create a typed channel, group or profile node from a username"
+                ),
+                input_types=["Username"],
+                output_type="Telegram Channel",
+                relationship="associated_with",
+                handler=transform_public_entity,
             ),
         ],
         "Person": [
@@ -1154,6 +1192,136 @@ def build_builtin_registry():
                 handler=_transform_leak_search,
             ),
         ],
+        "Telegram Channel": [
+            TransformDef(
+                name="Linked Discussion Group",
+                description="Find the discussion group linked to this channel",
+                input_types=["Telegram Channel"],
+                output_type="Telegram Group",
+                relationship="linked_to",
+                handler=transform_linked_group,
+            ),
+            TransformDef(
+                name="Similar Channels",
+                description="Find channels Telegram recommends as similar",
+                input_types=["Telegram Channel"],
+                output_type="Telegram Channel",
+                relationship="related_to",
+                handler=transform_similar_channels,
+            ),
+            TransformDef(
+                name="Post Authors",
+                description="Collect public author signatures from recent posts",
+                input_types=["Telegram Channel"],
+                output_type="Telegram Author",
+                relationship="created_by",
+                handler=transform_authors,
+            ),
+            TransformDef(
+                name="Bot Referral Links",
+                description="Extract Telegram bot deep links from posts and buttons",
+                input_types=["Telegram Channel"],
+                output_type="Telegram Referral",
+                relationship="mentions",
+                handler=transform_bot_referrals,
+            ),
+            TransformDef(
+                name="Forward Sources",
+                description="Find publicly attributed sources of forwarded posts",
+                input_types=["Telegram Channel"],
+                output_type="Telegram Channel",
+                relationship="associated_with",
+                handler=transform_forward_sources,
+            ),
+            TransformDef(
+                name="Photos",
+                description="List photos posted in this channel",
+                input_types=["Telegram Channel"],
+                output_type="Telegram Photo",
+                relationship="contains",
+                handler=transform_photos,
+            ),
+            TransformDef(
+                name="Videos",
+                description="List video files posted in this channel",
+                input_types=["Telegram Channel"],
+                output_type="Telegram Video",
+                relationship="contains",
+                handler=transform_videos,
+            ),
+            TransformDef(
+                name="Video Notes",
+                description="List round video notes posted in this channel",
+                input_types=["Telegram Channel"],
+                output_type="Telegram Circle",
+                relationship="contains",
+                handler=transform_circles,
+            ),
+            TransformDef(
+                name="Raw Photo Documents",
+                description="List image documents posted in this channel",
+                input_types=["Telegram Channel"],
+                output_type="Telegram Raw Photo",
+                relationship="contains",
+                handler=transform_raw_photos,
+            ),
+            TransformDef(
+                name="Sticker Sets",
+                description="Find sticker packs used in recent channel posts",
+                input_types=["Telegram Channel"],
+                output_type="Telegram Sticker Set",
+                relationship="mentions",
+                handler=transform_sticker_sets,
+            ),
+            TransformDef(
+                name="Custom Emoji Sets",
+                description="Find custom emoji packs used in recent posts",
+                input_types=["Telegram Channel"],
+                output_type="Telegram Sticker Set",
+                relationship="mentions",
+                handler=transform_emoji_sets,
+            ),
+            TransformDef(
+                name="Message ID Gaps",
+                description="Show ID gaps without treating them as proof of deletion",
+                input_types=["Telegram Channel"],
+                output_type="Telegram Message Gap",
+                relationship="related_to",
+                handler=transform_message_gaps,
+            ),
+        ],
+        "Telegram Group": [
+            TransformDef(
+                name="Group Administrators",
+                description="List administrators visible to the signed-in account",
+                input_types=["Telegram Group"],
+                output_type="Telegram Profile",
+                relationship="associated_with",
+                handler=transform_group_admins,
+            ),
+        ],
+        "Telegram Profile": [
+            TransformDef(
+                name="Public Profile Details",
+                description=(
+                    "Resolve public account fields from a username or Telegram ID"
+                ),
+                input_types=["Telegram Profile"],
+                output_type="Custom",
+                relationship="associated_with",
+                handler=transform_profile_details,
+                use_content=True,
+            ),
+            telegram_web_search("Telegram Profile"),
+        ],
+        "Telegram Author": [telegram_web_search("Telegram Author")],
+        "Telegram Referral": [telegram_web_search("Telegram Referral")],
+        "Telegram Photo": [telegram_web_search("Telegram Photo")],
+        "Telegram Video": [telegram_web_search("Telegram Video")],
+        "Telegram Circle": [telegram_web_search("Telegram Circle")],
+        "Telegram Raw Photo": [telegram_web_search("Telegram Raw Photo")],
+        "Telegram Sticker Set": [telegram_web_search("Telegram Sticker Set")],
+        "Telegram Message Gap": [telegram_web_search("Telegram Message Gap")],
         "Custom": [
             TransformDef(
                 name="Shodan Search",

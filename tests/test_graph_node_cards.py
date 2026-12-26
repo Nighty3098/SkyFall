@@ -14,6 +14,7 @@ from src.libs.graph_lib import (  # noqa: E402
     ENTITY_NAMES,
     NodeItem,
     _theme_colors,
+    _ui_font,
 )
 
 _app = QApplication.instance() or QApplication([])
@@ -69,11 +70,32 @@ class GraphNodeCardsTest(unittest.TestCase):
         expanded_preview = self._render(node)
 
         self.assertGreater(preview.pixelColor(80, 108).alpha(), 0)
+        self.assertEqual(preview.pixelColor(6, 110).alpha(), 0)
+        self.assertEqual(preview.pixelColor(80, 98).alpha(), 0)
+        preview_colors = {
+            preview.pixelColor(x, y).name()
+            for x in range(10, 150)
+            for y in range(98, 128)
+            if preview.pixelColor(x, y).alpha()
+        }
+        self.assertIn(_theme_colors()["card_title"].name(), preview_colors)
         self.assertNotEqual(
             preview.copy(10, 98, 140, 22),
             expanded_preview.copy(10, 98, 140, 22),
         )
         self.assertIn("Region: Example", node.toolTip())
+
+    def test_content_preview_font_matches_node_title_size(self):
+        node = NodeItem(title="Person", entity_type="Person")
+        node.content = "Name: Alice"
+
+        with patch("src.libs.graph_lib._ui_font", wraps=_ui_font) as font_factory:
+            self._render(node)
+
+        font_calls = [
+            (call.args, call.kwargs) for call in font_factory.call_args_list
+        ]
+        self.assertIn(((8,), {}), font_calls)
 
     def test_selected_node_gets_a_thin_accent_ring(self):
         node = NodeItem(title="Alice", entity_type="Person")

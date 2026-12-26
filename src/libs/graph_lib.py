@@ -1539,22 +1539,23 @@ class NodeItem(QGraphicsItem):
 
         content = str(self.content or "").strip()
         if content:
-            panel = QRectF(5, 98, self._width - 10, 22)
-            panel_bg = QColor(c["card_bg"])
-            panel_bg.setAlpha(225)
-            panel_border = QColor(type_color)
-            panel_border.setAlpha(90)
-            painter.setBrush(QBrush(panel_bg))
-            painter.setPen(QPen(panel_border, 1))
-            painter.drawRoundedRect(panel, 5, 5)
-
+            preview_rect = QRectF(5, 98, self._width - 10, 30)
             lines = [line.strip() for line in content.splitlines() if line.strip()]
             visible_lines = lines[: 2 if selected or hovered else 1]
-            painter.setFont(_ui_font(6))
+            painter.setFont(_ui_font(8))
             content_fm = painter.fontMetrics()
-            painter.setPen(QPen(c["card_content"]))
+            painter.setPen(QPen(c["card_title"]))
+            line_height = content_fm.height()
+            first_line_y = (
+                preview_rect.center().y() - line_height * len(visible_lines) / 2
+            )
             for index, line in enumerate(visible_lines):
-                line_rect = QRectF(10, 99 + index * 9, self._width - 20, 9)
+                line_rect = QRectF(
+                    10,
+                    first_line_y + index * line_height,
+                    self._width - 20,
+                    line_height,
+                )
                 painter.drawText(
                     line_rect,
                     Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,

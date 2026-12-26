@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtGui import QFontMetrics, QImage, QPainter  # noqa: E402
+from PySide6.QtGui import QFontMetrics, QImage, QPainter, QPixmap  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from src.libs.graph_lib import (  # noqa: E402
@@ -45,6 +45,22 @@ class GraphNodeCardsTest(unittest.TestCase):
             rendered = self._render(node)
 
             self.assertEqual(rendered.pixelColor(80, 40).name(), "#ff00ff")
+            self.assertEqual(rendered.pixelColor(50, 8).alpha(), 0)
+
+    def test_geolocation_map_pixmap_is_clipped_to_circle(self):
+        node = NodeItem(title="52.5, 13.4", entity_type="Geolocation")
+        map_image = QImage(64, 64, QImage.Format.Format_ARGB32)
+        map_image.fill(0xFF00FF00)
+        map_pixmap = QPixmap.fromImage(map_image)
+
+        with (
+            patch("src.libs.graph_lib._resolve_coordinates", return_value=(52.5, 13.4)),
+            patch("src.libs.graph_lib._load_map_pixmap", return_value=map_pixmap),
+        ):
+            rendered = self._render(node)
+
+        self.assertEqual(rendered.pixelColor(80, 20).name(), "#00ff00")
+        self.assertEqual(rendered.pixelColor(50, 8).alpha(), 0)
 
     def test_telegram_post_link_is_not_requested_as_an_image(self):
         node = NodeItem(title="Post 12", entity_type="Telegram Photo")
@@ -122,6 +138,20 @@ class GraphNodeCardsTest(unittest.TestCase):
             (call.args, call.kwargs) for call in font_factory.call_args_list
         ]
         self.assertIn(((8,), {}), font_calls)
+
+    def test_long_content_token_wraps_without_losing_characters(self):
+        font_metrics = QFontMetrics(_ui_font(8))
+        token = "A" * 300
+
+        wrapped = NodeItem._wrap_content_lines(
+            f"Hash: {token}", font_metrics, 140
+        )
+
+        self.assertEqual(wrapped[0], "Hash:")
+        self.assertEqual("".join(wrapped[1:]), token)
+        self.assertTrue(
+            all(font_metrics.horizontalAdvance(line) <= 140 for line in wrapped)
+        )
 
     def test_selected_node_gets_a_thin_accent_ring(self):
         node = NodeItem(title="Alice", entity_type="Person")

@@ -982,6 +982,12 @@ def _on_map_tile(
 
 
 class NodeItem(QGraphicsItem):
+    _ICON_TOP = 4
+    _ICON_SIZE = 68
+    _TEXT_GAP = 6
+    _TEXT_FONT_SIZE = 8
+    _TEXT_SIDE_PADDING = 10
+
     def __init__(
         self, title="Node", content="", entity_type="Custom", node_id=None, parent=None
     ):
@@ -1022,7 +1028,7 @@ class NodeItem(QGraphicsItem):
         content = str(value or "")
         if content == getattr(self, "_content", None):
             return
-        new_height = self._height_for_content(content)
+        new_height = self._height_for_content(content, self._width)
         if hasattr(self, "_content") and new_height != self._height:
             self.prepareGeometryChange()
         self._content = content
@@ -1033,19 +1039,74 @@ class NodeItem(QGraphicsItem):
                 edge.adjust()
 
     @staticmethod
-    def _height_for_content(content):
-        lines = str(content or "").strip().splitlines()
+    def _height_for_content(content, width=160):
+        font = _ui_font(NodeItem._TEXT_FONT_SIZE)
+        font_metrics = QFontMetrics(font)
+        lines = NodeItem._wrap_content_lines(
+            content, font_metrics, width - 2 * NodeItem._TEXT_SIDE_PADDING
+        )
         if not lines:
             return 120
-        line_height = QFontMetrics(_ui_font(8)).height()
-        preview_height = max(30, line_height * len(lines))
-        return max(120, math.ceil(98 + preview_height - 8))
+        title_height = QFontMetrics(
+            _ui_font(NodeItem._TEXT_FONT_SIZE, bold=True)
+        ).height()
+        content_top = (
+            NodeItem._ICON_TOP
+            + NodeItem._ICON_SIZE
+            + NodeItem._TEXT_GAP
+            + title_height
+            + NodeItem._TEXT_GAP
+        )
+        return max(120, math.ceil(content_top + font_metrics.height() * len(lines) - 8))
+
+    @staticmethod
+    def _wrap_content_lines(content, font_metrics, width):
+        wrapped = []
+        width = max(1, width)
+
+        def append_long_word(word):
+            while font_metrics.horizontalAdvance(word) > width:
+                low, high, fit = 1, len(word), 1
+                while low <= high:
+                    middle = (low + high) // 2
+                    if font_metrics.horizontalAdvance(word[:middle]) <= width:
+                        fit = middle
+                        low = middle + 1
+                    else:
+                        high = middle - 1
+                wrapped.append(word[:fit])
+                word = word[fit:]
+            return word
+
+        for raw_line in str(content or "").strip().splitlines():
+            words = raw_line.split()
+            if not words:
+                wrapped.append("")
+                continue
+            current = ""
+            for word in words:
+                candidate = f"{current} {word}".strip()
+                if font_metrics.horizontalAdvance(candidate) <= width:
+                    current = candidate
+                    continue
+                if current:
+                    wrapped.append(current)
+                    current = ""
+                current = append_long_word(word)
+            if current:
+                wrapped.append(current)
+        return wrapped
 
     def symbol(self):
         return ENTITY_SYMBOLS.get(self.entity_type, "\u2699\ufe0f")
 
     def _icon_rect(self):
-        return QRectF(self._width / 2 - 34, 4, 68, 68)
+        return QRectF(
+            self._width / 2 - self._ICON_SIZE / 2,
+            self._ICON_TOP,
+            self._ICON_SIZE,
+            self._ICON_SIZE,
+        )
 
     def _connection_center(self):
         return self._icon_rect().center()
@@ -1090,7 +1151,7 @@ class NodeItem(QGraphicsItem):
                 images.append(pix)
         return images
 
-    def _draw_scaled_pixmap(self, painter, pm, rect):
+    def _draw_scaled_pixmap(self, painter, pm, rect, clip_path=None):
         if rect.width() < 2 or rect.height() < 2:
             return
         scaled = pm.scaled(
@@ -1103,10 +1164,11 @@ class NodeItem(QGraphicsItem):
             return
         x = rect.x() + (rect.width() - scaled.width()) / 2.0
         y = rect.y() + (rect.height() - scaled.height()) / 2.0
-        clip = QPainterPath()
-        clip.addRoundedRect(rect, 6, 6)
+        if clip_path is None:
+            clip_path = QPainterPath()
+            clip_path.addRoundedRect(rect, 6, 6)
         painter.save()
-        painter.setClipPath(clip)
+        painter.setClipPath(clip_path, Qt.ClipOperation.IntersectClip)
         painter.drawPixmap(int(x), int(y), scaled)
         painter.restore()
 
@@ -1425,17 +1487,13 @@ class NodeItem(QGraphicsItem):
             image_rect = icon_rect.adjusted(2, 2, -2, -2)
             clip = QPainterPath()
             clip.addEllipse(image_rect)
-            painter.save()
-            painter.setClipPath(clip)
-            self._draw_scaled_pixmap(painter, images[0], image_rect)
-            painter.restore()
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(color, 1.5))
-            painter.drawEllipse(image_rect)
+            self._draw_scaled_pixmap(painter, images[0], image_rect, clip)
             if len(images) > 1:
                 badge = QRectF(
                     image_rect.right() - 22, image_rect.bottom() - 16, 20, 14
                 )
+                painter.save()
+                painter.setClipPath(clip, Qt.ClipOperation.IntersectClip)
                 painter.setBrush(QBrush(QColor(0, 0, 0, 175)))
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.drawRoundedRect(badge, 7, 7)
@@ -1444,6 +1502,10 @@ class NodeItem(QGraphicsItem):
                 painter.drawText(
                     badge, Qt.AlignmentFlag.AlignCenter, f"+{len(images) - 1}"
                 )
+                painter.restore()
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(color, 1.5))
+            painter.drawEllipse(image_rect)
             return
 
         painter.setBrush(QBrush(neutral))
@@ -1469,10 +1531,7 @@ class NodeItem(QGraphicsItem):
                 map_rect = icon_rect.adjusted(2, 2, -2, -2)
                 clip = QPainterPath()
                 clip.addEllipse(map_rect)
-                painter.save()
-                painter.setClipPath(clip)
-                self._draw_scaled_pixmap(painter, map_pix, map_rect)
-                painter.restore()
+                self._draw_scaled_pixmap(painter, map_pix, map_rect, clip)
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.setPen(QPen(color, 2.5))
                 painter.drawEllipse(map_rect)
@@ -1552,10 +1611,15 @@ class NodeItem(QGraphicsItem):
         images = self._media_evidence()
         self._paint_node_icon(painter, icon_rect, images)
 
-        title_rect = QRectF(4, 77, self._width - 8, 18)
         painter.setPen(QPen(c["card_title"]))
-        painter.setFont(_ui_font(8, bold=True))
+        painter.setFont(_ui_font(self._TEXT_FONT_SIZE, bold=True))
         title_fm = painter.fontMetrics()
+        title_rect = QRectF(
+            4,
+            icon_rect.bottom() + self._TEXT_GAP,
+            self._width - 8,
+            title_fm.height(),
+        )
         painter.drawText(
             title_rect,
             Qt.AlignmentFlag.AlignCenter,
@@ -1568,29 +1632,27 @@ class NodeItem(QGraphicsItem):
 
         content = str(self.content or "").strip()
         if content:
-            lines = content.splitlines()
-            painter.setFont(_ui_font(8))
+            painter.setFont(_ui_font(self._TEXT_FONT_SIZE))
             content_fm = painter.fontMetrics()
             painter.setPen(QPen(c["card_title"]))
             line_height = content_fm.height()
-            preview_height = max(30, line_height * len(lines))
-            preview_rect = QRectF(5, 98, self._width - 10, preview_height)
-            first_line_y = (
-                preview_rect.center().y() - line_height * len(lines) / 2
+            lines = self._wrap_content_lines(
+                content,
+                content_fm,
+                self._width - 2 * self._TEXT_SIDE_PADDING,
             )
+            content_top = title_rect.bottom() + self._TEXT_GAP
             for index, line in enumerate(lines):
                 line_rect = QRectF(
-                    10,
-                    first_line_y + index * line_height,
-                    self._width - 20,
+                    self._TEXT_SIDE_PADDING,
+                    content_top + index * line_height,
+                    self._width - 2 * self._TEXT_SIDE_PADDING,
                     line_height,
                 )
                 painter.drawText(
                     line_rect,
                     Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                    content_fm.elidedText(
-                        line, Qt.TextElideMode.ElideRight, int(line_rect.width())
-                    ),
+                    line,
                 )
 
         tooltip = f"{self.title or self.entity_type}\n{self.entity_type}"
@@ -3600,7 +3662,10 @@ class GraphWidget(QGraphicsView):
             node.color = record.get("color")
             node.prepareGeometryChange()
             node._width = int(record.get("width", node._width))
-            node._height = max(int(record.get("height", node._height)), node._height)
+            node._height = max(
+                int(record.get("height", node._height)),
+                node._height_for_content(node.content, node._width),
+            )
             node.update()
             node_map[record["id"]] = node
             pasted_nodes.append(node)
@@ -4760,7 +4825,10 @@ class GraphWidget(QGraphicsView):
                 n.get("merged_from") or node.metadata.get("merged_from") or []
             )
             node._width = int(n.get("width", 160))
-            node._height = max(int(n.get("height", 120)), node._height)
+            node._height = max(
+                int(n.get("height", 120)),
+                node._height_for_content(node.content, node._width),
+            )
             node.setPos(n.get("x", 0), n.get("y", 0))
             self._scene.addItem(node)
             node_map[nid] = node

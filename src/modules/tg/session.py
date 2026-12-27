@@ -61,7 +61,7 @@ def ensure_session_dir(session_dir: str | os.PathLike | None = None) -> str:
 def session_file_path(session_dir: str | os.PathLike | None = None) -> str:
     """Return the absolute path of the session file inside ``session_dir``."""
     base = Path(session_dir).expanduser() if session_dir else default_session_dir()
-    return str((base.absolute() / SESSION_NAME))
+    return str(base.absolute() / SESSION_NAME)
 
 
 __all__ = [

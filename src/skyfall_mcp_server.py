@@ -394,9 +394,8 @@ def _tg_credentials() -> tuple[str, str]:
 
 
 def _make_tg_osint(log_callback):
-    from src.modules.tg_osint import TgOSINT
-
     from src.modules.tg.session import default_data_dir, default_session_dir
+    from src.modules.tg_osint import TgOSINT
 
     api_id, api_hash = _tg_credentials()
     proxy = _default_proxy()

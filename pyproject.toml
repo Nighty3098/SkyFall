@@ -107,6 +107,7 @@ files = [
     "src/modules/tg_analyzer.py",
     "src/modules/tg_downloader.py",
     "src/modules/tg_osint.py",
+    "src/modules/tg_transforms.py",
     "src/modules/threat_intel.py",
     "src/modules/username_merge.py",
     "src/modules/username_search.py",

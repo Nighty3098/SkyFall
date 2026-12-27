@@ -39,7 +39,6 @@ from src.modules.tg.db import (
 from src.modules.tg.extractors import extract_links, get_link_type
 from src.modules.tg.proxy import get_working_proxy, load_proxies, parse_proxies_text
 from src.modules.tg.session import (
-    SESSION_NAME,
     ensure_session_dir,
     resolve_session_dir,
     session_file_path,

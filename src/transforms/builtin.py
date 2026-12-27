@@ -95,18 +95,28 @@ from .builtin_handlers import (
 from .models import TransformDef
 from .telegram_handlers import (
     transform_authors,
+    transform_bot_referral_profile,
     transform_bot_referrals,
     transform_circles,
+    transform_compressed_image_os,
+    transform_compressed_images,
+    transform_deleted_posts,
     transform_emoji_sets,
     transform_forward_sources,
+    transform_forwarded_channels,
+    transform_forwarded_users,
     transform_group_admins,
     transform_linked_group,
     transform_message_gaps,
+    transform_phone_to_profile,
     transform_photos,
     transform_profile_details,
+    transform_profile_to_group,
+    transform_profile_to_ip,
     transform_public_entity,
     transform_raw_photos,
     transform_similar_channels,
+    transform_sticker_set_owner,
     transform_sticker_sets,
     transform_videos,
 )
@@ -703,6 +713,16 @@ def build_builtin_registry():
                 relationship="associated_with",
                 handler=_transform_phone_7tel,
             ),
+            TransformDef(
+                name="To Telegram Profile",
+                description=(
+                    "Resolve a phone number to a Telegram profile via contacts"
+                ),
+                input_types=["Phone"],
+                output_type="Telegram Profile",
+                relationship="related_to",
+                handler=transform_phone_to_profile,
+            ),
         ],
         "MAC": [
             TransformDef(
@@ -797,6 +817,15 @@ def build_builtin_registry():
                 relationship="associated_with",
                 handler=_transform_photo_virustotal,
             ),
+            TransformDef(
+                name="To OS",
+                description="Identify the device OS from Telegram JPEG compression",
+                input_types=["Photo"],
+                output_type="Device",
+                relationship="related_to",
+                handler=transform_compressed_image_os,
+                use_content=True,
+            ),
         ],
         "Passport": [
             TransformDef(
@@ -866,6 +895,14 @@ def build_builtin_registry():
                 output_type="Custom",
                 relationship="associated_with",
                 handler=_transform_web_search,
+            ),
+            TransformDef(
+                name="To Telegram Profile",
+                description="Resolve the profile ID embedded in a bot referral link",
+                input_types=["URL"],
+                output_type="Telegram Profile",
+                relationship="related_to",
+                handler=transform_bot_referral_profile,
             ),
         ],
         "ASN": [
@@ -1289,6 +1326,40 @@ def build_builtin_registry():
                 relationship="related_to",
                 handler=transform_message_gaps,
             ),
+            TransformDef(
+                name="To Forwarded Channels",
+                description=(
+                    "Find channels whose posts were forwarded into this channel"
+                ),
+                input_types=["Telegram Channel"],
+                output_type="Telegram Channel",
+                relationship="associated_with",
+                handler=transform_forwarded_channels,
+            ),
+            TransformDef(
+                name="To Forwarded Users",
+                description="Find users and sender names attributed on forwarded posts",
+                input_types=["Telegram Channel"],
+                output_type="Telegram Profile",
+                relationship="associated_with",
+                handler=transform_forwarded_users,
+            ),
+            TransformDef(
+                name="To Compressed Images",
+                description="List non-forwarded photos with compression previews",
+                input_types=["Telegram Channel"],
+                output_type="Photo",
+                relationship="contains",
+                handler=transform_compressed_images,
+            ),
+            TransformDef(
+                name="To Deleted Posts",
+                description="Archive links for missing post IDs observed in the range",
+                input_types=["Telegram Channel"],
+                output_type="URL",
+                relationship="related_to",
+                handler=transform_deleted_posts,
+            ),
         ],
         "Telegram Group": [
             TransformDef(
@@ -1312,15 +1383,65 @@ def build_builtin_registry():
                 handler=transform_profile_details,
                 use_content=True,
             ),
+            TransformDef(
+                name="To Groups",
+                description="Search and resolve Telegram groups linked to this profile",
+                input_types=["Telegram Profile"],
+                output_type="Telegram Group",
+                relationship="member_of",
+                handler=transform_profile_to_group,
+                use_content=True,
+            ),
+            TransformDef(
+                name="To IP",
+                description="Collect public WebRTC ICE candidate IPs for this profile",
+                input_types=["Telegram Profile"],
+                output_type="IP",
+                relationship="located_at",
+                handler=transform_profile_to_ip,
+                use_content=True,
+            ),
             telegram_web_search("Telegram Profile"),
         ],
         "Telegram Author": [telegram_web_search("Telegram Author")],
-        "Telegram Referral": [telegram_web_search("Telegram Referral")],
-        "Telegram Photo": [telegram_web_search("Telegram Photo")],
+        "Telegram Referral": [
+            TransformDef(
+                name="To Telegram Profile",
+                description="Resolve the profile ID embedded in a bot referral link",
+                input_types=["Telegram Referral"],
+                output_type="Telegram Profile",
+                relationship="related_to",
+                handler=transform_bot_referral_profile,
+            ),
+            telegram_web_search("Telegram Referral"),
+        ],
+        "Telegram Photo": [
+            TransformDef(
+                name="To OS",
+                description="Identify the device OS from Telegram JPEG compression",
+                input_types=["Telegram Photo"],
+                output_type="Device",
+                relationship="related_to",
+                handler=transform_compressed_image_os,
+                use_content=True,
+            ),
+            telegram_web_search("Telegram Photo"),
+        ],
         "Telegram Video": [telegram_web_search("Telegram Video")],
         "Telegram Circle": [telegram_web_search("Telegram Circle")],
         "Telegram Raw Photo": [telegram_web_search("Telegram Raw Photo")],
-        "Telegram Sticker Set": [telegram_web_search("Telegram Sticker Set")],
+        "Telegram Sticker Set": [
+            TransformDef(
+                name="To Sticker Set Owner",
+                description="Resolve the owner profile of this sticker or emoji pack",
+                input_types=["Telegram Sticker Set"],
+                output_type="Telegram Profile",
+                relationship="created_by",
+                handler=transform_sticker_set_owner,
+                use_content=True,
+            ),
+            telegram_web_search("Telegram Sticker Set"),
+        ],
         "Telegram Message Gap": [telegram_web_search("Telegram Message Gap")],
         "Custom": [
             TransformDef(

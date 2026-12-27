@@ -1,3 +1,4 @@
+import base64
 import os
 import tempfile
 import unittest
@@ -6,6 +7,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice  # noqa: E402
 from PySide6.QtGui import QFontMetrics, QImage, QPainter, QPixmap  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -46,6 +48,27 @@ class GraphNodeCardsTest(unittest.TestCase):
 
             self.assertEqual(rendered.pixelColor(80, 40).name(), "#ff00ff")
             self.assertEqual(rendered.pixelColor(50, 8).alpha(), 0)
+
+    def test_media_card_renders_data_uri_image_evidence(self):
+        source = QImage(24, 24, QImage.Format.Format_ARGB32)
+        source.fill(0xFFFF00FF)
+        array = QByteArray()
+        buffer = QBuffer(array)
+        self.assertTrue(buffer.open(QIODevice.OpenModeFlag.WriteOnly))
+        self.assertTrue(source.save(buffer, "PNG"))
+        buffer.close()
+        data_uri = "data:image/png;base64," + base64.b64encode(
+            bytes(array)
+        ).decode("ascii")
+
+        node = NodeItem(title="Photo", entity_type="Telegram Photo")
+        node.evidence = [data_uri]
+        rendered = self._render(node)
+
+        self.assertEqual(rendered.pixelColor(80, 40).name(), "#ff00ff")
+        self.assertEqual(rendered.pixelColor(50, 8).alpha(), 0)
+        self.assertEqual(node._media_evidence()[0].width(), 24)
+        self.assertEqual(len(node._media_evidence()), 1)
 
     def test_geolocation_map_pixmap_is_clipped_to_circle(self):
         node = NodeItem(title="52.5, 13.4", entity_type="Geolocation")

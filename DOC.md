@@ -568,8 +568,8 @@ Nodes use type-coloured circular icons with a short title; the entity type is co
 - **Minimap** — bottom-right overview with a draggable viewport frame; `Ctrl+Shift+M` or the canvas context menu → `View → Minimap` toggles it.
 - **Statistics panel** — the right sidebar keeps a live **Graph Statistics** breakdown: total nodes, edges and evidence, visible/selected/isolated node counts, plus per-entity-type and per-relationship-type tallies with shares. It updates automatically after every canvas change; the same counters are exposed to agents through `skyfall_graph_summary`.
 - **Transient canvas HUD** — status, transform progress, undo/redo and filter feedback are painted over the viewport instead of creating a `QStatusBar`, so the canvas layout never shifts.
-- **Photo nodes** — a gallery of thumbnails from files/URLs (with caching and a `+N` badge).
-- **Telegram graph cards** — channels, groups, profiles, authors, referrals, photos, videos, video notes, raw image documents, sticker packs and observed message-ID gaps each have a dedicated color, symbol and label. Channel transforms include linked discussion groups, Telegram-recommended channels, public author signatures, bot referral links, attributed forward sources, media, sticker/emoji sets and message-ID gaps; group cards list admins visible to the signed-in account. Gaps are observations, not proof of deleted posts.
+- **Photo nodes** — a gallery of thumbnails from files, URLs and Telethon base64/data-URI previews (with caching and a `+N` badge).
+- **Telegram graph cards** — channels, groups, profiles, authors, referrals, photos, videos, video notes, raw image documents, sticker packs and observed message-ID gaps each have a dedicated color, symbol and label. Channel transforms include linked discussion groups, Telegram-recommended channels, public author signatures, bot referral links, attributed forward sources, forwarded channels/users, compressed photos, archive links for observed ID gaps, media, sticker/emoji sets and message-ID gaps; group cards list admins visible to the signed-in account, referral links and URLs resolve embedded bot referral profile IDs, photos can be fingerprinted by Telegram JPEG compression (`To OS`), phones can resolve to profiles via contact import, profiles can find groups and public WebRTC candidate IPs, and sticker/emoji packs resolve their owner. ID gaps are observations, not proof of deleted posts; P2P IP capture reports an explanatory message when optional `pytgcalls` is not installed.
 - **Geolocation nodes** — a built-in map (OpenStreetMap tiles, zoom 5–18, marker, Ctrl+wheel to zoom).
 - **Open submenu** — right-click a geolocation to open its coordinates or place name in Google Maps, Yandex Maps, 2GIS, OpenStreetMap or Bing Maps. Local image and document evidence can be opened with the system's associated application.
 - Context menu: edit node/edge, edge style, attach evidence, color, delete; **Analysis** — shortest path (by click), degree centrality (node scaling + top-5), community detection (greedy modularity).
@@ -581,7 +581,8 @@ Nodes use type-coloured circular icons with a short title; the entity type is co
   - **IP** → geolocation, ports, domains on IP, Threat Intel, **Shodan Host**, **Shodan Honeyscore**, IP Security, **IP2Location.io lookup**;
   - **Organization** → GitHub profile/repositories, Bluesky/Mastodon, **Telegram Lookup**, web search, **Shodan Hosts**;
   - **Email** → IntelX, Registered Accounts, Infostealer/Leaks, HIBP, GitHub code search;
-  - **Phone** → parsing, reverse lookup, leaks, 7tel caller ID;
+  - **Phone** → parsing, reverse lookup, leaks, 7tel caller ID, **To Telegram Profile** (MTProto contact import);
+  - **Telegram Profile** → public account fields, **To Groups** (TgScan/bot lookup), **To IP** (public WebRTC candidates; requires optional `pytgcalls`) and web search;
   - **MAC** → geolocation via Yandex/Apple/Google/Microsoft/Mylnikov; vendor resolution via MAC Vendors (`Organization` / `assigned_to`);
   - **Geolocation** → Sun/Shadow, Nearby Disasters (GDACS), NASA FIRMS wildfires, location report;
   - **Photo / Document** → EXIF/metadata, GPS (Photo), steganography, Search4Faces (Photo), VirusTotal, web search;
@@ -597,7 +598,7 @@ Nodes use type-coloured circular icons with a short title; the entity type is co
   - **Nameserver** → DNS records, IP resolution, WHOIS, web search;
   - **Phrase** → web search, Shodan search, Infostealer/Leaks;
   - **Passport / Crypto / Custom** → web search (Custom also exposes **Telegram Lookup**, **Telegram ID → Username**, **Check Telegram Bot Token**, inverse Shadow Search from sun/shadow ratio and bearing, **Shodan Search** and **Shodan Exploits**).
-  - **Telegram Profile** → public account fields and web search; private phone-number resolution and call-based IP collection are not included.
+  - **Telegram Channel / Group / Profile / Referral / Photo / Sticker Set** → the Telegram transforms above; **Photo** also offers **To OS** for JPEG compression fingerprinting. Unauthenticated or unavailable MTProto operations return a short explanatory status instead of failing the graph.
 - **Custom transforms** — plugins are loaded automatically from `~/.skyfall/transforms/*.py`; see [Custom Graph Transforms](#custom-graph-transforms) below.
 - Persistence: JSON (`to_dict`/`from_dict`, `save_to_json`/`load_from_json`).
 

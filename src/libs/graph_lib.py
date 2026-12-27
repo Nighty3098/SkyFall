@@ -1,3 +1,4 @@
+import base64
 import copy
 import json
 import math
@@ -620,6 +621,25 @@ def _is_image_path(path: str) -> bool:
     return os.path.splitext(path)[1].lower() in IMAGE_EXTS
 
 
+def _pixmap_from_data_uri(uri: str) -> QPixmap | None:
+    header, sep, payload = uri.partition(",")
+    if not sep:
+        return None
+    try:
+        if ";base64" in header.lower():
+            raw = base64.b64decode(re.sub(r"\s+", "", payload))
+        else:
+            raw = urllib.parse.unquote_to_bytes(payload)
+    except Exception:
+        return None
+    if not raw:
+        return None
+    pix = QPixmap()
+    if not pix.loadFromData(raw):
+        return None
+    return pix
+
+
 def _http_manager() -> QNetworkAccessManager:
     global _HTTP
     if _HTTP is None:
@@ -1130,7 +1150,12 @@ class NodeItem(QGraphicsItem):
         for ev in self.evidence:
             if not isinstance(ev, str) or not ev:
                 continue
-            if ev.startswith(("http://", "https://")):
+            if ev.startswith("data:image/"):
+                pix = self._photo_cache.get(ev, _MISSING)
+                if pix is _MISSING:
+                    pix = _pixmap_from_data_uri(ev)
+                    self._photo_cache[ev] = pix
+            elif ev.startswith(("http://", "https://")):
                 if self.entity_type != "Photo" and not _is_image_path(
                     urllib.parse.urlparse(ev).path
                 ):

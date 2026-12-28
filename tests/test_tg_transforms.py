@@ -2020,6 +2020,32 @@ class TgScanAndGroupsTests(unittest.TestCase):
 
 
 class ProfileToIPTests(unittest.TestCase):
+    def test_register_webrtc_teardown_is_idempotent(self):
+        registered = []
+        with (
+            mock.patch.object(tg, "_webrtc_cleanup_registered", False),
+            mock.patch.object(
+                tg.atexit, "register", side_effect=registered.append
+            ),
+        ):
+            tg._register_webrtc_teardown()
+            tg._register_webrtc_teardown()
+            self.assertEqual(len(registered), 1)
+            self.assertTrue(tg._webrtc_cleanup_registered)
+
+        out = mock.Mock()
+        err = mock.Mock()
+        with (
+            mock.patch.object(tg.sys, "platform", "linux"),
+            mock.patch.object(tg.sys, "stdout", out),
+            mock.patch.object(tg.sys, "stderr", err),
+            mock.patch.object(tg.os, "_exit") as exit_mock,
+        ):
+            registered[0]()
+        out.flush.assert_called_once_with()
+        err.flush.assert_called_once_with()
+        exit_mock.assert_called_once_with(0)
+
     def test_parse_candidate_accepts_valid_shapes(self):
         srflx = tg.parse_candidate(
             "a=candidate:0 1 UDP 2122252543 93.184.216.34 54321 typ srflx"
@@ -2171,6 +2197,7 @@ class ProfileToIPTests(unittest.TestCase):
         FakeCalls.payload = {"@type": "Candidates", "candidates": candidates}
         client = PeerClient()
         with (
+            mock.patch.object(tg, "_register_webrtc_teardown"),
             mock.patch.object(tg, "PyTgCalls", FakeCalls),
             mock.patch.object(tg, "CallConfig", FakeConfig),
         ):
@@ -2205,7 +2232,10 @@ class ProfileToIPTests(unittest.TestCase):
             async def get_me(self):
                 return SimpleNamespace(id=1, bot=False)
 
-        with mock.patch.object(tg, "PyTgCalls", FakeCalls):
+        with (
+            mock.patch.object(tg, "_register_webrtc_teardown"),
+            mock.patch.object(tg, "PyTgCalls", FakeCalls),
+        ):
             self.assertEqual(
                 asyncio.run(tg.fetch_profile_ip("target", client=BotClient())),
                 [],
@@ -2219,7 +2249,10 @@ class ProfileToIPTests(unittest.TestCase):
             async def get_me(self):
                 return SimpleNamespace(id=1, bot=False)
 
-        with mock.patch.object(tg, "PyTgCalls", FakeCalls):
+        with (
+            mock.patch.object(tg, "_register_webrtc_teardown"),
+            mock.patch.object(tg, "PyTgCalls", FakeCalls),
+        ):
             self.assertEqual(
                 asyncio.run(tg.fetch_profile_ip("target", client=SelfClient())),
                 [],

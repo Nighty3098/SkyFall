@@ -9,6 +9,7 @@ groups, profile IP discovery and sticker-set ownership.
 from __future__ import annotations
 
 import asyncio
+import atexit
 import base64
 import inspect
 import io
@@ -17,6 +18,7 @@ import json
 import logging
 import os
 import re
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -2520,6 +2522,41 @@ class P2PUnavailableError(RuntimeError):
     """Raised when optional pytgcalls support is not installed."""
 
 
+_webrtc_cleanup_registered = False
+
+
+def _register_webrtc_teardown() -> None:
+    """Register exit cleanup for WebRTC native threads on Windows.
+
+    Bypasses the loader-lock deadlock in ntgcalls/libwebrtc during interpreter
+    shutdown, matching the reference transform's behavior.
+    """
+    global _webrtc_cleanup_registered
+    if _webrtc_cleanup_registered:
+        return
+    _webrtc_cleanup_registered = True
+
+    def _on_exit() -> None:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        if sys.platform.startswith("win"):
+            try:
+                import ctypes
+
+                kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                kernel32.TerminateProcess.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_uint,
+                ]
+                kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+                kernel32.TerminateProcess(kernel32.GetCurrentProcess(), 0)
+            except Exception:  # noqa: BLE001 - fall back to os._exit
+                pass
+        os._exit(0)
+
+    atexit.register(_on_exit)
+
+
 async def fetch_profile_ip(
     identifier: str,
     timeout: int | None = None,
@@ -2528,6 +2565,7 @@ async def fetch_profile_ip(
     modules: dict[str, Any] | None = None,
 ) -> list[Candidate]:
     """Capture ICE candidates for a peer-to-peer Telegram call."""
+    _register_webrtc_teardown()
     if PyTgCalls is None:
         raise P2PUnavailableError(
             "P2P profile IP capture is unavailable: optional pytgcalls is "

@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
+from src.modules.tg.proxy import proxy_url_for, refresh_engine_proxy
+
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QMainWindow
 
@@ -92,10 +94,8 @@ class TgOSINTController:
 
         try:
             if self.proxy is not None:
-                proxy_url = self.proxy.get_proxy_url()
-                if not proxy_url:
-                    proxy_url = self.proxy.get_first_proxy()
-                self.tg_osint.set_proxy(proxy_url, use_proxy=bool(proxy_url))
+                proxy_url = proxy_url_for(self.proxy)
+                refresh_engine_proxy(self.tg_osint, self.proxy)
                 log(f"Proxy: {'enabled' if proxy_url else 'disabled'}")
 
             if id_type == 0:

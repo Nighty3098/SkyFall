@@ -24,7 +24,11 @@ try:
 except ImportError:
     _CONNECTION = None
 
-from src.modules.tg.proxy import get_working_proxy, load_proxies, parse_proxies_text
+from src.modules.tg.proxy import (
+    get_working_proxy,
+    normalize_telegram_proxy_type,
+    parse_proxies_text,
+)
 from src.modules.tg.session import (
     ensure_session_dir,
     resolve_session_dir,
@@ -64,6 +68,7 @@ class TgOSINT:
         self.log_callback = log_callback
         self.api_id = config.get("api_id")
         self.api_hash = config.get("api_hash")
+        self.phone = str(config.get("phone") or "")
         self.session_path = resolve_session_dir(config)
         self.base_delay = config.get("base_delay", BASE_DELAY)
 
@@ -229,9 +234,18 @@ class TgOSINT:
         api_id, api_hash = self._get_env_creds()
         if not api_id or not api_hash:
             raise ValueError("Telegram API_ID and API_HASH are required")
+        self.phone = phone
+        needs_client = self.client is None or not self.client.is_connected()
         if not self._proxy_ready:
+            if self.client is not None:
+                try:
+                    await self.client.disconnect()
+                except Exception:
+                    pass
+                self.client = None
             await self._setup_proxy()
-        if self.client is None or not self.client.is_connected():
+            needs_client = True
+        if needs_client:
             if self.client is not None:
                 await self.client.disconnect()
             path = session_file_path(ensure_session_dir(self.session_path))
@@ -360,10 +374,6 @@ class TgOSINT:
 
         if self.state.use_proxy and proxy_list_str:
             self.state.proxies = parse_proxies_text(proxy_list_str)
-        elif os.path.exists(os.path.join(self.session_path, "resources/proxies.txt")):
-            self.state.proxies = load_proxies(
-                os.path.join(self.session_path, "resources/proxies.txt")
-            )
 
         if self.state.use_proxy and self.state.proxies:
             self.log_callback(f"Loaded {len(self.state.proxies)} proxies")
@@ -419,12 +429,11 @@ class TgOSINT:
 
                 user = proxy[3] if len(proxy) > 3 and proxy[3] else None
                 password = proxy[4] if len(proxy) > 4 and proxy[4] else None
+                proxy_type = normalize_telegram_proxy_type(ptype)
                 proxy_dict = {
                     "addr": str(host),
                     "port": int(port),
-                    "proxy_type": (
-                        ptype if ptype in ("socks5", "socks4", "http") else "socks5"
-                    ),
+                    "proxy_type": proxy_type,
                 }
                 if user and password:
                     proxy_dict["username"] = str(user)

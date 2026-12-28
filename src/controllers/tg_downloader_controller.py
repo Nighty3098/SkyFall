@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 from loguru import logger
 from PySide6.QtCore import QObject, Signal
 
+from src.modules.tg.proxy import first_proxy_from_text, proxy_url_for
+
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QMainWindow
 
@@ -132,6 +134,12 @@ class TgDownloaderController:
             if self.case_manager and self.case_manager.current_case_path
             else default_path
         )
+        if self.proxy:
+            proxy_list = proxy_url_for(self.proxy) or ""
+        else:
+            proxy_list = (
+                first_proxy_from_text(self.ui.proxyListEdit.toPlainText()) or ""
+            )
         return {
             "api_id": self.ui.tgApiKeyEdit.text(),
             "api_hash": self.ui.telegramApiHashEdit.text(),
@@ -147,9 +155,5 @@ class TgDownloaderController:
             "max_requests": self.ui.telegramMaxReq.value(),
             "pause_duration": self.ui.telegramPause.value(),
             "use_proxy": self.ui.telegramUseProxyCheck.isChecked(),
-            "proxy_list": (
-                self.proxy.get_proxy_url()
-                if self.proxy
-                else self.ui.proxyListEdit.toPlainText()
-            ),
+            "proxy_list": proxy_list,
         }

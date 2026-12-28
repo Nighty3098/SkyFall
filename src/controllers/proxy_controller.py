@@ -3,6 +3,8 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
+from src.modules.tg.proxy import first_proxy_from_text
+
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QMainWindow
 
@@ -40,15 +42,13 @@ class Proxy:
         if self.ui.useSystemProxyCheck.isChecked():
             from src.modules.system_proxy import get_system_proxy
 
-            return get_system_proxy()
+            proxy = get_system_proxy()
+            if proxy:
+                return proxy
         return self.get_first_proxy()
 
     def get_first_proxy(self) -> str | None:
-        for line in self.get_proxies_text().splitlines():
-            line = line.strip()
-            if line and not line.startswith("#"):
-                return line
-        return None
+        return first_proxy_from_text(self.get_proxies_text())
 
     def save_proxies(self):
         try:

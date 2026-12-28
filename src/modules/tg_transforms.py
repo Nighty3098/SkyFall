@@ -41,6 +41,11 @@ from telethon.tl.types import (
     PeerUser,
 )
 
+from src.modules.tg.proxy import (
+    proxy_url_for,
+    proxy_url_from_settings,
+    refresh_engine_proxy,
+)
 from src.transforms.models import ChildNodeDef, TransformResult
 
 logger = logging.getLogger(__name__)
@@ -277,6 +282,7 @@ async def _connect(modules: dict[str, Any]) -> Any:
     engine = modules.get("tg_osint")
     if engine is None:
         raise RuntimeError("Telegram OSINT module is unavailable")
+    refresh_engine_proxy(engine, modules.get("proxy"))
     client = None
     getter = getattr(engine, "get_client", None)
     if callable(getter):
@@ -2080,6 +2086,45 @@ def _tgscan_credentials(
     return test_url, test_key, True
 
 
+def _tgscan_proxy_url(settings: Any, modules: dict[str, Any] | None) -> str | None:
+    proxy = (modules or {}).get("proxy")
+    if proxy is not None:
+        return proxy_url_for(proxy)
+    settings_source = settings
+    if settings_source is None:
+        settings_source = (modules or {}).get("settings")
+    return proxy_url_from_settings(settings_source)
+
+
+def _tgscan_post_with_proxy(
+    url: str,
+    data: bytes,
+    headers: dict[str, str],
+    timeout: float | None,
+    proxy_url: str,
+) -> dict[str, Any]:
+    scheme = urllib.parse.urlsplit(proxy_url).scheme.lower()
+    if scheme in {"socks4", "socks4a", "socks5", "socks5h"}:
+        import requests
+
+        response = requests.post(
+            url,
+            data=data,
+            headers=headers,
+            proxies={"http": proxy_url, "https": proxy_url},
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        return json.loads(response.content.decode("utf-8"))
+
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})
+    )
+    request = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    with opener.open(request, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
 def query_tgscan(
     query: str,
     api_key: str | None = None,
@@ -2114,9 +2159,15 @@ def query_tgscan(
     request = urllib.request.Request(
         url, data=data, headers=headers, method="POST"
     )
+    proxy_url = _tgscan_proxy_url(settings, modules)
     try:
-        with urllib.request.urlopen(request, timeout=req_timeout) as response:
-            payload = json.loads(response.read().decode("utf-8"))
+        if proxy_url:
+            payload = _tgscan_post_with_proxy(
+                url, data, headers, req_timeout, proxy_url
+            )
+        else:
+            with urllib.request.urlopen(request, timeout=req_timeout) as response:
+                payload = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         try:
             body = exc.read().decode("utf-8", errors="replace")

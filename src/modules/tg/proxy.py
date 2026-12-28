@@ -1,8 +1,107 @@
 import os
 import random
 import socket
-from typing import Optional
+from pathlib import Path
+from typing import Any, Optional
 from urllib.parse import parse_qs, urlparse
+
+
+def default_proxy_file() -> Path:
+    return Path.home() / ".skyfall" / "proxies.txt"
+
+
+def first_proxy_from_text(text: str) -> str | None:
+    for line in str(text or "").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            return line
+    return None
+
+
+def first_proxy_from_file(path: str | os.PathLike | None = None) -> str | None:
+    proxy_path = Path(path).expanduser() if path else default_proxy_file()
+    try:
+        return first_proxy_from_text(proxy_path.read_text(encoding="utf-8"))
+    except OSError:
+        return None
+
+
+def proxy_url_from_settings(settings: Any) -> str | None:
+    if isinstance(settings, dict):
+        use_system_proxy = bool(
+            settings.get("use_system_proxy") or settings.get("telegram_use_proxy")
+        )
+    else:
+        use_system_proxy = bool(
+            getattr(settings, "use_system_proxy", False)
+            or getattr(settings, "telegram_use_proxy", False)
+        )
+    if use_system_proxy:
+        try:
+            from src.modules.system_proxy import get_system_proxy
+
+            system_proxy = get_system_proxy()
+        except Exception:  # noqa: BLE001 - fall back to the proxy file
+            system_proxy = None
+        if system_proxy:
+            return str(system_proxy)
+    return first_proxy_from_file()
+
+
+def normalize_telegram_proxy_type(proxy_type: Any) -> str:
+    """Return a Telethon-compatible proxy type for a configured scheme."""
+    value = str(proxy_type or "socks5").strip().lower()
+    if value in {"http", "https"}:
+        return "http"
+    if value in {"socks5", "socks5h"}:
+        return "socks5"
+    if value in {"socks4", "socks4a"}:
+        return "socks4"
+    return "socks5"
+
+
+def proxy_url_for(proxy: Any) -> str | None:
+    """Resolve the active proxy URL from a proxy controller-like object."""
+    if proxy is None:
+        return None
+    getter = getattr(proxy, "get_proxy_url", None)
+    if callable(getter):
+        try:
+            value = getter()
+        except Exception:  # noqa: BLE001 - fall through to the file proxy
+            value = None
+        if value:
+            return str(value)
+    fallback = getattr(proxy, "get_first_proxy", None)
+    if callable(fallback):
+        try:
+            value = fallback()
+        except Exception:  # noqa: BLE001 - proxy resolution is best effort
+            value = None
+        if value:
+            return str(value)
+    return None
+
+
+def refresh_engine_proxy(engine: Any, proxy: Any) -> str | None:
+    """Apply the current UI/controller proxy to a Telegram engine if changed."""
+    url = proxy_url_for(proxy)
+    if engine is None or proxy is None:
+        return url
+    desired_url = url or ""
+    desired_use = bool(url)
+    config = getattr(engine, "config", None)
+    unchanged = (
+        isinstance(config, dict)
+        and config.get("proxy_list", "") == desired_url
+        and bool(config.get("use_proxy", False)) == desired_use
+    )
+    if unchanged:
+        return url
+    setter = getattr(engine, "set_proxy", None)
+    if callable(setter):
+        setter(url, use_proxy=desired_use)
+    return url
 
 
 def parse_proxies_text(text: str) -> list[tuple]:

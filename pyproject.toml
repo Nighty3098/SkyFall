@@ -137,6 +137,7 @@ files = [
     "src/ui/s4f_result_widget.py",
     "src/ui/setup_blur.py",
     "src/ui/setup_ui.py",
+    "src/ui/tg_settings_tab.py",
     "src/ui/theme.py",
     "src/ui/wayland_blur.py",
     "src/ui/window_controls.py",

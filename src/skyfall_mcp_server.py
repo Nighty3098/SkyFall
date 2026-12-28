@@ -325,15 +325,8 @@ def _split_csv(value: str) -> list[str]:
 
 
 def _first_proxy_from_file() -> str | None:
-    path = Path.home() / ".skyfall" / "proxies.txt"
-    try:
-        for line in path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line and not line.startswith("#"):
-                return line
-    except OSError:
-        return None
-    return None
+    lines = _read_proxy_lines()
+    return lines[0] if lines else None
 
 
 def _default_proxy() -> str | None:
@@ -410,6 +403,7 @@ def _make_tg_osint(log_callback):
         {
             "api_id": api_id,
             "api_hash": api_hash,
+            "phone": str(_settings.get("telegram_phone", "") or ""),
             "path": str(data_path),
             "session_path": str(session_path),
             "use_proxy": bool(proxy),
@@ -3502,6 +3496,8 @@ def skyfall_proxy_save(proxies: str) -> str:
         except OSError:
             pass
         raise
+    global _TRANSFORM_MODULES
+    _TRANSFORM_MODULES = None
     return _extract_json(
         {"saved": True, "file": str(path), "count": len(_read_proxy_lines())}
     )

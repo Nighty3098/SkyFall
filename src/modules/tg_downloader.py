@@ -37,7 +37,11 @@ from src.modules.tg.db import (
     update_channel_member_sync,
 )
 from src.modules.tg.extractors import extract_links, get_link_type
-from src.modules.tg.proxy import get_working_proxy, load_proxies, parse_proxies_text
+from src.modules.tg.proxy import (
+    get_working_proxy,
+    normalize_telegram_proxy_type,
+    parse_proxies_text,
+)
 from src.modules.tg.session import (
     ensure_session_dir,
     resolve_session_dir,
@@ -550,10 +554,6 @@ class TgDownloader:
 
         if self.state.use_proxy and proxy_list_str:
             self.state.proxies = parse_proxies_text(proxy_list_str)
-        elif os.path.exists(os.path.join(self.session_path, "resources/proxies.txt")):
-            self.state.proxies = load_proxies(
-                os.path.join(self.session_path, "resources/proxies.txt")
-            )
 
         if self.state.use_proxy and self.state.proxies:
             self.log_callback(f"Loaded {len(self.state.proxies)} proxies")
@@ -646,11 +646,7 @@ class TgDownloader:
                         proxy_dict = {
                             "addr": str(host),
                             "port": int(port),
-                            "proxy_type": (
-                                ptype
-                                if ptype in ("socks5", "socks4", "http")
-                                else "socks5"
-                            ),
+                            "proxy_type": normalize_telegram_proxy_type(ptype),
                         }
                         if user and password:
                             proxy_dict["username"] = str(user)
@@ -764,9 +760,7 @@ class TgDownloader:
                 proxy_dict = {
                     "addr": str(host),
                     "port": int(port),
-                    "proxy_type": (
-                        ptype if ptype in ("socks5", "socks4", "http") else "socks5"
-                    ),
+                    "proxy_type": normalize_telegram_proxy_type(ptype),
                 }
                 if user and password:
                     proxy_dict["username"] = str(user)
@@ -791,7 +785,14 @@ class TgDownloader:
             except Exception:
                 pass
 
-            self.client = TelegramClient(new_session, aid, ah, timeout=5)
+            if self.state.use_proxy and self.state.current_proxy:
+                self.client = await self._rebuild_client(
+                    self.state.current_proxy, new_session, aid, ah
+                )
+            else:
+                self.client = TelegramClient(new_session, aid, ah, timeout=5)
+            if self.client is None:
+                return
             await self.client.connect()
             if not await self.client.is_user_authorized():
                 self.log_callback(f"Session {new_session} not authorized, skipping...")

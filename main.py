@@ -127,6 +127,7 @@ from src.modules.search4faces import Search4Faces
 from src.modules.shodan_search import ShodanSearch
 from src.modules.social_search import SocialSearch
 from src.modules.steganography import SteganographyAnalyzer
+from src.modules.tg.proxy import proxy_url_for, refresh_engine_proxy
 from src.modules.tg_analyzer import TgAnalyzer
 from src.modules.tg_downloader import TgDownloader
 from src.modules.tg_osint import TgOSINT
@@ -138,6 +139,7 @@ from src.ui.drop_widget import DropWidget
 from src.ui.rich_output_browser import RichOutputBrowser, is_rich_output_widget
 from src.ui.setup_blur import set_window_blur, setup_window_effects
 from src.ui.setup_ui import setup_ui
+from src.ui.tg_settings_tab import augment_settings_tabs
 from src.ui.window_controls import setup_window_controls
 from src.ui.window_resize import WindowResizeFilter
 from src.updates_manager import UpdatesManager
@@ -196,6 +198,7 @@ class MainWindow(QMainWindow):
         ui_file = Path(__file__).parent / "resources" / "form.ui"
         self.ui = Loader().load(ui_file)
         self.setCentralWidget(self.ui)
+        augment_settings_tabs(self.ui)
 
         self.settings = Settings(self.ui)
         setup_settings_connectors(self.settings)
@@ -455,14 +458,20 @@ class MainWindow(QMainWindow):
             getattr(self.settings, "ip2locationio_api_key", ""),
         )
         self.tgAnalyzer = TgAnalyzer()
+        telegram_proxy_url = proxy_url_for(self.proxy)
+        telegram_use_proxy = bool(
+            getattr(self.ui, "telegramUseProxyCheck", None)
+            and self.ui.telegramUseProxyCheck.isChecked()
+        )
         self.tgOSINT = TgOSINT(
             {
                 "api_id": self.ui.tgApiKeyEdit.text(),
                 "api_hash": self.ui.telegramApiHashEdit.text(),
+                "phone": self.ui.telegramPhoneEdit.text(),
                 "path": tg_case_path,
                 "session_path": tg_session_dir,
-                "use_proxy": bool(self.proxy.get_proxy_url()),
-                "proxy_list": self.proxy.get_proxy_url() or "",
+                "use_proxy": bool(telegram_proxy_url),
+                "proxy_list": telegram_proxy_url or "",
             }
         )
         self.tgDownloader = TgDownloader(
@@ -472,7 +481,8 @@ class MainWindow(QMainWindow):
                 "channel": "",
                 "path": tg_case_path,
                 "session_path": tg_session_dir,
-                "proxy_list": self.proxy.get_proxy_url() or "",
+                "use_proxy": bool(telegram_proxy_url) and telegram_use_proxy,
+                "proxy_list": telegram_proxy_url or "",
             }
         )
         self.fileAnalyzer = FileAnalyzer(self.settings.virustotal_api_key)
@@ -555,11 +565,29 @@ class MainWindow(QMainWindow):
             }
         )
 
-        self.tgDownloader.api_id = settings.tg_api_key
-        self.tgDownloader.api_hash = settings.telegram_api_hash
+        if hasattr(self, "tgDownloader"):
+            self.tgDownloader.api_id = settings.tg_api_key
+            self.tgDownloader.api_hash = settings.telegram_api_hash
+            proxy_url = (
+                proxy_url_for(self.proxy) if hasattr(self, "proxy") else None
+            ) or ""
+            downloader_use_proxy = bool(
+                proxy_url
+                and getattr(self.ui, "telegramUseProxyCheck", None)
+                and self.ui.telegramUseProxyCheck.isChecked()
+            )
+            if isinstance(getattr(self.tgDownloader, "config", None), dict):
+                self.tgDownloader.config["proxy_list"] = proxy_url
+                self.tgDownloader.config["use_proxy"] = downloader_use_proxy
+            self.tgDownloader.proxy_list_str = proxy_url
+            self.tgDownloader.use_proxy = downloader_use_proxy
 
-        self.tgOSINT.api_id = settings.tg_api_key
-        self.tgOSINT.api_hash = settings.telegram_api_hash
+        if hasattr(self, "tgOSINT"):
+            self.tgOSINT.api_id = settings.tg_api_key
+            self.tgOSINT.api_hash = settings.telegram_api_hash
+            self.tgOSINT.phone = getattr(settings, "telegram_phone", "")
+            if hasattr(self, "proxy"):
+                refresh_engine_proxy(self.tgOSINT, self.proxy)
 
         if hasattr(self, "leakSearch"):
             self.leakSearch.keys = {
@@ -803,7 +831,9 @@ class MainWindow(QMainWindow):
         setup_tg_connectors(self.tgOsintController)
         from src.controllers.tg_login_controller import setup_tg_login_connectors
 
-        setup_tg_login_connectors(self.ui, self.tgOSINT, self.proxy)
+        setup_tg_login_connectors(
+            self.ui, self.tgOSINT, self.proxy, settings=self.settings
+        )
         setup_camera_inventory_connectors(self.cameraInventoryController)
         asyncio.ensure_future(self.cameraInventoryController.load_from_url())
         setup_blockchain_connectors(self.blockchainController)

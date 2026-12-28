@@ -13,6 +13,7 @@ try:
 except ImportError:
     _CONNECTION = None
 
+from src.modules.tg.proxy import normalize_telegram_proxy_type
 from src.modules.tg.state import CollectorState
 
 PROXY_ERRORS = (
@@ -102,7 +103,7 @@ async def recreate_client_with_new_proxy(
         proxy_dict = {
             "addr": str(host),
             "port": int(port),
-            "proxy_type": ptype if ptype in ("socks5", "socks4", "http") else "socks5",
+            "proxy_type": normalize_telegram_proxy_type(ptype),
         }
         if user and password:
             proxy_dict["username"] = str(user)

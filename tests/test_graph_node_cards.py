@@ -11,6 +11,7 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice  # noqa: E402
 from PySide6.QtGui import QFontMetrics, QImage, QPainter, QPixmap  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+from src.libs import graph_lib  # noqa: E402
 from src.libs.graph_lib import (  # noqa: E402
     ENTITY_COLORS,
     ENTITY_NAMES,
@@ -57,9 +58,9 @@ class GraphNodeCardsTest(unittest.TestCase):
         self.assertTrue(buffer.open(QIODevice.OpenModeFlag.WriteOnly))
         self.assertTrue(source.save(buffer, "PNG"))
         buffer.close()
-        data_uri = "data:image/png;base64," + base64.b64encode(
-            bytes(array)
-        ).decode("ascii")
+        data_uri = "data:image/png;base64," + base64.b64encode(bytes(array)).decode(
+            "ascii"
+        )
 
         node = NodeItem(title="Photo", entity_type="Telegram Photo")
         node.evidence = [data_uri]
@@ -93,6 +94,31 @@ class GraphNodeCardsTest(unittest.TestCase):
             self.assertEqual(node._media_evidence(), [])
 
         load_remote.assert_not_called()
+
+    def test_remote_media_cache_refreshes_after_async_image_load(self):
+        node = NodeItem(title="Photo", entity_type="Telegram Photo")
+        url = "https://example.com/image.jpg"
+        node.evidence = [url]
+        pixmap = QPixmap(8, 8)
+        pixmap.fill(0xFFFF00FF)
+
+        def start_pending_load(requested_url, _node):
+            graph_lib._REMOTE_PENDING.add(requested_url)
+            return None
+
+        with (
+            patch.dict(graph_lib._REMOTE_CACHE, {}, clear=True),
+            patch.object(graph_lib, "_REMOTE_PENDING", set()),
+            patch.object(
+                graph_lib,
+                "_load_remote_pixmap",
+                side_effect=start_pending_load,
+            ),
+        ):
+            self.assertEqual(node._media_evidence(), [])
+            graph_lib._REMOTE_PENDING.discard(url)
+            graph_lib._REMOTE_CACHE[url] = pixmap
+            self.assertEqual(node._media_evidence(), [pixmap])
 
     def test_nodes_use_open_glyphs_instead_of_filled_card_panels(self):
         rendered = self._render(NodeItem(title="example.com", entity_type="Domain"))
@@ -157,18 +183,41 @@ class GraphNodeCardsTest(unittest.TestCase):
         with patch("src.libs.graph_lib._ui_font", wraps=_ui_font) as font_factory:
             self._render(node)
 
-        font_calls = [
-            (call.args, call.kwargs) for call in font_factory.call_args_list
-        ]
+        font_calls = [(call.args, call.kwargs) for call in font_factory.call_args_list]
         self.assertIn(((8,), {}), font_calls)
+
+    def test_content_preview_is_horizontally_centered(self):
+        node = NodeItem(title="Person", entity_type="Person")
+        node.content = "Centered preview"
+        rendered = self._render(node)
+        ink = [
+            (x, y)
+            for x in range(rendered.width())
+            for y in range(92, 112)
+            if rendered.pixelColor(x, y).name() == _theme_colors()["card_title"].name()
+        ]
+
+        self.assertTrue(ink)
+        center_x = (min(x for x, _ in ink) + max(x for x, _ in ink)) / 2
+        self.assertAlmostEqual(center_x, node._width / 2, delta=4)
+
+    def test_content_wrapping_is_cached_between_paints(self):
+        node = NodeItem(title="Person", entity_type="Person")
+        node.content = "A preview that should be wrapped only once"
+
+        with patch.object(
+            NodeItem, "_wrap_content_lines", wraps=NodeItem._wrap_content_lines
+        ) as wrap:
+            self._render(node)
+            self._render(node)
+
+        wrap.assert_not_called()
 
     def test_long_content_token_wraps_without_losing_characters(self):
         font_metrics = QFontMetrics(_ui_font(8))
         token = "A" * 300
 
-        wrapped = NodeItem._wrap_content_lines(
-            f"Hash: {token}", font_metrics, 140
-        )
+        wrapped = NodeItem._wrap_content_lines(f"Hash: {token}", font_metrics, 140)
 
         self.assertEqual(wrapped[0], "Hash:")
         self.assertEqual("".join(wrapped[1:]), token)

@@ -11,6 +11,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QImage, QPainter, QTransform  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QApplication,
@@ -34,6 +35,50 @@ class GraphUxTest(unittest.TestCase):
     def setUp(self):
         self.gw = GraphWidget()
         self.gw._status_timer.stop()
+
+    def test_graph_uses_partial_viewport_updates(self):
+        self.assertEqual(
+            self.gw.viewportUpdateMode(),
+            GraphWidget.ViewportUpdateMode.BoundingRectViewportUpdate,
+        )
+
+    def test_zoomed_out_node_labels_stay_screen_readable(self):
+        self._add(0, 0, "Readable node")
+        self.gw.resize(640, 480)
+        self.gw.show()
+        _app.processEvents()
+
+        def render_foreground(scale):
+            self.gw.setTransform(QTransform.fromScale(scale, scale))
+            self.gw.centerOn(0, 0)
+            _app.processEvents()
+            image = QImage(
+                self.gw.viewport().size(),
+                QImage.Format.Format_ARGB32_Premultiplied,
+            )
+            image.fill(0)
+            painter = QPainter(image)
+            scene_rect = self.gw.mapToScene(self.gw.viewport().rect()).boundingRect()
+            self.gw.drawForeground(painter, scene_rect)
+            painter.end()
+            return image
+
+        readable = render_foreground(0.25)
+        zoomed = render_foreground(0.8)
+        self.assertTrue(
+            any(
+                readable.pixelColor(x, y).alpha()
+                for x in range(readable.width())
+                for y in range(readable.height())
+            )
+        )
+        self.assertFalse(
+            any(
+                zoomed.pixelColor(x, y).alpha()
+                for x in range(zoomed.width())
+                for y in range(zoomed.height())
+            )
+        )
 
     def _nodes(self):
         return [i for i in self.gw._scene.items() if isinstance(i, NodeItem)]
@@ -241,9 +286,7 @@ class GraphUxTest(unittest.TestCase):
         self.gw.centerOn(80, 60)
         QApplication.processEvents()
 
-        former_resize_corner = self.gw.mapFromScene(
-            node.mapToScene(QPointF(154, 114))
-        )
+        former_resize_corner = self.gw.mapFromScene(node.mapToScene(QPointF(154, 114)))
         QTest.mousePress(
             self.gw.viewport(),
             Qt.MouseButton.LeftButton,

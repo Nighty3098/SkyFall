@@ -1025,6 +1025,11 @@ class NodeItem(QGraphicsItem):
         self._map_zoom = MAP_ZOOM
         self._width = 160
         self._height = 120
+        self._content_lines_key = None
+        self._content_lines_cache = []
+        self._media_evidence_key = None
+        self._media_evidence_cache = []
+        self._tooltip_signature = None
         self.content = content
         self._dragging_edge = False
         self._temp_edge = None
@@ -1046,9 +1051,13 @@ class NodeItem(QGraphicsItem):
     @content.setter
     def content(self, value):
         content = str(value or "")
-        if content == getattr(self, "_content", None):
+        if content == getattr(self, "_content", None) and self._content_lines_key == (
+            content,
+            self._width,
+        ):
             return
-        new_height = self._height_for_content(content, self._width)
+        new_lines = self._content_lines_for(content, self._width)
+        new_height = self._height_for_lines(new_lines)
         if hasattr(self, "_content") and new_height != self._height:
             self.prepareGeometryChange()
         self._content = content
@@ -1058,15 +1067,33 @@ class NodeItem(QGraphicsItem):
             for edge in self._edges:
                 edge.adjust()
 
+    def _content_lines_for(self, content, width):
+        key = (content, width)
+        if key != self._content_lines_key:
+            font_metrics = QFontMetrics(_ui_font(self._TEXT_FONT_SIZE))
+            self._content_lines_cache = self._wrap_content_lines(
+                content,
+                font_metrics,
+                width - 2 * self._TEXT_SIDE_PADDING,
+            )
+            self._content_lines_key = key
+        return self._content_lines_cache
+
     @staticmethod
     def _height_for_content(content, width=160):
-        font = _ui_font(NodeItem._TEXT_FONT_SIZE)
-        font_metrics = QFontMetrics(font)
+        font_metrics = QFontMetrics(_ui_font(NodeItem._TEXT_FONT_SIZE))
         lines = NodeItem._wrap_content_lines(
-            content, font_metrics, width - 2 * NodeItem._TEXT_SIDE_PADDING
+            content,
+            font_metrics,
+            width - 2 * NodeItem._TEXT_SIDE_PADDING,
         )
+        return NodeItem._height_for_lines(lines)
+
+    @staticmethod
+    def _height_for_lines(lines):
         if not lines:
             return 120
+        font_metrics = QFontMetrics(_ui_font(NodeItem._TEXT_FONT_SIZE))
         title_height = QFontMetrics(
             _ui_font(NodeItem._TEXT_FONT_SIZE, bold=True)
         ).height()
@@ -1077,7 +1104,10 @@ class NodeItem(QGraphicsItem):
             + title_height
             + NodeItem._TEXT_GAP
         )
-        return max(120, math.ceil(content_top + font_metrics.height() * len(lines) - 8))
+        return max(
+            120,
+            math.ceil(content_top + font_metrics.height() * len(lines) - 8),
+        )
 
     @staticmethod
     def _wrap_content_lines(content, font_metrics, width):
@@ -1146,7 +1176,11 @@ class NodeItem(QGraphicsItem):
             and self.entity_type not in IDENTITY_ENTITY_TYPES
         ):
             return []
+        cache_key = (self.entity_type, tuple(self.evidence))
+        if cache_key == self._media_evidence_key:
+            return self._media_evidence_cache
         images = []
+        pending = False
         for ev in self.evidence:
             if not isinstance(ev, str) or not ev:
                 continue
@@ -1163,6 +1197,8 @@ class NodeItem(QGraphicsItem):
                 pix = _REMOTE_CACHE.get(ev, _MISSING)
                 if pix is _MISSING:
                     pix = _load_remote_pixmap(ev, self)
+                if pix is None and ev in _REMOTE_PENDING:
+                    pending = True
             else:
                 pix = self._photo_cache.get(ev, _MISSING)
                 if pix is _MISSING:
@@ -1174,6 +1210,9 @@ class NodeItem(QGraphicsItem):
                     self._photo_cache[ev] = pix
             if pix is not None:
                 images.append(pix)
+        if not pending:
+            self._media_evidence_key = cache_key
+            self._media_evidence_cache = images
         return images
 
     def _draw_scaled_pixmap(self, painter, pm, rect, clip_path=None):
@@ -1547,9 +1586,7 @@ class NodeItem(QGraphicsItem):
                 map_pix = _load_map_pixmap(self, grid, zoom)
                 if map_pix is None:
                     for fallback_grid in range(grid - 1, 1, -1):
-                        map_pix = _MAP_CACHE.get(
-                            _map_key(*coords, fallback_grid, zoom)
-                        )
+                        map_pix = _MAP_CACHE.get(_map_key(*coords, fallback_grid, zoom))
                         if map_pix is not None:
                             break
             if map_pix is not None:
@@ -1661,11 +1698,7 @@ class NodeItem(QGraphicsItem):
             content_fm = painter.fontMetrics()
             painter.setPen(QPen(c["card_title"]))
             line_height = content_fm.height()
-            lines = self._wrap_content_lines(
-                content,
-                content_fm,
-                self._width - 2 * self._TEXT_SIDE_PADDING,
-            )
+            lines = self._content_lines_for(self.content, self._width)
             content_top = title_rect.bottom() + self._TEXT_GAP
             for index, line in enumerate(lines):
                 line_rect = QRectF(
@@ -1676,18 +1709,20 @@ class NodeItem(QGraphicsItem):
                 )
                 painter.drawText(
                     line_rect,
-                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter,
                     line,
                 )
 
-        tooltip = f"{self.title or self.entity_type}\n{self.entity_type}"
-        if content:
-            tooltip += f"\n\n{content}"
-        tooltip += (
-            "\n\nShift+drag from this icon to another icon to create a connection"
-        )
-        if self.toolTip() != tooltip:
+        signature = (self.title, self.entity_type, self.content)
+        if signature != self._tooltip_signature:
+            tooltip = f"{self.title or self.entity_type}\n{self.entity_type}"
+            if content:
+                tooltip += f"\n\n{content}"
+            tooltip += (
+                "\n\nShift+drag from this icon to another icon to create a connection"
+            )
             self.setToolTip(tooltip)
+            self._tooltip_signature = signature
 
     @staticmethod
     def _draw_wrapped(painter, text, rect):
@@ -2762,7 +2797,9 @@ class GraphWidget(QGraphicsView):
         self.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorViewCenter)
-        self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)
+        self.setViewportUpdateMode(
+            QGraphicsView.ViewportUpdateMode.BoundingRectViewportUpdate
+        )
 
         self._scene = QGraphicsScene(self)
         self._scene.setSceneRect(-5000, -5000, 10000, 10000)
@@ -2804,6 +2841,10 @@ class GraphWidget(QGraphicsView):
         self._minimap_enabled = True
         self._minimap = GraphMiniMap(self.viewport(), self)
         self._minimap.hide()
+        self._minimap_timer = QTimer(self)
+        self._minimap_timer.setSingleShot(True)
+        self._minimap_timer.setInterval(50)
+        self._minimap_timer.timeout.connect(self._minimap.update)
         self._scene.changed.connect(self._on_scene_changed)
 
         # Entity resolution: exact duplicates are merged after transforms by
@@ -2823,7 +2864,13 @@ class GraphWidget(QGraphicsView):
         if visible:
             self._position_minimap()
             self._minimap.raise_()
-            self._minimap.update()
+            self._schedule_minimap_update()
+        else:
+            self._minimap_timer.stop()
+
+    def _schedule_minimap_update(self):
+        if not self._minimap.isHidden() and not self._minimap_timer.isActive():
+            self._minimap_timer.start()
 
     def _position_minimap(self):
         if not hasattr(self, "_minimap"):
@@ -2847,8 +2894,8 @@ class GraphWidget(QGraphicsView):
 
     def scrollContentsBy(self, dx, dy):
         super().scrollContentsBy(dx, dy)
-        if hasattr(self, "_minimap") and self._minimap.isVisible():
-            self._minimap.update()
+        if hasattr(self, "_minimap"):
+            self._schedule_minimap_update()
 
     def _has_nodes(self) -> bool:
         return any(isinstance(i, NodeItem) for i in self._scene.items())
@@ -2892,6 +2939,124 @@ class GraphWidget(QGraphicsView):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPoints(QPolygonF(points))
 
+    ZOOM_LABEL_SCALE = 0.55
+
+    def _paint_zoom_labels(self, painter, scene_rect):
+        if abs(self.transform().m11()) >= self.ZOOM_LABEL_SCALE:
+            return
+
+        scale = max(abs(self.transform().m11()), 1e-6)
+        search_rect = scene_rect.adjusted(
+            -120 / scale,
+            -48 / scale,
+            120 / scale,
+            48 / scale,
+        )
+        nodes = [
+            item
+            for item in self._scene.items(
+                search_rect,
+                Qt.ItemSelectionMode.IntersectsItemBoundingRect,
+                Qt.SortOrder.DescendingOrder,
+                self.transform(),
+            )
+            if isinstance(item, NodeItem) and item.isVisible()
+        ]
+        if not nodes:
+            return
+
+        viewport = self.viewport().rect()
+        title_font = _ui_font(9, bold=True)
+        content_font = _ui_font(8)
+        title_metrics = QFontMetrics(title_font)
+        content_metrics = QFontMetrics(content_font)
+        label_y = (
+            NodeItem._ICON_TOP
+            + NodeItem._ICON_SIZE
+            + NodeItem._TEXT_GAP
+            + QFontMetrics(_ui_font(NodeItem._TEXT_FONT_SIZE, bold=True)).height()
+        )
+        labels = []
+        for node in nodes:
+            anchor = self.mapFromScene(
+                node.mapToScene(QPointF(node._width / 2, label_y))
+            )
+            if not viewport.adjusted(-32, -32, 32, 32).contains(anchor):
+                continue
+            title = node.title or node.entity_type
+            content = (node.content or "").partition("\n")[0].strip()
+            height = title_metrics.height() + 9
+            if content:
+                height += content_metrics.height()
+            labels.append((node, anchor, title, content, height))
+
+        painter.save()
+        painter.resetTransform()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pal = _theme_colors()
+        max_width = max(72, min(220, viewport.width() - 16))
+        placed = []
+        for node, anchor, title, content, height in sorted(
+            labels, key=lambda entry: (entry[1].y(), entry[1].x())
+        ):
+            width = max_width
+            for other_node, other_anchor, *_ in labels:
+                if other_node is node:
+                    continue
+                if abs(anchor.y() - other_anchor.y()) < height:
+                    distance = abs(anchor.x() - other_anchor.x())
+                    if distance > 0:
+                        width = min(width, max(72, distance - 8))
+
+            title_line = title_metrics.elidedText(
+                title, Qt.TextElideMode.ElideRight, width - 16
+            )
+            content_line = content_metrics.elidedText(
+                content, Qt.TextElideMode.ElideRight, width - 16
+            )
+            x = max(
+                viewport.left() + 8,
+                min(anchor.x() - width / 2, viewport.right() - width - 8),
+            )
+            y = anchor.y() + 2
+            candidate = QRectF(x, y, width, height)
+            if candidate.bottom() > viewport.bottom() - 4:
+                candidate.moveTop(anchor.y() - height - 2)
+            while any(candidate.intersects(previous) for previous in placed):
+                candidate.translate(0, height + 3)
+                if candidate.bottom() > viewport.bottom() - 4:
+                    candidate.moveTop(max(viewport.top() + 4, anchor.y() - height - 2))
+                    break
+
+            background = QColor(pal["card_bg"])
+            background.setAlpha(244)
+            painter.setBrush(QBrush(background))
+            painter.setPen(QPen(QColor(pal["card_border"]), 1))
+            painter.drawRoundedRect(candidate, 6, 6)
+            painter.setPen(QPen(QColor(pal["card_title"])))
+            painter.setFont(title_font)
+            title_rect = QRectF(
+                candidate.left() + 8,
+                candidate.top() + 3,
+                candidate.width() - 16,
+                title_metrics.height(),
+            )
+            painter.drawText(title_rect, Qt.AlignmentFlag.AlignCenter, title_line)
+            if content:
+                painter.setFont(content_font)
+                painter.setPen(QPen(QColor(pal["card_content"])))
+                content_rect = QRectF(
+                    candidate.left() + 8,
+                    title_rect.bottom() + 1,
+                    candidate.width() - 16,
+                    content_metrics.height(),
+                )
+                painter.drawText(
+                    content_rect, Qt.AlignmentFlag.AlignCenter, content_line
+                )
+            placed.append(candidate)
+        painter.restore()
+
     def drawForeground(self, painter, rect):
         super().drawForeground(painter, rect)
         if not self._has_nodes():
@@ -2913,6 +3078,8 @@ class GraphWidget(QGraphicsView):
                 "Drag an entity from the palette, or double-click the canvas\n"
                 "to create one.  The MCP agent can also build the graph.",
             )
+        else:
+            self._paint_zoom_labels(painter, rect)
         self._paint_status_overlay(painter)
 
     def _clear_status(self):

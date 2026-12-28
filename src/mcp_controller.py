@@ -20,6 +20,7 @@ class McpController:
         self._transform_controller = None
         self._case_manager = None
         self._token = ""
+        self._auth_required = True
 
         self._update_ui_status()
 
@@ -51,6 +52,10 @@ class McpController:
 
         token = get_or_create_token()
         self._token = token
+        auth_checkbox = getattr(self.ui, "mcpAuthCheck", None)
+        self._auth_required = (
+            auth_checkbox.isChecked() if auth_checkbox is not None else True
+        )
 
         if self._graph_bridge and self._graph_widget:
             try:
@@ -79,6 +84,8 @@ class McpController:
             "--port",
             str(self._port),
         ]
+        if not self._auth_required:
+            cmd.append("--no-auth")
 
         env = os.environ.copy()
         env[TOKEN_ENV] = token
@@ -110,12 +117,14 @@ class McpController:
 
         try:
             with httpx.Client(timeout=3) as client:
-                resp = client.get(f"{self.url}/sse")
-                # 401 is expected because MCP auth is always required.
-                if resp.status_code in (200, 401, 405, 406):
-                    logger.success(f"MCP server running at {self.url}")
-                else:
-                    logger.warning(f"MCP server responded with {resp.status_code}")
+                with client.stream("GET", f"{self.url}/sse") as resp:
+                    # Either 200 (auth disabled) or 401 (auth required) confirms
+                    # the MCP endpoint is running. Streaming avoids waiting for
+                    # the open-ended SSE response body.
+                    if resp.status_code in (200, 401, 405, 406):
+                        logger.success(f"MCP server running at {self.url}")
+                    else:
+                        logger.warning(f"MCP server responded with {resp.status_code}")
         except httpx.ConnectError:
             logger.error("MCP server not responding")
             self.stop()

@@ -68,6 +68,24 @@ class McpControllerTest(unittest.TestCase):
         self.assertEqual(self.bridge.started, 1)
         self.assertEqual(self.bridge.stopped, 1)
 
+    def test_auth_can_be_disabled_for_the_http_server(self):
+        checkbox = mock.Mock()
+        checkbox.isChecked.return_value = False
+        self.controller.ui = mock.Mock(mcpAuthCheck=checkbox)
+        process = _Process()
+        with (
+            mock.patch("src.mcp_controller.get_or_create_token", return_value="token"),
+            mock.patch(
+                "src.mcp_controller.subprocess.Popen", return_value=process
+            ) as popen,
+            mock.patch("src.mcp_controller.QTimer.singleShot"),
+        ):
+            self.controller.start()
+
+        self.assertIn("--no-auth", popen.call_args.args[0])
+        self.assertEqual(popen.call_args.kwargs["env"]["SKYFALL_MCP_TOKEN"], "token")
+        self.assertEqual(self.bridge.started, 1)
+
     def test_child_output_is_not_left_in_undrained_pipes(self):
         process = _Process()
         with (

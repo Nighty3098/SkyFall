@@ -6806,14 +6806,11 @@
                   </item>
                   <item row="1" column="1" colspan="2">
                    <widget class="QCheckBox" name="mcpAuthCheck">
-                    <property name="enabled">
-                     <bool>false</bool>
-                    </property>
                     <property name="toolTip">
-                     <string>MCP authentication is always required (token stored at ~/.skyfall/mcp_token)</string>
+                     <string>Require a bearer token for MCP clients. Applies when the server is next started; the local graph bridge always remains token-protected.</string>
                     </property>
                     <property name="text">
-                     <string>MCP Auth (required)</string>
+                     <string>Require MCP authentication</string>
                     </property>
                     <property name="checked">
                      <bool>true</bool>

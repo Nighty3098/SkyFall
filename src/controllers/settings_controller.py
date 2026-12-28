@@ -61,6 +61,7 @@ DEFAULT_SETTINGS = {
     "window_blur": True,
     "use_system_proxy": False,
     "telegram_use_proxy": False,
+    "mcp_auth_required": True,
 }
 
 FIELD_MAP = {
@@ -138,6 +139,7 @@ class Settings:
         self.window_blur = True
         self.use_system_proxy = False
         self.telegram_use_proxy = False
+        self.mcp_auth_required = True
         self._settings_load_failed = False
         self._post_save_callbacks = []
 
@@ -205,8 +207,8 @@ class Settings:
 
         mcp_auth = getattr(self.ui, "mcpAuthCheck", None)
         if mcp_auth:
-            mcp_auth.setChecked(True)
-            mcp_auth.setEnabled(False)
+            mcp_auth.setChecked(self.mcp_auth_required)
+            mcp_auth.setEnabled(True)
 
         font_size = getattr(self.ui, "fontSizeSpinBox", None)
         if font_size:
@@ -266,6 +268,10 @@ class Settings:
         telegram_use_proxy = getattr(self.ui, "telegramUseProxyCheck", None)
         if telegram_use_proxy:
             self.telegram_use_proxy = telegram_use_proxy.isChecked()
+
+        mcp_auth = getattr(self.ui, "mcpAuthCheck", None)
+        if mcp_auth:
+            self.mcp_auth_required = mcp_auth.isChecked()
 
         font_size = getattr(self.ui, "fontSizeSpinBox", None)
         if font_size:

@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import hmac
+import ipaddress
 import json
 import os
 import stat
@@ -118,6 +119,15 @@ def _resource_server_url(host: str = "127.0.0.1", port: int = 9877) -> str:
     return f"http://{host}:{port}"
 
 
+def _is_loopback_host(host: str) -> bool:
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.split("%", 1)[0]).is_loopback
+    except ValueError:
+        return False
+
+
 def _auth_settings(host: str = "127.0.0.1", port: int = 9877) -> AuthSettings:
     url = _resource_server_url(host, port)
     return AuthSettings(
@@ -128,6 +138,14 @@ def _auth_settings(host: str = "127.0.0.1", port: int = 9877) -> AuthSettings:
 
 
 _token_verifier = _StaticTokenVerifier(_MCP_TOKEN, _resource_server_url())
+
+
+def _configure_auth(required: bool, host: str, port: int) -> None:
+    """Enable or disable MCP HTTP bearer auth for this server process."""
+    mcp.settings.auth = _auth_settings(host, port) if required else None
+    _token_verifier.set_resource_server_url(_resource_server_url(host, port))
+    mcp._token_verifier = _token_verifier if required else None
+
 
 mcp = FastMCP(
     "SkyFall MCP Server",
@@ -4852,16 +4870,27 @@ def main():
         default="stdio",
         help="Transport protocol (default: stdio)",
     )
+    parser.add_argument(
+        "--no-auth",
+        action="store_true",
+        help="Disable MCP HTTP bearer authentication (loopback deployments only)",
+    )
     args = parser.parse_args()
+    if args.transport == "sse" and args.no_auth and not _is_loopback_host(args.host):
+        parser.error("--no-auth is only allowed when --host is a loopback address")
 
     mcp.settings.host = args.host
     mcp.settings.port = args.port
-    mcp.settings.auth = _auth_settings(args.host, args.port)
-    _token_verifier.set_resource_server_url(_resource_server_url(args.host, args.port))
+    auth_required = not args.no_auth
+    _configure_auth(auth_required, args.host, args.port)
 
     logger.info(f"Starting SkyFall MCP Server ({args.transport})")
     logger.info(f"Settings loaded from: {CONFIG_FILE}")
-    logger.info("MCP auth: enabled (bearer token required)")
+    logger.info(
+        "MCP auth: enabled (bearer token required)"
+        if auth_required
+        else "MCP auth: disabled"
+    )
 
     mcp.run(transport=args.transport)
 

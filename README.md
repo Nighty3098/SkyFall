@@ -250,9 +250,9 @@ python3 src/skyfall_mcp_server.py --transport sse --host 127.0.0.1 --port 9877
 
 3. Restart opencode and verify the server appears in `/mcp`.
 
-### MCP authentication (required)
+### MCP authentication (optional)
 
-The MCP server binds to `127.0.0.1` and always requires a bearer token. The token is generated/stored at `~/.skyfall/mcp_token` (`0600`) and must be sent by clients. In `opencode.json`:
+In Settings, **Require MCP authentication** controls bearer-token authentication for the MCP HTTP endpoint (the choice is saved with the other settings and takes effect the next time the server starts). It is enabled by default. When enabled, the server binds to `127.0.0.1` and clients must send the token generated/stored at `~/.skyfall/mcp_token` (`0600`). In `opencode.json`:
 
 ```json
 {
@@ -270,14 +270,18 @@ The MCP server binds to `127.0.0.1` and always requires a bearer token. The toke
 }
 ```
 
-When running the standalone server, the token can be supplied via the `SKYFALL_MCP_TOKEN` environment variable.
+When authentication is disabled in Settings, remove the `headers` entry from the client configuration. For a standalone loopback deployment, the token can be supplied via `SKYFALL_MCP_TOKEN`; pass `--no-auth` to disable MCP HTTP authentication:
 
-The same token also protects the graph bridge on `127.0.0.1:9878`, which the MCP server uses to read and modify the graph in a running GUI.
+```bash
+python3 src/skyfall_mcp_server.py --transport sse --host 127.0.0.1 --port 9877 --no-auth
+```
+
+The graph bridge on `127.0.0.1:9878` remains token-protected even when MCP HTTP authentication is disabled; the MCP server uses that private token to communicate with a running GUI.
 
 ## `SECURITY`
 
 - **Secrets at rest** — API keys and tokens are encrypted (Fernet) inside `~/.skyfall/settings.json`; the encryption key lives in `~/.skyfall/secret.key` (`0600`). Existing plaintext files are migrated automatically the next time you press **Save** in `SETTINGS`.
-- **Local access token** - `~/.skyfall/mcp_token` (`0600`) secures the MCP server and the graph bridge (bearer token required).
+- **Local access token** — `~/.skyfall/mcp_token` (`0600`) secures the graph bridge and, when enabled in Settings, the MCP HTTP endpoint. Keep both services bound to loopback; disabling MCP auth allows any local process to call MCP tools.
 - **Bindings** — the MCP server (`127.0.0.1:9877`) and graph bridge (`127.0.0.1:9878`) listen on loopback only.
 
 > The encryption key is stored next to the data, so at-rest encryption protects

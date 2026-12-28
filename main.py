@@ -127,7 +127,10 @@ from src.modules.search4faces import Search4Faces
 from src.modules.shodan_search import ShodanSearch
 from src.modules.social_search import SocialSearch
 from src.modules.steganography import SteganographyAnalyzer
-from src.modules.tg.proxy import proxy_url_for, refresh_engine_proxy
+from src.modules.tg.proxy import (
+    proxy_text_for,
+    refresh_engine_proxy,
+)
 from src.modules.tg_analyzer import TgAnalyzer
 from src.modules.tg_downloader import TgDownloader
 from src.modules.tg_osint import TgOSINT
@@ -458,10 +461,19 @@ class MainWindow(QMainWindow):
             getattr(self.settings, "ip2locationio_api_key", ""),
         )
         self.tgAnalyzer = TgAnalyzer()
-        telegram_proxy_url = proxy_url_for(self.proxy)
+        telegram_proxy_text = proxy_text_for(self.proxy)
         telegram_use_proxy = bool(
-            getattr(self.ui, "telegramUseProxyCheck", None)
-            and self.ui.telegramUseProxyCheck.isChecked()
+            telegram_proxy_text
+            and (
+                (
+                    getattr(self.ui, "telegramUseProxyCheck", None)
+                    and self.ui.telegramUseProxyCheck.isChecked()
+                )
+                or (
+                    getattr(self.ui, "useSystemProxyCheck", None)
+                    and self.ui.useSystemProxyCheck.isChecked()
+                )
+            )
         )
         self.tgOSINT = TgOSINT(
             {
@@ -470,8 +482,8 @@ class MainWindow(QMainWindow):
                 "phone": self.ui.telegramPhoneEdit.text(),
                 "path": tg_case_path,
                 "session_path": tg_session_dir,
-                "use_proxy": bool(telegram_proxy_url),
-                "proxy_list": telegram_proxy_url or "",
+                "use_proxy": telegram_use_proxy,
+                "proxy_list": telegram_proxy_text if telegram_use_proxy else "",
             }
         )
         self.tgDownloader = TgDownloader(
@@ -481,8 +493,8 @@ class MainWindow(QMainWindow):
                 "channel": "",
                 "path": tg_case_path,
                 "session_path": tg_session_dir,
-                "use_proxy": bool(telegram_proxy_url) and telegram_use_proxy,
-                "proxy_list": telegram_proxy_url or "",
+                "use_proxy": telegram_use_proxy,
+                "proxy_list": telegram_proxy_text if telegram_use_proxy else "",
             }
         )
         self.fileAnalyzer = FileAnalyzer(self.settings.virustotal_api_key)
@@ -568,18 +580,30 @@ class MainWindow(QMainWindow):
         if hasattr(self, "tgDownloader"):
             self.tgDownloader.api_id = settings.tg_api_key
             self.tgDownloader.api_hash = settings.telegram_api_hash
-            proxy_url = (
-                proxy_url_for(self.proxy) if hasattr(self, "proxy") else None
-            ) or ""
+            proxy_text = (
+                proxy_text_for(self.proxy) if hasattr(self, "proxy") else ""
+            )
             downloader_use_proxy = bool(
-                proxy_url
-                and getattr(self.ui, "telegramUseProxyCheck", None)
-                and self.ui.telegramUseProxyCheck.isChecked()
+                proxy_text
+                and (
+                    (
+                        getattr(self.ui, "telegramUseProxyCheck", None)
+                        and self.ui.telegramUseProxyCheck.isChecked()
+                    )
+                    or (
+                        getattr(self.ui, "useSystemProxyCheck", None)
+                        and self.ui.useSystemProxyCheck.isChecked()
+                    )
+                )
             )
             if isinstance(getattr(self.tgDownloader, "config", None), dict):
-                self.tgDownloader.config["proxy_list"] = proxy_url
+                self.tgDownloader.config["proxy_list"] = (
+                    proxy_text if downloader_use_proxy else ""
+                )
                 self.tgDownloader.config["use_proxy"] = downloader_use_proxy
-            self.tgDownloader.proxy_list_str = proxy_url
+            self.tgDownloader.proxy_list_str = (
+                proxy_text if downloader_use_proxy else ""
+            )
             self.tgDownloader.use_proxy = downloader_use_proxy
 
         if hasattr(self, "tgOSINT"):

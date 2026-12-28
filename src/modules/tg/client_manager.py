@@ -68,66 +68,73 @@ async def recreate_client_with_new_proxy(
         except Exception:
             pass
 
+    if not api_id or not api_hash:
+        raise RuntimeError("Telegram API_ID and API_HASH are required")
     if not state.proxies:
-        raise Exception("No proxies available")
+        raise RuntimeError("No proxies available")
 
-    state.rotate_proxy()
-    new_proxy = state.current_proxy
-    if not new_proxy:
-        raise Exception("No proxies available")
+    if state.current_proxy:
+        try:
+            state.proxies.remove(state.current_proxy)
+        except ValueError:
+            pass
 
-    ptype, host, port = new_proxy[0], new_proxy[1], new_proxy[2]
-    secret = new_proxy[3] if len(new_proxy) > 3 else None
+    while state.proxies:
+        new_proxy = state.rotate_proxy()
+        if not new_proxy:
+            break
+        ptype, host, port = new_proxy[0], new_proxy[1], new_proxy[2]
+        secret = new_proxy[3] if len(new_proxy) > 3 else None
 
-    if ptype == "mtproto" and secret:
-        logger.info(f"Connecting via MTProto: {host}:{port}")
-        conn_class = (
-            _CONNECTION.ConnectionTcpMTProxyRandomizedIntermediate
-            if _CONNECTION
-            and hasattr(_CONNECTION, "ConnectionTcpMTProxyRandomizedIntermediate")
-            else None
-        )
-        kwargs = {
-            "session": session_path,
-            "api_id": int(api_id),
-            "api_hash": api_hash,
-            "proxy": (host, int(port), str(secret)),
-            "timeout": 10,
-        }
-        if conn_class:
-            kwargs["connection"] = conn_class
-        new_client = TelegramClient(**kwargs)
-    else:
-        user = new_proxy[3] if len(new_proxy) > 3 and new_proxy[3] else None
-        password = new_proxy[4] if len(new_proxy) > 4 and new_proxy[4] else None
-        proxy_dict = {
-            "addr": str(host),
-            "port": int(port),
-            "proxy_type": normalize_telegram_proxy_type(ptype),
-        }
-        if user and password:
-            proxy_dict["username"] = str(user)
-            proxy_dict["password"] = str(password)
-        logger.info(f"Connecting via {ptype}: {host}:{port}")
-        new_client = TelegramClient(
-            session_path, int(api_id), api_hash, proxy=proxy_dict, timeout=10
-        )
+        if ptype == "mtproto" and secret:
+            logger.info(f"Connecting via MTProto: {host}:{port}")
+            conn_class = (
+                _CONNECTION.ConnectionTcpMTProxyRandomizedIntermediate
+                if _CONNECTION
+                and hasattr(_CONNECTION, "ConnectionTcpMTProxyRandomizedIntermediate")
+                else None
+            )
+            kwargs = {
+                "session": session_path,
+                "api_id": int(api_id),
+                "api_hash": api_hash,
+                "proxy": (host, int(port), str(secret)),
+                "timeout": 10,
+            }
+            if conn_class:
+                kwargs["connection"] = conn_class
+            new_client = TelegramClient(**kwargs)
+        else:
+            user = new_proxy[3] if len(new_proxy) > 3 and new_proxy[3] else None
+            password = new_proxy[4] if len(new_proxy) > 4 and new_proxy[4] else None
+            proxy_dict = {
+                "addr": str(host),
+                "port": int(port),
+                "proxy_type": normalize_telegram_proxy_type(ptype),
+            }
+            if user and password:
+                proxy_dict["username"] = str(user)
+                proxy_dict["password"] = str(password)
+            logger.info(f"Connecting via {ptype}: {host}:{port}")
+            new_client = TelegramClient(
+                session_path, int(api_id), api_hash, proxy=proxy_dict, timeout=10
+            )
 
-    max_retries = 3
-    for attempt in range(max_retries):
         try:
             await new_client.connect()
             if await new_client.is_user_authorized():
                 logger.info("Connected with new proxy")
                 return new_client
-            await new_client.start()
-            return new_client
-        except Exception as e:
-            logger.warning(f"Connection attempt {attempt + 1} failed: {e}")
+            await new_client.disconnect()
             state.remove_current_proxy()
-            if not state.proxies:
-                raise
-            await asyncio.sleep(2)
-            continue
+            await asyncio.sleep(1)
+        except Exception as exc:
+            logger.warning(f"Proxy connection attempt failed: {exc}")
+            try:
+                await new_client.disconnect()
+            except Exception:
+                pass
+            state.remove_current_proxy()
+            await asyncio.sleep(1)
 
-    raise Exception("Failed to connect with new proxy")
+    raise RuntimeError("Failed to connect with any configured proxy")

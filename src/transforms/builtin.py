@@ -1247,7 +1247,7 @@ def build_builtin_registry():
                 handler=transform_similar_channels,
             ),
             TransformDef(
-                name="Post Authors",
+                name="To Authors",
                 description="Collect public author signatures from recent posts",
                 input_types=["Telegram Channel"],
                 output_type="Telegram Author",
@@ -1369,6 +1369,7 @@ def build_builtin_registry():
                 output_type="Telegram Profile",
                 relationship="associated_with",
                 handler=transform_group_admins,
+                use_content=True,
             ),
         ],
         "Telegram Profile": [

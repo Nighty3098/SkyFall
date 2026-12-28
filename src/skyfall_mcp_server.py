@@ -342,6 +342,28 @@ def _default_proxy() -> str | None:
     return _first_proxy_from_file()
 
 
+def _default_proxy_list() -> str:
+    lines: list[str] = []
+    use_proxy = bool(
+        _settings.get("use_system_proxy") or _settings.get("telegram_use_proxy")
+    )
+    if not use_proxy:
+        return ""
+    if _settings.get("use_system_proxy"):
+        try:
+            from src.modules.system_proxy import get_system_proxy
+
+            proxy = get_system_proxy()
+            if proxy:
+                lines.append(str(proxy).strip())
+        except Exception:
+            pass
+    for line in _read_proxy_lines():
+        if line not in lines:
+            lines.append(line)
+    return "\n".join(lines)
+
+
 def _redact_proxy(line: str) -> str:
     import re
 
@@ -391,7 +413,7 @@ def _make_tg_osint(log_callback):
     from src.modules.tg_osint import TgOSINT
 
     api_id, api_hash = _tg_credentials()
-    proxy = _default_proxy()
+    proxy_text = _default_proxy_list()
     session_path = default_session_dir()
     data_path = (
         Path(str(current["path"])) / "telegram"
@@ -406,8 +428,8 @@ def _make_tg_osint(log_callback):
             "phone": str(_settings.get("telegram_phone", "") or ""),
             "path": str(data_path),
             "session_path": str(session_path),
-            "use_proxy": bool(proxy),
-            "proxy_list": proxy or "",
+            "use_proxy": bool(proxy_text),
+            "proxy_list": proxy_text,
         },
         log_callback=log_callback,
     )

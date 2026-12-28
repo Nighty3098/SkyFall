@@ -83,9 +83,50 @@ def proxy_url_for(proxy: Any) -> str | None:
     return None
 
 
+def proxy_text_for(proxy: Any) -> str:
+    """Return a newline-separated proxy list for Telegram client rotation."""
+    lines: list[str] = []
+
+    ui = getattr(proxy, "ui", None)
+    use_system = bool(
+        ui is not None
+        and getattr(ui, "useSystemProxyCheck", None)
+        and ui.useSystemProxyCheck.isChecked()
+    )
+    if use_system:
+        try:
+            from src.modules.system_proxy import get_system_proxy
+
+            system_proxy = get_system_proxy()
+        except Exception:  # noqa: BLE001
+            system_proxy = None
+        if system_proxy:
+            lines.append(str(system_proxy).strip())
+
+    text_getter = getattr(proxy, "get_proxies_text", None)
+    if callable(text_getter):
+        try:
+            text = text_getter()
+        except Exception:  # noqa: BLE001
+            text = ""
+    else:
+        text = ""
+    for line in str(text or "").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and line not in lines:
+            lines.append(line)
+
+    if not lines:
+        url = proxy_url_for(proxy)
+        if url:
+            lines.append(str(url).strip())
+    return "\n".join(lines)
+
+
 def refresh_engine_proxy(engine: Any, proxy: Any) -> str | None:
     """Apply the current UI/controller proxy to a Telegram engine if changed."""
-    url = proxy_url_for(proxy)
+    full_text = proxy_text_for(proxy)
+    url = full_text or proxy_url_for(proxy)
     if engine is None or proxy is None:
         return url
     desired_url = url or ""
@@ -107,33 +148,60 @@ def refresh_engine_proxy(engine: Any, proxy: Any) -> str | None:
 def parse_proxies_text(text: str) -> list[tuple]:
     """Parse proxy text into a list of proxy tuples.
 
-    Supports the same formats as load_proxies() but operates on a string
-    directly instead of a file path.
-
-    Returns:
-        List[Tuple]: List of tuples (type, host, port, user, password).
+    Supports MTProto links, SOCKS/HTTP URLs, bare host:port and optional
+    authentication. Malformed lines are skipped instead of aborting the list.
     """
     proxies = []
 
-    for line in text.splitlines():
+    def _split_host_port(value: str, default_port: int) -> tuple[str, int] | None:
+        value = value.strip()
+        if not value:
+            return None
+        if value.startswith("["):
+            close = value.find("]")
+            if close > 0:
+                host = value[1:close]
+                rest = value[close + 1:].strip()
+                if rest.startswith(":"):
+                    try:
+                        return host, int(rest[1:].strip())
+                    except ValueError:
+                        return None
+                return host, default_port
+        if value.count(":") == 1:
+            host, port_text = value.rsplit(":", 1)
+            try:
+                return host, int(port_text)
+            except ValueError:
+                return None
+        if value.count(":") > 1:
+            try:
+                return value.rsplit(":", 1)[0].strip("[]"), int(value.rsplit(":", 1)[1])
+            except ValueError:
+                return None
+        return value, default_port
+
+    for line in str(text or "").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
 
         if "t.me/proxy" in line or "tg://proxy" in line:
             try:
-                if "t.me/proxy" in line:
-                    line = line.replace("https://t.me/proxy", "tg://proxy")
-                parsed = urlparse(line)
+                parsed = urlparse(
+                    line
+                    if "://" in line
+                    else "tg://proxy?" + line.split("?", 1)[-1]
+                )
                 params = parse_qs(parsed.query)
                 server = params.get("server", [""])[0]
                 port = int(params.get("port", ["443"])[0])
                 secret = params.get("secret", [""])[0]
                 if server and secret:
                     proxies.append(("mtproto", server, port, secret, None))
+            except (TypeError, ValueError):
                 continue
-            except Exception:
-                continue
+            continue
 
         proxy_type = "socks5"
         connection_string = line
@@ -143,31 +211,56 @@ def parse_proxies_text(text: str) -> list[tuple]:
             proxy_type = proxy_type.lower()
 
         if proxy_type == "mtproto":
-            if "@" in connection_string:
-                secret, host_port = connection_string.split("@")
-                host, port = (
-                    host_port.split(":") if ":" in host_port else (host_port, 443)
-                )
-                proxies.append(("mtproto", host, int(port), secret, None))
-            else:
-                parts = connection_string.split(":")
-                if len(parts) >= 3:
-                    proxies.append(("mtproto", parts[0], int(parts[1]), parts[2], None))
-                elif len(parts) == 2:
-                    proxies.append(("mtproto", parts[0], int(parts[1]), "", None))
+            try:
+                if "@" in connection_string:
+                    secret, host_port = connection_string.rsplit("@", 1)
+                    split = _split_host_port(host_port, 443)
+                    if split:
+                        host, port = split
+                        proxies.append(("mtproto", host, port, secret, None))
+                else:
+                    parts = connection_string.rsplit(":", 2)
+                    if len(parts) == 3:
+                        host, port_text, secret = parts
+                        proxies.append(("mtproto", host, int(port_text), secret, None))
+                    else:
+                        split = _split_host_port(connection_string, 443)
+                        if split:
+                            host, port = split
+                            proxies.append(("mtproto", host, port, "", None))
+            except (TypeError, ValueError):
+                continue
             continue
 
-        if "@" in connection_string:
-            auth, host_port = connection_string.split("@")
-            user, password = auth.split(":", 1) if ":" in auth else (auth, "")
-            host, port = host_port.split(":") if ":" in host_port else (host_port, 1080)
-            proxies.append((proxy_type, host, int(port), user, password))
+        if proxy_type in {"http", "https"}:
+            default_port = 80 if proxy_type == "http" else 443
         else:
-            if ":" in connection_string:
-                host, port = connection_string.split(":")
+            default_port = 1080
+
+        try:
+            if "@" in connection_string:
+                auth, host_port = connection_string.rsplit("@", 1)
+                user, password = auth.split(":", 1) if ":" in auth else (auth, "")
             else:
-                host, port = connection_string, 1080
-            proxies.append((proxy_type, host, int(port), None, None))
+                user = password = None
+                host_port = connection_string
+                if ":" in connection_string and not connection_string.startswith("["):
+                    parts = connection_string.split(":")
+                    if len(parts) == 4:
+                        host_port = f"{parts[0]}:{parts[1]}"
+                        user = parts[2]
+                        password = parts[3]
+
+            split = _split_host_port(host_port, default_port)
+            if not split:
+                continue
+            host, port = split
+            if user is not None:
+                proxies.append((proxy_type, host, port, user, password))
+            else:
+                proxies.append((proxy_type, host, port, None, None))
+        except (TypeError, ValueError):
+            continue
 
     return proxies
 

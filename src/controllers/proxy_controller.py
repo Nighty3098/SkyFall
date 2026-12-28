@@ -23,7 +23,7 @@ class Proxy:
 
     def _load_proxies(self):
         try:
-            with open(PROXY_FILE) as proxies_file:
+            with open(PROXY_FILE, encoding="utf-8") as proxies_file:
                 content = proxies_file.read()
                 logger.debug(f"Loaded: {PROXY_FILE}")
                 self.ui.proxyListEdit.setPlainText(content)
@@ -52,7 +52,8 @@ class Proxy:
 
     def save_proxies(self):
         try:
-            with open(PROXY_FILE, "w") as proxies_file:
+            PROXY_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with open(PROXY_FILE, "w", encoding="utf-8") as proxies_file:
                 logger.debug(f"Saving proxies to: {PROXY_FILE}")
                 proxies_file.write(self.ui.proxyListEdit.toPlainText())
         except Exception as e:

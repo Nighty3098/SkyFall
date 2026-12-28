@@ -193,6 +193,12 @@ async def _connect(modules):
     engine = modules.get("tg_osint")
     if engine is None:
         raise RuntimeError("Telegram OSINT module is unavailable")
+    try:
+        from src.modules.tg.proxy import refresh_engine_proxy
+
+        refresh_engine_proxy(engine, modules.get("proxy"))
+    except Exception:  # noqa: BLE001 - proxy refresh must not block lookups
+        pass
     client = None
     getter = getattr(engine, "get_client", None)
     if callable(getter):

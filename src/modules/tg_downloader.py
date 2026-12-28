@@ -557,9 +557,14 @@ class TgDownloader:
 
         if self.state.use_proxy and self.state.proxies:
             self.log_callback(f"Loaded {len(self.state.proxies)} proxies")
-            self.state.current_proxy = get_working_proxy(
-                self.state.proxies, max_attempts=8
-            )
+            try:
+                working_proxy = await asyncio.to_thread(
+                    get_working_proxy, self.state.proxies, 8
+                )
+            except Exception as exc:
+                working_proxy = None
+                self.log_callback(f"Proxy reachability check failed: {exc}")
+            self.state.current_proxy = working_proxy
             if self.state.current_proxy:
                 if (
                     isinstance(self.state.current_proxy, tuple)
@@ -575,9 +580,8 @@ class TgDownloader:
                         f"Using working proxy: {self.state.current_proxy.get('addr')}:{self.state.current_proxy.get('port')}"
                     )
             else:
-                self.log_callback("No working proxies found. Continuing without proxy.")
-                self.state.use_proxy = False
-                self.state.current_proxy = None
+                self.log_callback("No working proxies found. Continuing in proxy-only mode; direct connection disabled.")
+                self.state.use_proxy = True
         else:
             self.log_callback("Proxy disabled or no proxies loaded.")
 
@@ -656,8 +660,14 @@ class TgDownloader:
                             session_path, aid, ah, proxy=proxy_dict, timeout=5
                         )
                 else:
+                    if self.state.use_proxy:
+                        self.log_callback("Proxy is enabled but no proxy is available; direct connection disabled")
+                        return None
                     return TelegramClient(session_path, aid, ah, timeout=5)
             else:
+                if self.state.use_proxy:
+                    self.log_callback("Proxy is enabled but no proxy is available; direct connection disabled")
+                    return None
                 return TelegramClient(session_path, aid, ah, timeout=5)
         except Exception as e:
             self.log_callback(f"Failed to create Telegram client: {e}")

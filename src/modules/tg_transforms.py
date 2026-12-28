@@ -2537,11 +2537,49 @@ def parse_candidate(sdp_string: str) -> Candidate | None:
 
 
 class CandidateHandler(logging.Handler):
-    """Logging handler intercepting WebRTC signaling candidate payloads."""
+    """Logging/native-signaling handler for WebRTC ICE candidate payloads."""
 
     def __init__(self, callback):
         super().__init__(logging.DEBUG)
         self.callback = callback
+
+    def _process_payload(self, payload: Any) -> None:
+        if isinstance(payload, dict):
+            if payload.get("@type") == "Candidates":
+                for item in payload.get("candidates", []) or []:
+                    if isinstance(item, dict):
+                        self._process_payload(item.get("sdpString"))
+            else:
+                for value in payload.values():
+                    self._process_payload(value)
+        elif isinstance(payload, (list, tuple)):
+            for value in payload:
+                self._process_payload(value)
+        elif isinstance(payload, str):
+            candidate = parse_candidate(payload)
+            if candidate:
+                self.callback(candidate)
+                return
+            for line in payload.replace("\\r", "\r").splitlines():
+                candidate = parse_candidate(line.strip())
+                if candidate:
+                    self.callback(candidate)
+
+    def emit_bytes(self, data: bytes | bytearray | str) -> None:
+        """Process bytes delivered by ntgcalls.on_signaling_data()."""
+        try:
+            if isinstance(data, (bytes, bytearray)):
+                text = bytes(data).decode("utf-8", errors="ignore")
+            else:
+                text = str(data)
+            stripped = text.strip("\x00 \t\r\n")
+            if stripped:
+                try:
+                    self._process_payload(json.loads(stripped))
+                except json.JSONDecodeError:
+                    self._process_payload(stripped)
+        except Exception:  # noqa: BLE001 - ignore malformed signaling data
+            pass
 
     def emit(self, record):
         msg = record.getMessage()
@@ -2554,17 +2592,7 @@ class CandidateHandler(logging.Handler):
                 else "processSignalingData:"
             )
             json_part = msg.split(separator, 1)[1]
-            payload = json.loads(json_part)
-            if (
-                isinstance(payload, dict)
-                and payload.get("@type") == "Candidates"
-            ):
-                for item in payload.get("candidates", []):
-                    sdp = item.get("sdpString")
-                    if sdp:
-                        candidate = parse_candidate(sdp)
-                        if candidate:
-                            self.callback(candidate)
+            self._process_payload(json.loads(json_part))
         except Exception:  # noqa: BLE001 - ignore malformed log lines
             pass
 
@@ -2680,6 +2708,17 @@ async def fetch_profile_ip(
     try:  # pragma: no cover - requires native pytgcalls dependency
         calls = PyTgCalls(client)
         await calls.start()
+
+        binding = getattr(calls, "_binding", None)
+        signaling_callback = getattr(binding, "on_signaling_data", None)
+        if callable(signaling_callback):
+            try:
+                signaling_callback(
+                    lambda _chat_id, data: handler.emit_bytes(data)
+                )
+            except Exception:  # noqa: BLE001 - native callback is optional
+                pass
+
         p2p_allowed: bool | None = None
         app = getattr(calls, "_app", None)
         original_confirm = (
@@ -2701,12 +2740,18 @@ async def fetch_profile_ip(
         config = (
             CallConfig(timeout=conn_timeout) if CallConfig else None
         )
-        await calls.play(peer.id, config=config)
         in_call = True
-        has_private = any(
-            item.is_global and item.kind != "relay" for item in found
-        )
-        if not has_private or p2p_allowed is False:
+        try:
+            await calls.play(peer.id, config=config)
+        except Exception as exc:
+            error_name = type(exc).__name__
+            if error_name not in {
+                "TimedOutAnswer",
+                "TimeoutError",
+                "TimedOut",
+            }:
+                raise
+        if p2p_allowed is False:
             return []
     finally:  # pragma: no cover - native calls cleanup
         if calls is not None:

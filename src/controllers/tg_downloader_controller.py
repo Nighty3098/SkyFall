@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from loguru import logger
 from PySide6.QtCore import QObject, Signal
 
-from src.modules.tg.proxy import first_proxy_from_text, proxy_url_for
+from src.modules.tg.proxy import proxy_text_for
 
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QMainWindow
@@ -135,11 +135,30 @@ class TgDownloaderController:
             else default_path
         )
         if self.proxy:
-            proxy_list = proxy_url_for(self.proxy) or ""
+            proxy_list = proxy_text_for(self.proxy)
         else:
-            proxy_list = (
-                first_proxy_from_text(self.ui.proxyListEdit.toPlainText()) or ""
-            )
+            proxy_list = self.ui.proxyListEdit.toPlainText().strip()
+        use_system_proxy = bool(
+            getattr(self.ui, "useSystemProxyCheck", None)
+            and self.ui.useSystemProxyCheck.isChecked()
+        )
+        use_telegram_proxy = bool(
+            getattr(self.ui, "telegramUseProxyCheck", None)
+            and self.ui.telegramUseProxyCheck.isChecked()
+        )
+        if use_system_proxy:
+            try:
+                from src.modules.system_proxy import get_system_proxy
+
+                system_proxy = get_system_proxy()
+            except Exception:  # noqa: BLE001
+                system_proxy = None
+            if system_proxy:
+                lines = [line for line in proxy_list.splitlines() if line.strip()]
+                if str(system_proxy) not in lines:
+                    lines.insert(0, str(system_proxy))
+                proxy_list = "\n".join(lines)
+        use_proxy = bool(proxy_list and (use_telegram_proxy or use_system_proxy))
         return {
             "api_id": self.ui.tgApiKeyEdit.text(),
             "api_hash": self.ui.telegramApiHashEdit.text(),
@@ -154,6 +173,6 @@ class TgDownloaderController:
             "member_delay": self.ui.telegrammembersDelay.value(),
             "max_requests": self.ui.telegramMaxReq.value(),
             "pause_duration": self.ui.telegramPause.value(),
-            "use_proxy": self.ui.telegramUseProxyCheck.isChecked(),
+            "use_proxy": use_proxy,
             "proxy_list": proxy_list,
         }

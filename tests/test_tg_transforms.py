@@ -2152,6 +2152,25 @@ class ProfileToIPTests(unittest.TestCase):
         handler.emit(malformed)
         self.assertEqual(len(captured), 2)
 
+        native_handler = tg.CandidateHandler(captured.append)
+        native_handler.emit_bytes(
+            json.dumps(
+                {
+                    "@type": "Candidates",
+                    "candidates": [
+                        {
+                            "sdpString": (
+                                "candidate:9 1 UDP 1 93.184.216.34 "
+                                "55555 typ prflx"
+                            )
+                        }
+                    ],
+                }
+            ).encode()
+        )
+        self.assertEqual(captured[-1].address, "93.184.216.34")
+        self.assertEqual(captured[-1].kind, "prflx")
+
     def test_fetch_profile_ip_prioritizes_global_candidates(self):
         peer = SimpleNamespace(id=42, bot=False)
         me = SimpleNamespace(id=1, bot=False)

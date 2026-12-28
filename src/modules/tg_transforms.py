@@ -673,7 +673,11 @@ def data_uri_to_b64(value: str | None) -> str | None:
 
 
 async def _download_media_bytes(
-    client: Any, target: Any, *, thumb: int | None = None
+    client: Any,
+    target: Any,
+    *,
+    thumb: Any = None,
+    fallback_full: bool = True,
 ) -> bytes | None:
     download = getattr(client, "download_media", None)
     if not callable(download) or target is None:
@@ -681,8 +685,10 @@ async def _download_media_bytes(
     attempts: list[dict[str, Any]] = []
     if thumb is not None:
         attempts.append({"file": bytes, "thumb": thumb})
-    attempts.append({"file": bytes})
-    attempts.append({"in_memory": True})
+    if fallback_full or thumb is None:
+        attempts.append({"file": bytes})
+        attempts.append({})
+        attempts.append({"in_memory": True})
     for kwargs in attempts:
         try:
             result = await _call_maybe_async(download, target, **kwargs)
@@ -696,23 +702,83 @@ async def _download_media_bytes(
     return None
 
 
+def _thumbnail_sizes(obj: Any) -> list[Any]:
+    if obj is None:
+        return []
+    for attr in ("thumbs", "sizes"):
+        value = getattr(obj, attr, None)
+        if value:
+            return list(value)
+    return []
+
+
+def _preview_sources(message: Any, media_obj: Any = None) -> list[Any]:
+    sources: list[Any] = []
+    media = getattr(message, "media", None)
+    for candidate in (
+        media_obj,
+        getattr(media, "photo", None) if media is not None else None,
+        getattr(media, "document", None) if media is not None else None,
+        message,
+    ):
+        if candidate is not None and candidate not in sources:
+            sources.append(candidate)
+    return sources
+
+
 async def _preview_data_uri(
     client: Any, message: Any, media_obj: Any = None
 ) -> str | None:
     if not callable(getattr(client, "download_media", None)):
         return None
-    for target in (message, media_obj):
-        if target is None:
+    sources = _preview_sources(message, media_obj)
+    thumbs: list[Any] = []
+    for source in sources:
+        # Avoid treating a bare object() fake as having no thumbnail sizes.
+        if isinstance(source, (str, bytes, bytearray)):
             continue
-        for thumb in (0, None):
-            data = await _download_media_bytes(client, target, thumb=thumb)
+        thumbs = _thumbnail_sizes(source)
+        if thumbs:
+            break
+    targets = [message, media_obj]
+    if thumbs:
+        # Reference: once a thumbnail exists, only the thumbnail is fetched;
+        # a failed thumbnail download does not fall back to the full file.
+        for target in targets:
+            if target is None:
+                continue
+            data = await _download_media_bytes(
+                client, target, thumb=thumbs[0], fallback_full=False
+            )
             if data:
                 return _data_uri_from_bytes(data)
+        return None
+    for target in targets:
+        if target is None:
+            continue
+        data = await _download_media_bytes(client, target)
+        if data:
+            return _data_uri_from_bytes(data)
     return None
 
 
 async def _download_full_bytes(client: Any, target: Any) -> bytes | None:
     return await _download_media_bytes(client, target)
+
+
+async def _download_file_bytes(client: Any, target: Any) -> bytes | None:
+    download = getattr(client, "download_file", None)
+    if not callable(download) or target is None:
+        return None
+    for kwargs in ({"file": bytes}, {}):
+        try:
+            result = await _call_maybe_async(download, target, **kwargs)
+        except Exception:  # noqa: BLE001 - try the next download shape
+            continue
+        data = _as_bytes(result)
+        if data:
+            return data
+    return None
 
 
 async def download_avatar_b64(client: Any, entity_obj: Any) -> str | None:
@@ -802,7 +868,8 @@ def extract_username_from_text(text: str | None) -> str | None:
         return None
     cleaned = re.sub(r"[\u200b-\u200f\u2060-\u206f]", "", text)
     symbol_match = re.search(
-        r"[\U0001f310\U0001f464\U0001f466\U0001f3fb\U0001f467\U0001f468\U0001f469]"
+        r"[\U0001f310\U0001f464\U0001f466\U0001f3fb\U0001f466"
+        r"\U0001f467\U0001f468\U0001f469]"
         r"\s*@?([a-zA-Z0-9_]{4,32})\b",
         cleaned,
     )
@@ -960,6 +1027,50 @@ def _setting_value(
     return default
 
 
+def _scan_limit(modules: dict[str, Any] | None, default: int = MESSAGE_LIMIT) -> int:
+    raw = _setting_value(
+        modules or {},
+        ("limit", "LIMIT", "message_limit", "MESSAGE_LIMIT"),
+        None,
+    )
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+def _concurrency(
+    modules: dict[str, Any] | None, default: int = 10
+) -> int:
+    raw = _setting_value(
+        modules or {},
+        ("concurrency", "CONCURRENCY"),
+        None,
+    )
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+def _configured_timeout(
+    modules: dict[str, Any] | None,
+    settings: Any = None,
+    default: float = 15.0,
+) -> float:
+    combined = dict(modules or {})
+    if settings is not None and "settings" not in combined:
+        combined["settings"] = settings
+    raw = _setting_value(combined, ("timeout", "TIMEOUT"), None)
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
 def _truthy(value: Any) -> bool:
     if isinstance(value, bool):
         return value
@@ -1026,7 +1137,10 @@ def _profile_identifier(value: Any) -> str:
     text = _value_text(value)
     if not text:
         return ""
-    field = _first_field(text, ("username", "login", "user", "id", "user_id"))
+    field = _first_field(
+        text,
+        ("username", "channel", "login", "user", "id", "user_id"),
+    )
     if field:
         text = field
     text = text.strip()
@@ -1105,7 +1219,7 @@ def parse_bot_referral(raw_url: str | None) -> ReferralMatch | None:
             )
             if not bot_username or bot_username.lower() in _RESERVED_PATHS:
                 return None
-            for param in _REFERRAL_PARAMS:
+            for param in _CHANNEL_REFERRAL_PARAMS:
                 values = query.get(param)
                 if values and values[0].strip():
                     code = values[0].strip()
@@ -1144,7 +1258,7 @@ def parse_bot_referral(raw_url: str | None) -> ReferralMatch | None:
         return None
     query = urllib.parse.parse_qs(parsed.query)
     ref_param = ref_code = None
-    for param in _REFERRAL_PARAMS:
+    for param in _CHANNEL_REFERRAL_PARAMS:
         values = query.get(param)
         if values and values[0].strip():
             ref_param = param
@@ -1231,19 +1345,30 @@ def extract_referrals_from_message(
     )
     if not isinstance(raw_text, str):
         raw_text = str(raw_text)
-    entities = getattr(message, "entities", None) or []
-    for entity in entities:
-        if isinstance(entity, MessageEntityTextUrl) and entity.url:
-            anchor = extract_text_slice(raw_text, entity.offset, entity.length)
-            consider(entity.url, link_text=anchor)
-        elif isinstance(entity, MessageEntityUrl):
-            anchor = extract_text_slice(raw_text, entity.offset, entity.length)
-            consider(
-                getattr(entity, "url", None) or anchor,
-                link_text=anchor,
-            )
+    entity_sources = (
+        (getattr(message, "entities", None) or [], raw_text),
+        (
+            getattr(message, "caption_entities", None) or [],
+            str(getattr(message, "caption", None) or ""),
+        ),
+    )
+    for entities, source_text in entity_sources:
+        for entity in entities:
+            if isinstance(entity, MessageEntityTextUrl) and entity.url:
+                anchor = extract_text_slice(
+                    source_text, entity.offset, entity.length
+                )
+                consider(entity.url, link_text=anchor)
+            elif isinstance(entity, MessageEntityUrl):
+                url_value = getattr(entity, "url", None)
+                if url_value:
+                    consider(url_value, link_text=None)
     for candidate in _TME_URL_RE.finditer(raw_text):
         consider(candidate.group(0))
+    caption_text = getattr(message, "caption", None)
+    if isinstance(caption_text, str) and caption_text != raw_text:
+        for candidate in _TME_URL_RE.finditer(caption_text):
+            consider(candidate.group(0))
 
     web_page = getattr(message, "web_preview", None) or getattr(
         message, "web_page", None
@@ -1269,10 +1394,7 @@ async def collect_bot_referrals(
         extracted = extract_referrals_from_message(message, clean_id)
         if not extracted:
             continue
-        is_forwarded = bool(
-            getattr(message, "fwd_from", None)
-            or getattr(message, "forward", None)
-        )
+        is_forwarded = _has_forward_identity(message)
         post_url = _message_url(target_entity, message)
         for item in extracted:
             key = item.match.url
@@ -1313,8 +1435,6 @@ async def collect_bot_referrals(
                     and item.link_text not in ref_item.link_texts
                 ):
                     ref_item.link_texts.append(item.link_text)
-                if is_forwarded:
-                    ref_item.is_forwarded = True
     return list(referrals.values())
 
 
@@ -1392,11 +1512,11 @@ async def transform_bot_referral_profile(
             user = await _get_user(client, profile_id)
         except Exception:  # noqa: BLE001 - bot fallback below
             user = None
-        if user is None:
+        if user is None or _user_deleted(user):
             lookup_bot = _setting_value(
                 modules,
                 ("user_lookup_bot", "USER_LOOKUP_BOT", "tgdb_bot"),
-                "",
+                _USER_LOOKUP_BOT,
             )
             if lookup_bot:
                 inline_results = await _query_inline_bot(
@@ -1443,7 +1563,7 @@ async def transform_bot_referral_profile(
                                 last_name=None,
                                 bot=False,
                             )
-        if user is None or getattr(user, "deleted", False):
+        if user is None or _user_deleted(user):
             user = SimpleNamespace(
                 id=profile_id,
                 username=None,
@@ -1488,7 +1608,9 @@ async def transform_deleted_posts(
         channel = await _resolve_channel(client, value)
         clean_id = _channel_target(value)
         ids: list[int] = []
-        async for message in client.iter_messages(channel, limit=MESSAGE_LIMIT):
+        async for message in client.iter_messages(
+            channel, limit=_scan_limit(modules)
+        ):
             ids.append(int(message.id))
         missing = find_missing_ids(ids)
         children = []
@@ -1519,48 +1641,51 @@ async def transform_deleted_posts(
         return _error("Deleted post lookup", exc)
 
 
-async def _forwarded_user_entries(client: Any, channel: Any) -> list[ChildNodeDef]:
+async def _forwarded_user_entries(
+    client: Any,
+    channel: Any,
+    limit: int = MESSAGE_LIMIT,
+) -> list[ChildNodeDef]:
     users: dict[int, Any] = {}
     authors: dict[str, int] = {}
-    async for message in client.iter_messages(channel, limit=MESSAGE_LIMIT):
+    async for message in client.iter_messages(channel, limit=limit):
         forwarded = _forward_header(message)
         if forwarded is None:
             continue
         uid, hinted_user, _ = _forwarded_user_source(message)
-        if uid is not None and uid not in users:
-            if hinted_user is not None:
-                users[uid] = hinted_user
-            else:
-                try:
-                    user = await _get_user(client, uid)
-                except Exception:  # noqa: BLE001 - minimal profile fallback
-                    user = None
-                if user is None or getattr(user, "deleted", False):
-                    user = SimpleNamespace(
-                        id=uid,
-                        username=None,
-                        first_name=f"User #{uid}",
-                        last_name=None,
-                        bot=False,
-                    )
-                users[uid] = user
+        if uid is not None:
+            if uid not in users:
+                if hinted_user is not None:
+                    users[uid] = hinted_user
+                else:
+                    try:
+                        user = await _get_user(client, uid)
+                    except Exception:  # noqa: BLE001 - minimal fallback
+                        user = None
+                    if user is None or _user_deleted(user):
+                        user = SimpleNamespace(
+                            id=uid,
+                            username=None,
+                            first_name=f"User #{uid}",
+                            last_name=None,
+                            bot=False,
+                        )
+                    users[uid] = user
+            continue
         original = _forward_original(forwarded)
-        sender_name = (
-            getattr(forwarded, "from_name", None)
-            or getattr(forwarded, "post_author", None)
-            or getattr(original, "from_name", None)
-            or getattr(original, "post_author", None)
+        sender_name = getattr(forwarded, "from_name", None) or getattr(
+            original, "from_name", None
         )
         if sender_name and str(sender_name).strip():
             name = str(sender_name).strip()
             authors.setdefault(name, int(getattr(message, "id", 0) or 0))
     children: list[ChildNodeDef] = []
-    for name, post_id in authors.items():
+    for name in sorted(authors):
         children.append(
             _child(
                 name,
                 "Telegram Author",
-                source_post_id=post_id,
+                source_post_id=authors[name],
                 kind="forwarded sender name",
             )
         )
@@ -1581,7 +1706,9 @@ async def transform_forwarded_users(
     try:
         client = await _connect(modules)
         channel = await _resolve_channel(client, value)
-        children = await _forwarded_user_entries(client, channel)
+        children = await _forwarded_user_entries(
+            client, channel, limit=_scan_limit(modules)
+        )
         return TransformResult(
             children=children,
             content=(
@@ -1738,7 +1865,31 @@ async def transform_compressed_image_os(
     value: Any, modules: dict[str, Any]
 ) -> TransformResult:
     del modules
-    image_bytes = _extract_image_bytes(value)
+    text = _value_text(value)
+    labeled = _first_field(
+        text, ("base64", "image_base64", "preview", "data", "image")
+    )
+    image_bytes: bytes | None
+    if labeled:
+        candidate = labeled.strip()
+        if candidate.startswith("data:image/") and "," in candidate:
+            candidate = candidate.split(",", 1)[1]
+        if candidate.startswith("file://"):
+            candidate = candidate[7:]
+        try:
+            path = Path(candidate)
+            if len(candidate) < 260 and path.is_file():
+                image_bytes = path.read_bytes()
+            else:
+                image_bytes = base64.b64decode(
+                    re.sub(r"\s+", "", candidate), validate=True
+                )
+        except Exception as exc:  # noqa: BLE001 - reference surfaces decode errors
+            return TransformResult(
+                content=f"Error analyzing image compression: {exc}"
+            )
+    else:
+        image_bytes = _extract_image_bytes(value)
     if not image_bytes:
         return TransformResult(content="No base64 image data found")
     try:
@@ -1815,12 +1966,17 @@ async def transform_phone_to_profile(
             first_name="TargetProfile",
             last_name="",
         )
-        response = await _invoke_request(
-            client,
-            functions.contacts.ImportContactsRequest([contact]),
-            fallback_name="import_contacts",
-            fallback_args=([contact],),
-        )
+        try:
+            response = await _invoke_request(
+                client,
+                functions.contacts.ImportContactsRequest([contact]),
+                fallback_name="import_contacts",
+                fallback_args=([contact],),
+            )
+        except Exception:  # noqa: BLE001 - reference treats lookup failures as no match
+            return TransformResult(
+                content="No Telegram account found for this phone number"
+            )
         users = getattr(response, "users", None)
         if users is None and isinstance(response, (list, tuple)):
             users = response
@@ -1941,7 +2097,12 @@ def query_tgscan(
     if not final_key:
         logger.debug("No TgScan API key configured.")
         return None
-    req_timeout = timeout or 15.0
+    try:
+        req_timeout = float(timeout) if timeout and float(timeout) > 0 else None
+    except (TypeError, ValueError):
+        req_timeout = None
+    if req_timeout is None:
+        req_timeout = _configured_timeout(modules, settings=settings, default=15.0)
     headers = {
         "Api-Key": final_key,
         "User-Agent": "SkyFall-Telegram-TgScan/1.0",
@@ -1955,12 +2116,23 @@ def query_tgscan(
         with urllib.request.urlopen(request, timeout=req_timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        logger.warning("TgScan HTTP error: %s", exc)
+        try:
+            body = exc.read().decode("utf-8", errors="replace")
+        except Exception:  # noqa: BLE001 - keep original error log
+            body = ""
+        logger.warning("TgScan HTTP %s error: %s", exc.code, body)
         return None
     except Exception as exc:  # noqa: BLE001 - optional external API
         logger.warning("TgScan connection error (%s): %s", url, exc)
         return None
-    if payload.get("status") != "ok":
+    if not isinstance(payload, dict) or payload.get("status") != "ok":
+        result_payload = payload.get("result", {}) if isinstance(payload, dict) else {}
+        err_msg = (
+            result_payload.get("message", "Unknown error")
+            if isinstance(result_payload, dict)
+            else "Unknown error"
+        )
+        logger.warning("TgScan API error response: %s", err_msg)
         return None
     result = payload.get("result", {}) or {}
     parsed_groups: list[TgScanGroup] = []
@@ -2112,7 +2284,7 @@ async def _search_user_groups(
         group_bot = _setting_value(
             modules,
             ("group_search_bot", "GROUP_SEARCH_BOT", "tgscan_bot"),
-            "",
+            _GROUP_SEARCH_BOT,
         )
         if group_bot:
             mtproto_groups: list[str] = []
@@ -2121,9 +2293,13 @@ async def _search_user_groups(
                     client, group_bot, clean_query
                 )
                 for result in inline_results:
-                    for text in _inline_result_texts(result):
+                    send_message = getattr(result, "send_message", None)
+                    text = getattr(send_message, "message", None)
+                    if not text:
+                        text = getattr(result, "description", None)
+                    if text:
                         mtproto_groups.extend(
-                            extract_group_links_from_text(text)
+                            extract_group_links_from_text(str(text))
                         )
             except Exception:  # noqa: BLE001 - dialog fallback below
                 pass
@@ -2132,8 +2308,8 @@ async def _search_user_groups(
                     client,
                     str(group_bot),
                     f"@{clean_query}",
-                    timeout=float(
-                        _setting_value(modules, ("timeout", "TIMEOUT"), 8.0)
+                    timeout=_configured_timeout(
+                        modules, default=15.0
                     ),
                 )
                 if reply is not None:
@@ -2160,16 +2336,20 @@ async def _search_user_groups(
         seen.add(key)
         unique.append(entry)
     unique = unique[:MAX_REFERRAL_GROUPS]
-    resolved: list[ResolvedGroup] = []
-    for ident, title, gid, date_updated, source in unique:
-        chat = await _resolve_group_chat(client, ident)
-        avatar_b64 = None
-        if chat is not None:
-            avatar_b64 = await download_avatar_b64(client, chat)
-            username = getattr(chat, "username", None)
-            identifier = username or str(getattr(chat, "id", ident))
-            resolved.append(
-                ResolvedGroup(
+    sem = asyncio.Semaphore(_concurrency(modules))
+
+    async def _resolve_group_entry(
+        entry: tuple[str, str, int | None, str | None, str],
+    ) -> ResolvedGroup:
+        ident, title, gid, date_updated, source = entry
+        async with sem:
+            chat = await _resolve_group_chat(client, ident)
+            avatar_b64 = None
+            if chat is not None:
+                avatar_b64 = await download_avatar_b64(client, chat)
+                username = getattr(chat, "username", None)
+                identifier = username or str(getattr(chat, "id", ident))
+                return ResolvedGroup(
                     chat=chat,
                     identifier=identifier,
                     title=getattr(chat, "title", None) or title,
@@ -2182,20 +2362,21 @@ async def _search_user_groups(
                     or getattr(chat, "members_count", None),
                     description=getattr(chat, "description", None),
                 )
+            return ResolvedGroup(
+                chat=None,
+                identifier=ident,
+                title=title,
+                avatar_b64=None,
+                group_id=gid,
+                source=source,
+                date_updated=date_updated,
             )
-        else:
-            resolved.append(
-                ResolvedGroup(
-                    chat=None,
-                    identifier=ident,
-                    title=title,
-                    avatar_b64=None,
-                    group_id=gid,
-                    source=source,
-                    date_updated=date_updated,
-                )
-            )
-    return resolved
+
+    if not unique:
+        return []
+    return list(
+        await asyncio.gather(*(_resolve_group_entry(entry) for entry in unique))
+    )
 
 
 async def transform_profile_to_group(
@@ -2347,7 +2528,6 @@ async def fetch_profile_ip(
     modules: dict[str, Any] | None = None,
 ) -> list[Candidate]:
     """Capture ICE candidates for a peer-to-peer Telegram call."""
-    del timeout
     if PyTgCalls is None:
         raise P2PUnavailableError(
             "P2P profile IP capture is unavailable: optional pytgcalls is "
@@ -2370,6 +2550,25 @@ async def fetch_profile_ip(
         or getattr(peer, "id", None) == getattr(me, "id", None)
     ):
         return []
+    conn_timeout: int = 15
+    if timeout:
+        try:
+            if int(timeout) > 0:
+                conn_timeout = int(timeout)
+        except (TypeError, ValueError):
+            pass
+    else:
+        configured = _setting_value(
+            modules or {},
+            ("connection_timeout", "CONNECTION_TIMEOUT", "call_timeout"),
+            None,
+        )
+        try:
+            value = int(configured)
+            if value > 0:
+                conn_timeout = value
+        except (TypeError, ValueError):
+            pass
     found_event = asyncio.Event()
     found: list[Candidate] = []
 
@@ -2388,22 +2587,45 @@ async def fetch_profile_ip(
         log.propagate = False
         logs.append(log)
     calls = None
+    in_call = False
     try:  # pragma: no cover - requires native pytgcalls dependency
         calls = PyTgCalls(client)
         await calls.start()
-        config = CallConfig(timeout=15) if CallConfig else None
+        p2p_allowed: bool | None = None
+        app = getattr(calls, "_app", None)
+        original_confirm = (
+            getattr(app, "confirm_call", None) if app is not None else None
+        )
+        if app is not None and callable(original_confirm):
+            async def hooked_confirm_call(*args: Any, **kwargs: Any) -> Any:
+                nonlocal p2p_allowed
+                result = await _call_maybe_async(
+                    original_confirm, *args, **kwargs
+                )
+                p2p_allowed = getattr(result, "p2p_allowed", None)
+                return result
+
+            try:
+                app.confirm_call = hooked_confirm_call
+            except Exception:  # noqa: BLE001 - optional hook
+                pass
+        config = (
+            CallConfig(timeout=conn_timeout) if CallConfig else None
+        )
         await calls.play(peer.id, config=config)
+        in_call = True
         has_private = any(
             item.is_global and item.kind != "relay" for item in found
         )
-        if not has_private:
+        if not has_private or p2p_allowed is False:
             return []
     finally:  # pragma: no cover - native calls cleanup
         if calls is not None:
-            try:
-                await calls.leave_call(peer.id)
-            except Exception:
-                pass
+            if in_call:
+                try:
+                    await calls.leave_call(peer.id)
+                except Exception:
+                    pass
             try:
                 calls.executor.shutdown(wait=False, cancel_futures=True)
             except Exception:
@@ -2461,9 +2683,40 @@ async def transform_profile_to_ip(
                 content=f"No public IP address discovered: {exc}"
             )
         except Exception as exc:  # noqa: BLE001 - surface failures in graph
-            return TransformResult(
-                content=f"Error resolving profile IP: {exc}"
-            )
+            error_name = type(exc).__name__
+            if error_name in {
+                "UserPrivacyRestricted",
+                "UserPrivacyRestrictedError",
+                "ButtonUserPrivacyRestrictedError",
+            }:
+                message = (
+                    "Target user's Telegram privacy settings restrict "
+                    "incoming calls"
+                )
+            elif error_name in {
+                "UserIsBot",
+                "UserIsBotError",
+                "UserDeactivated",
+                "UserDeactivatedError",
+                "UserDeactivatedBan",
+                "UserDeactivatedBanError",
+            }:
+                message = (
+                    "Target account is inactive or a bot; calls are not "
+                    "supported"
+                )
+            elif error_name in {
+                "UsernameNotOccupied",
+                "UsernameNotOccupiedError",
+                "PeerIdInvalid",
+                "PeerIdInvalidError",
+                "UsernameInvalid",
+                "UsernameInvalidError",
+            }:
+                message = f"Telegram profile '{identifier}' not found"
+            else:
+                message = f"Error resolving profile IP: {exc}"
+            return TransformResult(content=message)
         if not candidates:
             return TransformResult(
                 content="No public IP address discovered for profile"
@@ -2540,28 +2793,69 @@ async def _sticker_set_thumbnail_b64(
         return None
     if not sticker_set:
         return None
-    targets: list[Any] = []
     set_info = getattr(sticker_set, "set", None)
-    if getattr(set_info, "thumbs", None):
-        targets.extend(set_info.thumbs[:1])
     documents = getattr(sticker_set, "documents", None) or []
-    if documents:
-        thumb = getattr(documents[0], "thumbs", None)
-        if thumb:
-            targets.append(thumb[0])
-        targets.append(documents[0])
-    for target in targets:
-        data = await _download_media_bytes(client, target)
-        if data:
-            return base64.b64encode(data).decode("utf-8")
-    return None
+    data: bytes | None = None
+    if isinstance(set_info, tl_types.StickerSet):
+        thumbs = getattr(set_info, "thumbs", None)
+        if thumbs:
+            thumb_version = getattr(set_info, "thumb_version", None)
+            if thumb_version is not None:
+                thumb_ref = tl_types.InputStickerSetThumb(
+                    stickerset=InputStickerSetShortName(
+                        short_name=short_name
+                    ),
+                    thumb_version=int(thumb_version),
+                )
+                data = await _download_file_bytes(client, thumb_ref)
+            if data is None:
+                data = await _download_media_bytes(
+                    client, thumbs[0], fallback_full=False
+                )
+        elif documents:
+            data = await _download_media_bytes(client, documents[0])
+    else:
+        if getattr(set_info, "thumbs", None):
+            data = await _download_media_bytes(
+                client, set_info.thumbs[0], fallback_full=False
+            )
+        elif documents:
+            data = await _download_media_bytes(client, documents[0])
+    if not data:
+        return None
+    return base64.b64encode(data).decode("utf-8")
 
 
 async def _custom_emoji_thumbnail_b64(
     client: Any, document: Any
 ) -> str | None:
-    data = await _download_media_bytes(client, document, thumb=0)
-    if not data:
+    if document is None:
+        return None
+    thumbs = _thumbnail_sizes(document)
+    if thumbs:
+        raw_thumb = thumbs[0]
+        if isinstance(document, tl_types.Document) or isinstance(
+            raw_thumb,
+            (
+                tl_types.PhotoSize,
+                tl_types.PhotoCachedSize,
+                tl_types.PhotoStrippedSize,
+                tl_types.PhotoPathSize,
+                tl_types.VideoSize,
+            ),
+        ):
+            data = await _download_media_bytes(
+                client, document, thumb=raw_thumb, fallback_full=False
+            )
+        else:
+            data = await _download_media_bytes(
+                client, raw_thumb, fallback_full=False
+            )
+            if data is None:
+                data = await _download_media_bytes(
+                    client, document, thumb=raw_thumb, fallback_full=False
+                )
+    else:
         data = await _download_media_bytes(client, document)
     if not data:
         return None
@@ -2601,7 +2895,10 @@ async def transform_sticker_set_owner(
         set_info = getattr(sticker_set, "set", None) if sticker_set else None
         if set_info is None or getattr(set_info, "id", None) is None:
             return TransformResult(
-                content=f"Sticker pack '{clean_name}' not found"
+                content=(
+                    f"Error finding sticker set owner: Sticker pack "
+                    f"'{clean_name}' not found"
+                )
             )
         owner_id = int(set_info.id) >> 32
         user = None
@@ -2609,11 +2906,11 @@ async def transform_sticker_set_owner(
             user = await _get_user(client, owner_id)
         except Exception:  # noqa: BLE001 - synthetic profile below
             user = None
-        if user is None:
+        if user is None or _user_deleted(user):
             lookup_bot = _setting_value(
                 modules,
                 ("user_lookup_bot", "USER_LOOKUP_BOT", "tgdb_bot"),
-                "",
+                _USER_LOOKUP_BOT,
             )
             if lookup_bot:
                 inline_results = await _query_inline_bot(
@@ -2638,7 +2935,7 @@ async def transform_sticker_set_owner(
                             break
                     if user is not None:
                         break
-        if user is None:
+        if user is None or _user_deleted(user):
             user = SimpleNamespace(
                 id=owner_id,
                 username=None,
@@ -2728,7 +3025,13 @@ async def raw_photo_details(
         metadata = extract_exif(file_bytes)
     preview = await _preview_data_uri(client, message, document)
     if preview is None and file_bytes:
-        preview = _data_uri_from_bytes(file_bytes)
+        has_thumb = any(
+            _thumbnail_sizes(source)
+            for source in _preview_sources(message, document)
+            if source is not None
+        )
+        if not has_thumb:
+            preview = _data_uri_from_bytes(file_bytes)
     return metadata, preview
 
 

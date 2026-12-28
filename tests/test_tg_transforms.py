@@ -10,9 +10,17 @@ from unittest import mock
 
 from telethon.tl import functions
 from telethon.tl.types import (
+    Chat as TLChat,
+)
+from telethon.tl.types import (
+    ChatParticipant,
+    ChatParticipantAdmin,
+    ChatParticipantCreator,
+    DocumentAttributeAnimated,
     DocumentAttributeCustomEmoji,
     DocumentAttributeFilename,
     DocumentAttributeSticker,
+    DocumentAttributeVideo,
     InputStickerSetShortName,
     MessageEntityCustomEmoji,
     MessageEntityTextUrl,
@@ -305,6 +313,32 @@ class ReferralParsingTests(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assertIsNone(tg.parse_bot_referral(raw))
 
+    def test_channel_referrals_reject_code_param_but_profile_lookup_accepts_it(self):
+        raw = "https://t.me/example_bot?code=12345678"
+        self.assertIsNone(tg.parse_bot_referral(raw))
+        self.assertEqual(
+            tg.extract_profile_id_from_referral(raw), 12345678
+        )
+        self.assertEqual(
+            tg.extract_profile_id_from_referral(
+                "https://t.me/example_bot?start=c_12345678"
+            ),
+            12345678,
+        )
+
+    def test_extract_username_from_text_handles_symbols_and_labels(self):
+        self.assertEqual(
+            tg.extract_username_from_text("👦🏻\u2063👦 @alice_123"), "alice_123"
+        )
+        self.assertEqual(
+            tg.extract_username_from_text("Username: bob_user"), "bob_user"
+        )
+        self.assertEqual(
+            tg.extract_username_from_text("see t.me/carol_user"),
+            "carol_user",
+        )
+        self.assertIsNone(tg.extract_username_from_text("👤 user"))
+
     def test_extract_referrals_from_message_buttons_and_entities(self):
         url = "https://t.me/example_bot?start=promo_42"
         message = SimpleNamespace(
@@ -424,7 +458,28 @@ class ReferralParsingTests(unittest.TestCase):
         )
         self.assertEqual(item.button_texts, ["Join"])
         self.assertEqual(item.link_texts, ["Campaign page"])
-        self.assertTrue(item.is_forwarded)
+        self.assertFalse(item.is_forwarded)
+
+    def test_collect_bot_referrals_marks_non_anonymous_forwards(self):
+        url = "https://t.me/example_bot?start=campaign_42"
+        messages = [
+            SimpleNamespace(
+                id=5,
+                raw_text=url,
+                entities=[],
+                reply_markup=None,
+                fwd_from=SimpleNamespace(from_id=PeerChannel(99)),
+            ),
+        ]
+        client = ChannelFake(
+            SimpleNamespace(id=1001, title="News", username="news"),
+            messages,
+        )
+        items = asyncio.run(
+            tg.collect_bot_referrals(client, "news", limit=100)
+        )
+        self.assertEqual(len(items), 1)
+        self.assertTrue(items[0].is_forwarded)
 
 
 class BotReferralProfileTests(unittest.TestCase):
@@ -524,6 +579,64 @@ class BotReferralProfileTests(unittest.TestCase):
         empty = asyncio.run(tg.transform_bot_referral_profile("   ", {}))
         self.assertFalse(empty.children)
         self.assertEqual(empty.content, "No URL or referral code specified")
+
+    def test_default_lookup_bot_and_deleted_user_fallbacks(self):
+        deleted = SimpleNamespace(
+            id=12345678,
+            username="deleted_user",
+            first_name="Deleted",
+            last_name=None,
+            bot=False,
+            deleted=True,
+        )
+        client = StickerClient(users={12345678: deleted})
+        result = asyncio.run(
+            tg.transform_bot_referral_profile(
+                "https://t.me/example_bot?start=12345678",
+                {"tg_osint": FakeEngine(client)},
+            )
+        )
+        self.assertEqual(client.inline_calls, [("usinfobot", "12345678")])
+        self.assertEqual(result.children[0].title, "User #12345678")
+
+        resolved = SimpleNamespace(
+            id=12345678,
+            username="dialog_user",
+            first_name="Dialog",
+            last_name="User",
+            bot=False,
+        )
+        dialog_client = GroupClient(
+            chats={"dialog_user": resolved},
+            dialog_messages=[
+                SimpleNamespace(
+                    id=2,
+                    outgoing=False,
+                    message="Username: @dialog_user",
+                    entities=[],
+                )
+            ],
+        )
+
+        async def no_sleep(delay):
+            return None
+
+        with mock.patch(
+            "src.modules.tg_transforms.asyncio.sleep", no_sleep
+        ):
+            dialog_result = asyncio.run(
+                tg.transform_bot_referral_profile(
+                    "https://t.me/example_bot?start=12345678",
+                    {"tg_osint": FakeEngine(dialog_client)},
+                )
+            )
+        self.assertEqual(
+            [bot for bot, _ in dialog_client.inline_calls], ["usinfobot"]
+        )
+        self.assertEqual(
+            dialog_client.sent, [("usinfobot", "12345678")]
+        )
+        self.assertEqual(dialog_result.children[0].title, "Dialog User")
 
 
 class ChannelTransformTests(unittest.TestCase):
@@ -661,6 +774,229 @@ class ChannelTransformTests(unittest.TestCase):
         self.assertFalse(result.children)
         self.assertEqual(result.content, "No forwarded channels found")
 
+    def test_authors_preserve_order_and_only_skip_other_chat_forwards(self):
+        channel = SimpleNamespace(id=1001, title="News", username="news")
+        messages = [
+            SimpleNamespace(id=1, post_author="Zed"),
+            SimpleNamespace(id=2, post_author="Amy"),
+            SimpleNamespace(
+                id=3,
+                post_author="Other Chat",
+                fwd_from=SimpleNamespace(from_id=PeerChannel(99)),
+            ),
+            SimpleNamespace(
+                id=4,
+                post_author="Hidden",
+                fwd_from=SimpleNamespace(from_name="Source"),
+            ),
+            SimpleNamespace(
+                id=5,
+                post_author="Self Forward",
+                fwd_from=SimpleNamespace(
+                    from_id=PeerChannel(1001),
+                    chat=SimpleNamespace(
+                        id=1001, title="News", username="news"
+                    ),
+                ),
+            ),
+            SimpleNamespace(id=6, post_author="Zed"),
+        ]
+        client = ChannelFake(channel, messages)
+        result = asyncio.run(
+            th.transform_authors("news", {"tg_osint": FakeEngine(client)})
+        )
+        self.assertEqual(
+            [child.title for child in result.children],
+            ["Zed", "Amy", "Hidden", "Self Forward"],
+        )
+
+    def test_media_filters_exclude_video_notes_animations_and_non_images(self):
+        channel = SimpleNamespace(id=7000, title="Videos", username="vids")
+        video_doc = SimpleNamespace(
+            id=1,
+            mime_type="video/mp4",
+            attributes=[
+                DocumentAttributeVideo(
+                    duration=12.6, w=1920, h=1080, round_message=False
+                ),
+                DocumentAttributeFilename(file_name="clip.mp4"),
+            ],
+        )
+        round_doc = SimpleNamespace(
+            id=2,
+            mime_type="video/mp4",
+            attributes=[
+                DocumentAttributeVideo(
+                    duration=5.4, w=240, h=240, round_message=True
+                )
+            ],
+        )
+        animated_doc = SimpleNamespace(
+            id=3,
+            mime_type="video/mp4",
+            attributes=[
+                DocumentAttributeVideo(
+                    duration=3.0, w=320, h=240, round_message=False
+                ),
+                DocumentAttributeAnimated(),
+            ],
+        )
+        messages = [
+            SimpleNamespace(
+                id=10,
+                message="A clip",
+                media=SimpleNamespace(document=video_doc, photo=None),
+            ),
+            SimpleNamespace(
+                id=11,
+                message="A circle",
+                media=SimpleNamespace(document=round_doc, photo=None),
+            ),
+            SimpleNamespace(
+                id=12,
+                message="An animation",
+                media=SimpleNamespace(document=animated_doc, photo=None),
+            ),
+            SimpleNamespace(
+                id=13,
+                message="Forwarded",
+                media=SimpleNamespace(document=video_doc, photo=None),
+                fwd_from=SimpleNamespace(from_id=PeerChannel(99)),
+            ),
+            SimpleNamespace(
+                id=14,
+                message="Forwarded circle",
+                media=SimpleNamespace(document=round_doc, photo=None),
+                fwd_from=SimpleNamespace(from_id=PeerChannel(99)),
+            ),
+        ]
+        client = ChannelFake(channel, messages, media_bytes=PNG_BYTES)
+        videos = asyncio.run(
+            th.transform_videos("vids", {"tg_osint": FakeEngine(client)})
+        )
+        self.assertEqual(
+            [child.title for child in videos.children], ["clip.mp4"]
+        )
+        video = videos.children[0]
+        self.assertEqual(video.entity_type, "Telegram Video")
+        self.assertIn("duration_seconds: 13", video.content)
+        self.assertIn("width: 1920", video.content)
+        self.assertIn("height: 1080", video.content)
+
+        circles = asyncio.run(
+            th.transform_circles("vids", {"tg_osint": FakeEngine(client)})
+        )
+        self.assertEqual(
+            [child.title for child in circles.children],
+            [
+                "https://t.me/vids/11",
+                "https://t.me/vids/14",
+            ],
+        )
+        self.assertEqual(circles.children[0].entity_type, "Telegram Circle")
+
+        raw_channel = SimpleNamespace(
+            id=7001, title="Raw", username="rawchan"
+        )
+        image_doc = SimpleNamespace(
+            id=20, mime_type="image/jpeg", attributes=[]
+        )
+        pdf_doc = SimpleNamespace(
+            id=21, mime_type="application/pdf", attributes=[]
+        )
+        raw_messages = [
+            SimpleNamespace(
+                id=20,
+                message="",
+                media=SimpleNamespace(document=image_doc, photo=None),
+            ),
+            SimpleNamespace(
+                id=21,
+                message="",
+                media=SimpleNamespace(document=pdf_doc, photo=None),
+            ),
+            SimpleNamespace(
+                id=22,
+                message="web",
+                media=SimpleNamespace(
+                    document=None, photo=None, webpage=SimpleNamespace(url="https://example.com")
+                ),
+            ),
+        ]
+        raw_client = ChannelFake(
+            raw_channel, raw_messages, media_bytes=PNG_BYTES
+        )
+        raws = asyncio.run(
+            th.transform_raw_photos(
+                "rawchan", {"tg_osint": FakeEngine(raw_client)}
+            )
+        )
+        self.assertEqual(len(raws.children), 1)
+        self.assertEqual(raws.children[0].title, "raw_photo.jpg")
+        self.assertEqual(
+            raws.children[0].entity_type, "Telegram Raw Photo"
+        )
+
+    def test_group_admins_filters_basic_chat_participants(self):
+        chat = TLChat(
+            id=10,
+            title="Basic Group",
+            photo=None,
+            participants_count=3,
+            date=None,
+            version=1,
+        )
+        creator = SimpleNamespace(
+            id=1,
+            username="creator",
+            first_name="Group",
+            last_name="Creator",
+            bot=False,
+            participant=ChatParticipantCreator(user_id=1),
+        )
+        admin = SimpleNamespace(
+            id=2,
+            username="admin",
+            first_name="Group",
+            last_name="Admin",
+            bot=False,
+            participant=ChatParticipantAdmin(
+                user_id=2, inviter_id=1, date=None
+            ),
+        )
+        member = SimpleNamespace(
+            id=3,
+            username="member",
+            first_name="Group",
+            last_name="Member",
+            bot=False,
+            participant=ChatParticipant(
+                user_id=3, inviter_id=1, date=None
+            ),
+        )
+
+        class BasicChatClient(ChannelFake):
+            async def get_entity(self, identifier):
+                self.resolved.append(identifier)
+                return chat
+
+            async def iter_participants(self, entity, **kwargs):
+                self.iter_kwargs = kwargs
+                for user in (creator, admin, member):
+                    yield user
+
+        client = BasicChatClient(chat)
+        result = asyncio.run(
+            th.transform_group_admins(
+                "basic", {"tg_osint": FakeEngine(client)}
+            )
+        )
+        self.assertEqual(
+            [child.title for child in result.children],
+            ["Group Creator", "Group Admin"],
+        )
+        self.assertNotIn("filter", client.iter_kwargs)
+
     def test_forwarded_users_collects_profiles_and_authors(self):
         channel = SimpleNamespace(id=2000, title="Mirror", username="mirror")
         alice = SimpleNamespace(
@@ -702,12 +1038,11 @@ class ChannelTransformTests(unittest.TestCase):
 
         self.assertEqual(
             [child.title for child in result.children],
-            ["Anonymous Sender", "Forwarded Author", "Alice Smith", "User #43"],
+            ["Anonymous Sender", "Alice Smith", "User #43"],
         )
         self.assertEqual(
             [child.entity_type for child in result.children],
             [
-                "Telegram Author",
                 "Telegram Author",
                 "Telegram Profile",
                 "Telegram Profile",
@@ -715,7 +1050,11 @@ class ChannelTransformTests(unittest.TestCase):
         )
         self.assertIn("source_post_id: 4", result.children[0].content)
         self.assertIn("kind: forwarded sender name", result.children[0].content)
-        self.assertIn("Source: forwarded message", result.children[2].content)
+        self.assertIn("Source: forwarded message", result.children[1].content)
+        self.assertNotIn(
+            "Forwarded Author",
+            [child.title for child in result.children],
+        )
         self.assertEqual(client.resolved.count(42), 1)
         self.assertIn(43, client.resolved)
 
@@ -848,13 +1187,23 @@ class ChannelTransformTests(unittest.TestCase):
             ),
             SimpleNamespace(
                 id=2,
-                message="forwarded",
+                message="hidden forward",
                 entities=[
                     MessageEntityCustomEmoji(
                         offset=0, length=2, document_id=333
                     )
                 ],
                 fwd_from=SimpleNamespace(from_name="Source"),
+            ),
+            SimpleNamespace(
+                id=3,
+                message="other chat forward",
+                entities=[
+                    MessageEntityCustomEmoji(
+                        offset=0, length=2, document_id=444
+                    )
+                ],
+                fwd_from=SimpleNamespace(from_id=PeerChannel(99)),
             ),
         ]
         docs = [
@@ -898,7 +1247,7 @@ class ChannelTransformTests(unittest.TestCase):
         self.assertIsInstance(
             request, functions.messages.GetCustomEmojiDocumentsRequest
         )
-        self.assertEqual(request.document_id, [111, 222])
+        self.assertEqual(request.document_id, [111, 222, 333])
         self.assertEqual(
             [child.title for child in result.children],
             ["emoji_pack_one", "emoji_pack_two"],
@@ -1131,6 +1480,16 @@ class CompressedImageOSTests(unittest.TestCase):
         self.assertEqual(unknown.content, "Unknown compression signature")
         self.assertFalse(unknown.children)
 
+        invalid_labeled = asyncio.run(
+            tg.transform_compressed_image_os("base64: !!!not-base64!!!", {})
+        )
+        self.assertFalse(invalid_labeled.children)
+        self.assertTrue(
+            invalid_labeled.content.startswith(
+                "Error analyzing image compression:"
+            )
+        )
+
 
 class PhoneToProfileTests(unittest.TestCase):
     def test_imports_contact_resolves_user_and_cleans_up(self):
@@ -1221,10 +1580,26 @@ class PhoneToProfileTests(unittest.TestCase):
         self.assertEqual(fallback.imported[0][0].phone, "+12345678900")
         self.assertEqual(fallback.deleted, [[777]])
 
+    def test_import_failure_is_reported_as_no_account(self):
+        class FailingClient:
+            async def __call__(self, request):
+                raise RuntimeError("import failed")
+
+        result = asyncio.run(
+            tg.transform_phone_to_profile(
+                "+12345678900",
+                {"tg_osint": FakeEngine(FailingClient())},
+            )
+        )
+        self.assertFalse(result.children)
+        self.assertEqual(
+            result.content, "No Telegram account found for this phone number"
+        )
+
 
 class TgScanAndGroupsTests(unittest.TestCase):
     PROD_URL = "https://api.tgdev.io/tgscan/v1/search"
-    TEST_URL = "https://api.tgdev.io/tgscan/v2/test/search"
+    TEST_URL = "https://api.tgdev.io/tgscan/v1/test/search"
 
     def test_tgscan_credentials_resolution(self):
         default_url, default_key, default_test = tg._tgscan_credentials()
@@ -1521,8 +1896,17 @@ class TgScanAndGroupsTests(unittest.TestCase):
     def test_profile_to_group_empty_and_missing_input(self):
         client = GroupClient()
         modules = {"tg_osint": FakeEngine(client)}
-        with mock.patch(
-            "src.modules.tg_transforms.query_tgscan", return_value=None
+
+        async def no_sleep(delay):
+            return None
+
+        with (
+            mock.patch(
+                "src.modules.tg_transforms.query_tgscan", return_value=None
+            ),
+            mock.patch(
+                "src.modules.tg_transforms.asyncio.sleep", no_sleep
+            ),
         ):
             result = asyncio.run(
                 tg.transform_profile_to_group("target_user", modules)
@@ -1582,7 +1966,7 @@ class TgScanAndGroupsTests(unittest.TestCase):
 
         self.assertEqual(
             [child.title for child in result.children],
-            ["Inline Group", "Mirror Group"],
+            ["Inline Group"],
         )
         self.assertTrue(
             all("source: mtproto_bot" in child.content for child in result.children)
@@ -1939,6 +2323,49 @@ class ProfileToIPTests(unittest.TestCase):
         )
         self.assertEqual(missing.content, "No user profile specified")
 
+        class UserPrivacyRestrictedError(Exception):
+            pass
+
+        class UserIsBotError(Exception):
+            pass
+
+        class UsernameNotOccupiedError(Exception):
+            pass
+
+        async def privacy_fetch(*args, **kwargs):
+            raise UserPrivacyRestrictedError("privacy")
+
+        async def bot_fetch(*args, **kwargs):
+            raise UserIsBotError("bot")
+
+        async def missing_fetch(*args, **kwargs):
+            raise UsernameNotOccupiedError("missing")
+
+        cases = [
+            (
+                privacy_fetch,
+                "Target user's Telegram privacy settings restrict "
+                "incoming calls",
+            ),
+            (
+                bot_fetch,
+                "Target account is inactive or a bot; calls are not supported",
+            ),
+            (
+                missing_fetch,
+                "Telegram profile 'alice' not found",
+            ),
+        ]
+        for fetch, expected in cases:
+            with (
+                mock.patch.object(tg, "PyTgCalls", object()),
+                mock.patch.object(tg, "fetch_profile_ip", fetch),
+            ):
+                error_result = asyncio.run(
+                    tg.transform_profile_to_ip("alice", modules)
+                )
+            self.assertEqual(error_result.content, expected)
+
 
 class StickerSetOwnerTests(unittest.TestCase):
     def test_resolves_owner_from_pack_id(self):
@@ -2072,6 +2499,27 @@ class StickerSetOwnerTests(unittest.TestCase):
         self.assertEqual(inline.children[0].title, "Looked Up")
         self.assertEqual(
             inline_client.inline_calls, [("usinfobot", str(owner_id))]
+        )
+
+        deleted_owner = SimpleNamespace(
+            id=owner_id,
+            username="deleted_owner",
+            first_name="Deleted",
+            last_name=None,
+            bot=False,
+            deleted=True,
+        )
+        deleted_client = StickerClient(
+            response=response, users={owner_id: deleted_owner}
+        )
+        deleted = asyncio.run(
+            tg.transform_sticker_set_owner(
+                "pack_name", {"tg_osint": FakeEngine(deleted_client)}
+            )
+        )
+        self.assertEqual(deleted.children[0].title, "User #777")
+        self.assertEqual(
+            deleted_client.inline_calls, [("usinfobot", str(owner_id))]
         )
 
 
@@ -2266,8 +2714,16 @@ class RegistryAndControllerWiringTests(unittest.TestCase):
             calls.append(query)
             return None
 
-        with mock.patch(
-            "src.modules.tg_transforms.query_tgscan", side_effect=fake_query
+        async def no_sleep(delay):
+            return None
+
+        with (
+            mock.patch(
+                "src.modules.tg_transforms.query_tgscan", side_effect=fake_query
+            ),
+            mock.patch(
+                "src.modules.tg_transforms.asyncio.sleep", no_sleep
+            ),
         ):
             asyncio.run(
                 group_controller._execute_async(

@@ -29,6 +29,7 @@ from PySide6.QtGui import (
     QColor,
     QDesktopServices,
     QFont,
+    QFontDatabase,
     QFontMetrics,
     QImage,
     QPainter,
@@ -215,10 +216,6 @@ EDGE_STYLES = {
     "bold": {"label": "Bold", "width": 6, "pen_style": Qt.PenStyle.SolidLine},
 }
 
-# The application renders its chrome in this bundled monospace face; the graph
-# uses it too so cards do not fall back to an unrelated system font.
-UI_FONT_FAMILY = "Iosevka Charon Mono"
-
 ENTITY_DESCRIPTIONS = {
     "Person": "A human identity or named individual",
     "Domain": "A website or hostname",
@@ -265,8 +262,10 @@ ENTITY_DESCRIPTIONS = {
 
 @lru_cache(maxsize=64)
 def _ui_font(size: int, bold: bool = False) -> QFont:
-    font = QFont(UI_FONT_FAMILY, size)
-    font.setStyleHint(QFont.StyleHint.Monospace)
+    # Use the platform's general UI font rather than a bundled monospace face,
+    # so graph text matches the system look and supports local scripts/emoji.
+    font = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
+    font.setPointSize(size)
     font.setWeight(QFont.Weight.Bold if bold else QFont.Weight.Normal)
     return font
 

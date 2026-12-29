@@ -11,7 +11,13 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPointF, QRectF, Qt  # noqa: E402
-from PySide6.QtGui import QFontMetrics, QImage, QPainter, QTransform  # noqa: E402
+from PySide6.QtGui import (  # noqa: E402
+    QFontDatabase,
+    QFontMetrics,
+    QImage,
+    QPainter,
+    QTransform,
+)
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QApplication,
@@ -93,6 +99,13 @@ class GraphUxTest(unittest.TestCase):
                 for y in range(image.height())
             )
         )
+
+    def test_graph_font_uses_system_general_font(self):
+        system = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
+        font = _ui_font(8)
+        self.assertEqual(font.family(), system.family())
+        self.assertEqual(font.pointSize(), 8)
+        self.assertEqual(font.styleHint(), system.styleHint())
 
     def test_node_tooltip_is_available_without_painting(self):
         node = self._add(0, 0, "Alice")

@@ -312,11 +312,18 @@ class GraphBridgeServer:
             if isinstance(item, self._node_item_cls)
         ]
 
-    def _add_node(self, msg: dict) -> dict:
+    def _add_node(self, msg: dict, index: dict | None = None) -> dict:
         from PySide6.QtCore import QPointF
 
         from src.libs.graph_lib import ENTITY_NAMES, normalize_entity_type
-        from src.modules.graph_layout import find_free_slot, graph_centroid
+        from src.modules.graph_layout import (
+            CHILD_CLEARANCE,
+            NODE_WIDTH,
+            find_free_slot,
+            graph_centroid,
+        )
+
+        finder = index["free_slots"] if index is not None else None
 
         gw = self._graph_widget
         if gw is None:
@@ -337,49 +344,96 @@ class GraphBridgeServer:
 
         # Upsert: reuse a node with the same type and (case-insensitive) title
         # so repeated agent calls enrich the graph instead of duplicating it.
+        by_title = index["by_title"] if index is not None else None
+        by_id = index["by_id"] if index is not None else None
         if not msg.get("allow_duplicate", False):
-            for item in gw._scene.items():
-                if (
-                    isinstance(item, self._node_item_cls)
-                    and item.entity_type == entity_type
-                    and (item.title or "").strip().lower() == title.lower()
-                ):
-                    if content and content not in (item.content or ""):
-                        item.content = (
-                            f"{item.content}\n{content}".strip()
-                            if item.content
-                            else content
-                        )
-                        item.update()
-                        gw.viewport().update()
-                    return {
-                        "node_id": item.id,
-                        "title": item.title,
-                        "entity_type": item.entity_type,
-                        "created": False,
-                        "deduplicated": True,
-                        "position": [item.pos().x(), item.pos().y()],
-                    }
+            existing_node = None
+            if by_title is not None:
+                existing_node = by_title.get((entity_type, title.lower()))
+            else:
+                for item in gw._scene.items():
+                    if (
+                        isinstance(item, self._node_item_cls)
+                        and item.entity_type == entity_type
+                        and (item.title or "").strip().lower() == title.lower()
+                    ):
+                        existing_node = item
+                        break
+            if existing_node is not None:
+                item = existing_node
+                if content and content not in (item.content or ""):
+                    item.content = (
+                        f"{item.content}\n{content}".strip()
+                        if item.content
+                        else content
+                    )
+                    item.update()
+                    gw.viewport().update()
+                return {
+                    "node_id": item.id,
+                    "title": item.title,
+                    "entity_type": item.entity_type,
+                    "created": False,
+                    "deduplicated": True,
+                    "position": [item.pos().x(), item.pos().y()],
+                }
 
         if msg.get("x") is not None and msg.get("y") is not None:
             pos = (float(msg["x"]), float(msg["y"]))
         else:
-            rects = self._occupied_rects(gw)
-            anchor_item = self._find_node(msg.get("anchor_id", ""))
-            if anchor_item is not None:
+            size = (
+                NODE_WIDTH,
+                self._node_item_cls._height_for_content(content, NODE_WIDTH),
+            )
+            anchor_id = msg.get("anchor_id", "")
+            anchor_item = (
+                by_id.get(anchor_id)
+                if by_id is not None
+                else self._find_node(anchor_id)
+            )
+            if finder is not None:
                 anchor = (
-                    anchor_item.pos().x() + anchor_item._width / 2.0,
-                    anchor_item.pos().y() + anchor_item._height / 2.0,
+                    (
+                        anchor_item.pos().x() + anchor_item._width / 2.0,
+                        anchor_item.pos().y() + anchor_item._height / 2.0,
+                    )
+                    if anchor_item is not None
+                    else finder.centroid()
                 )
-                pos = find_free_slot(rects, anchor=anchor, radius=250.0)
+                pos = finder.find(
+                    anchor=anchor,
+                    size=size,
+                    radius=250.0 if anchor_item is not None else 260.0,
+                    padding=CHILD_CLEARANCE,
+                )
             else:
-                pos = find_free_slot(rects, anchor=graph_centroid(rects), radius=260.0)
+                rects = self._occupied_rects(gw)
+                if anchor_item is not None:
+                    anchor = (
+                        anchor_item.pos().x() + anchor_item._width / 2.0,
+                        anchor_item.pos().y() + anchor_item._height / 2.0,
+                    )
+                else:
+                    anchor = graph_centroid(rects)
+                pos = find_free_slot(
+                    rects,
+                    anchor=anchor,
+                    size=size,
+                    radius=250.0 if anchor_item is not None else 260.0,
+                    padding=CHILD_CLEARANCE,
+                )
 
         node = gw.add_node(QPointF(pos[0], pos[1]), entity_type=entity_type)
         node.title = title
         node.content = content
         node.update()
         gw.viewport().update()
+        if by_title is not None:
+            by_title[(entity_type, title.lower())] = node
+        if by_id is not None:
+            by_id[node.id] = node
+        if finder is not None:
+            finder.add((pos[0], pos[1], node._width, node._height))
         return {
             "node_id": node.id,
             "title": node.title,
@@ -390,7 +444,7 @@ class GraphBridgeServer:
             "position": [pos[0], pos[1]],
         }
 
-    def _add_edge(self, msg: dict) -> dict:
+    def _add_edge(self, msg: dict, index: dict | None = None) -> dict:
         from src.libs.graph_lib import (
             PORT_DIR,
             RELATIONSHIP_TYPES,
@@ -413,30 +467,47 @@ class GraphBridgeServer:
         relationship = normalize_relationship(msg.get("relationship"))
         label = str(msg.get("label", "") or "")
 
-        source = self._find_node(source_id)
-        target = self._find_node(target_id)
+        by_id = index["by_id"] if index is not None else None
+        edge_pairs = index["edge_pairs"] if index is not None else None
+        source = (
+            by_id.get(source_id) if by_id is not None else self._find_node(source_id)
+        )
+        target = (
+            by_id.get(target_id) if by_id is not None else self._find_node(target_id)
+        )
         if source is None or target is None:
             return {"error": "Node(s) not found in graph"}
 
         # Deduplicate: refresh an existing edge instead of stacking a new one.
-        for item in gw._scene.items():
-            if isinstance(item, EdgeItem) and {
-                item.source.id,
-                item.target.id,
-            } == {source_id, target_id}:
-                item.relationship_type = relationship
-                if label:
-                    item.label = label
-                item.update()
-                gw.viewport().update()
-                return {
-                    "created": False,
-                    "duplicate": True,
-                    "source_id": source_id,
-                    "target_id": target_id,
-                    "relationship": relationship,
-                    "label": item.label,
-                }
+        pair = (
+            (source_id, target_id) if source_id <= target_id else (target_id, source_id)
+        )
+        existing_edge = None
+        if edge_pairs is not None:
+            existing_edge = edge_pairs.get(pair)
+        else:
+            for item in gw._scene.items():
+                if isinstance(item, EdgeItem) and {
+                    item.source.id,
+                    item.target.id,
+                } == {source_id, target_id}:
+                    existing_edge = item
+                    break
+        if existing_edge is not None:
+            item = existing_edge
+            item.relationship_type = relationship
+            if label:
+                item.label = label
+            item.update()
+            gw.viewport().update()
+            return {
+                "created": False,
+                "duplicate": True,
+                "source_id": source_id,
+                "target_id": target_id,
+                "relationship": relationship,
+                "label": item.label,
+            }
 
         source_port = msg.get("source_port") or ""
         target_port = msg.get("target_port") or ""
@@ -448,6 +519,8 @@ class GraphBridgeServer:
         edge.label = label
         edge.update()
         gw.viewport().update()
+        if edge_pairs is not None:
+            edge_pairs[pair] = edge
         return {
             "created": True,
             "duplicate": False,
@@ -478,6 +551,8 @@ class GraphBridgeServer:
                     {
                         "id": item.id,
                         "title": item.title,
+                        "width": item._width,
+                        "height": item._height,
                         "x": item.pos().x(),
                         "y": item.pos().y(),
                     }
@@ -538,6 +613,29 @@ class GraphBridgeServer:
         if not isinstance(nodes, list):
             return {"error": "nodes must be a list"}
 
+        from src.libs.graph_lib import EdgeItem
+        from src.modules.graph_layout import CHILD_CLEARANCE, FreeSlotFinder
+
+        index = {
+            "by_id": {},
+            "by_title": {},
+            "edge_pairs": {},
+        }
+        occupied = []
+        for item in gw._scene.items():
+            if isinstance(item, self._node_item_cls):
+                index["by_id"][item.id] = item
+                index["by_title"][
+                    (item.entity_type, (item.title or "").strip().lower())
+                ] = item
+                occupied.append(
+                    (item.pos().x(), item.pos().y(), item._width, item._height)
+                )
+            elif isinstance(item, EdgeItem):
+                a, b = item.source.id, item.target.id
+                index["edge_pairs"][(a, b) if a <= b else (b, a)] = item
+        index["free_slots"] = FreeSlotFinder(occupied, padding=CHILD_CLEARANCE)
+
         ref_map: dict[str, str] = {}
         created_nodes = []
         for spec in nodes:
@@ -556,7 +654,7 @@ class GraphBridgeServer:
             if spec.get("x") is not None and spec.get("y") is not None:
                 sub["x"] = spec["x"]
                 sub["y"] = spec["y"]
-            res = self._add_node(sub)
+            res = self._add_node(sub, index=index)
             if res.get("error"):
                 return {"error": res["error"], "failed_node": spec}
             if ref:
@@ -587,7 +685,8 @@ class GraphBridgeServer:
                     "label": spec.get("label", ""),
                     "source_port": spec.get("source_port") or "",
                     "target_port": spec.get("target_port") or "",
-                }
+                },
+                index=index,
             )
             entry = {"source": src, "target": tgt}
             if res.get("error"):
@@ -704,9 +803,8 @@ class GraphBridgeServer:
             for e in gw._scene.items()
             if isinstance(e, EdgeItem) and (e.source is node or e.target is node)
         ]
-        for edge in edges_to_remove:
-            gw.remove_edge(edge)
-        gw._scene.removeItem(node)
+        gw.push_undo_state()
+        gw._remove_node_now(node)
         gw.viewport().update()
         return {"removed": node.id, "edges_removed": len(edges_to_remove)}
 
@@ -886,18 +984,20 @@ class GraphBridgeServer:
         except Exception as exc:
             return {"error": f"{transform_def.name} failed: {exc}"}
 
+        def _child_payload(child):
+            return {
+                "title": child.title,
+                "entity_type": child.entity_type,
+                "content": child.content,
+                "evidence": list(child.evidence),
+                "relationship": child.relationship,
+                "children": [_child_payload(item) for item in child.children],
+            }
+
         payload = {
             "content": result.content,
             "evidence": list(result.evidence),
-            "children": [
-                {
-                    "title": child.title,
-                    "entity_type": child.entity_type,
-                    "content": child.content,
-                    "evidence": list(child.evidence),
-                }
-                for child in result.children
-            ],
+            "children": [_child_payload(child) for child in result.children],
         }
         return self._invoke_on_main(
             self._materialize_transform,
@@ -909,7 +1009,7 @@ class GraphBridgeServer:
     def _materialize_transform(
         self, node_id: str, transform_name: str, payload: dict
     ) -> dict:
-        from src.transforms.models import ChildNodeDef, TransformResult
+        from src.transforms.models import TransformResult, _coerce_children
 
         controller = self._transform_controller
         if controller is None:
@@ -928,8 +1028,8 @@ class GraphBridgeServer:
         if transform_def is None:
             return {"error": f"Unknown transform {transform_name!r}"}
         try:
-            children = [ChildNodeDef(**child) for child in payload.get("children", [])]
-        except TypeError as exc:
+            children = _coerce_children(payload.get("children", []))
+        except (TypeError, AttributeError) as exc:
             return {"error": f"Invalid transform result: {exc}"}
         result = TransformResult(
             children=children,

@@ -12,6 +12,7 @@ from pathlib import Path
 from string import Template
 
 from loguru import logger
+from PySide6.QtWidgets import QApplication
 
 RESOURCES_DIR = Path(__file__).resolve().parent.parent.parent / "resources"
 STYLE_TEMPLATE = RESOURCES_DIR / "style.template.qss"
@@ -85,21 +86,34 @@ def get_palette(theme: str = "dark") -> dict[str, str]:
     return PALETTES.get(theme, DARK)
 
 
+_THEME_CACHE: dict[int, str] = {}
+
+
+def invalidate_theme_cache(app=None) -> None:
+    """Drop the cached theme name after the application stylesheet changes."""
+    if app is None:
+        app = QApplication.instance()
+    _THEME_CACHE.pop(id(app), None)
+
+
 def current_theme(app=None) -> str:
     """Detect which theme is currently applied to the application.
 
     Widgets that build their own stylesheet (dialogs, graphics items) can use
     this plus :func:`get_palette` instead of hard-coding colours, so they never
-    drift away from ``style.template.qss``.
+    drift away from ``style.template.qss``.  The result is cached per
+    QApplication because reading ``styleSheet()`` on every graphics item paint
+    would copy the entire QSS string thousands of times per frame.
     """
     if app is None:
-        from PySide6.QtWidgets import QApplication
-
         app = QApplication.instance()
+    key = id(app)
+    if key in _THEME_CACHE:
+        return _THEME_CACHE[key]
     sheet = app.styleSheet() if app is not None else ""
-    if not sheet:
-        return "dark"
-    return "dark" if DARK["bg"] in sheet else "light"
+    theme = "dark" if (not sheet or DARK["bg"] in sheet) else "light"
+    _THEME_CACHE[key] = theme
+    return theme
 
 
 def dialog_palette(theme: str | None = None) -> dict[str, str]:
@@ -161,8 +175,6 @@ def apply_theme(
 ) -> None:
     """Apply ``theme`` to the running :class:`QApplication`."""
     if app is None:
-        from PySide6.QtWidgets import QApplication
-
         app = QApplication.instance()
     if app is None:
         logger.warning("Cannot apply theme: no QApplication instance")
@@ -171,5 +183,6 @@ def apply_theme(
         size = max(8, min(24, int(font_size)))
         app.setProperty("fontSizePt", size)
         app.setStyleSheet(build_stylesheet(theme, size, window_blur))
+        invalidate_theme_cache(app)
     except FileNotFoundError:
         logger.warning(f"{STYLE_TEMPLATE} not found, using default theme")

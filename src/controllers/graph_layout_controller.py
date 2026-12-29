@@ -25,6 +25,8 @@ class GraphLayoutController:
                         "title": item.title,
                         "entity_type": item.entity_type,
                         "content": item.content,
+                        "width": item._width,
+                        "height": item._height,
                         "x": item.pos().x(),
                         "y": item.pos().y(),
                     }

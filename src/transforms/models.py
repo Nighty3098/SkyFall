@@ -26,12 +26,19 @@ class TransformDef:
 
 @dataclass
 class ChildNodeDef:
-    """A node that a transform wants to attach to the selected graph node."""
+    """A node that a transform wants to attach to the selected graph node.
+
+    ``children`` attaches further nodes to this child, so a transform can build
+    chains such as Profile -> Gift -> Giver.  ``relationship`` overrides the
+    transform's default relationship for the edge leading to this node.
+    """
 
     title: str
     entity_type: str = "Custom"
     content: str = ""
     evidence: list[str] = field(default_factory=list)
+    children: list[ChildNodeDef] = field(default_factory=list)
+    relationship: str | None = None
 
 
 @dataclass
@@ -86,7 +93,17 @@ def _coerce_children(value: Any) -> list[ChildNodeDef]:
         if isinstance(item, ChildNodeDef):
             children.append(item)
         elif isinstance(item, Mapping):
-            children.append(ChildNodeDef(**dict(item)))
+            data = dict(item)
+            children.append(
+                ChildNodeDef(
+                    title=str(data.get("title", "")),
+                    entity_type=str(data.get("entity_type", "Custom")),
+                    content=str(data.get("content", "") or ""),
+                    evidence=[str(entry) for entry in (data.get("evidence") or [])],
+                    children=_coerce_children(data.get("children") or []),
+                    relationship=data.get("relationship"),
+                )
+            )
         else:
             raise TypeError(
                 "transform children must be ChildNodeDef instances or mappings"

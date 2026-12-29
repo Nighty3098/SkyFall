@@ -154,7 +154,7 @@ class GraphNodeCardsTest(unittest.TestCase):
         preview = self._render(node)
         self.assertGreater(node._height, 120)
         self.assertGreater(preview.height(), 128)
-        line_height = QFontMetrics(_ui_font(8)).height()
+        line_height = QFontMetrics(_ui_font(NodeItem._TEXT_FONT_SIZE)).height()
         for line_index in range(5):
             line_has_ink = any(
                 preview.pixelColor(x, y).alpha()
@@ -193,7 +193,7 @@ class GraphNodeCardsTest(unittest.TestCase):
             self._render(node)
 
         font_calls = [(call.args, call.kwargs) for call in font_factory.call_args_list]
-        self.assertIn(((8,), {}), font_calls)
+        self.assertIn(((NodeItem._TEXT_FONT_SIZE,), {}), font_calls)
 
     def test_content_preview_is_horizontally_centered(self):
         node = NodeItem(title="Person", entity_type="Person")
@@ -223,7 +223,7 @@ class GraphNodeCardsTest(unittest.TestCase):
         wrap.assert_not_called()
 
     def test_long_content_token_wraps_without_losing_characters(self):
-        font_metrics = QFontMetrics(_ui_font(8))
+        font_metrics = QFontMetrics(_ui_font(NodeItem._TEXT_FONT_SIZE))
         token = "A" * 300
 
         wrapped = NodeItem._wrap_content_lines(f"Hash: {token}", font_metrics, 140)

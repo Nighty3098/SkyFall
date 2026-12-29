@@ -11,7 +11,13 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPointF, QRectF, Qt  # noqa: E402
-from PySide6.QtGui import QFontMetrics, QImage, QPainter, QTransform  # noqa: E402
+from PySide6.QtGui import (  # noqa: E402
+    QFontDatabase,
+    QFontMetrics,
+    QImage,
+    QPainter,
+    QTransform,
+)
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QApplication,
@@ -27,13 +33,18 @@ from src.controllers.graph_transform_controller import (  # noqa: E402
     TransformResult,
 )
 from src.libs.graph_lib import (  # noqa: E402
-    MAX_BACKGROUND_DOTS,
     EdgeItem,
     GraphWidget,
     NodeItem,
-    _background_grid_spacing,
+    _theme_colors,
     _ui_font,
 )
+from src.modules.graph_layout import (  # noqa: E402
+    CHILD_CLEARANCE,
+    CHILD_V_GAP,
+    rects_overlap,
+)
+from src.ui.theme import apply_theme  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
 
@@ -49,15 +60,21 @@ class GraphUxTest(unittest.TestCase):
 
         self.assertAlmostEqual(screen_height, GraphWidget.DEFAULT_LABEL_HEIGHT_PX)
 
-    def test_zoomed_out_background_dot_count_is_capped(self):
-        rect = QRectF(-16000, -9000, 32000, 18000)
-        spacing = _background_grid_spacing(rect)
-        estimated_dots = (math.ceil(rect.width() / spacing) + 1) * (
-            math.ceil(rect.height() / spacing) + 1
-        )
+    def test_background_has_no_grid_dots(self):
+        rect = QRectF(self.gw.mapToScene(self.gw.viewport().rect()).boundingRect())
+        image = QImage(320, 240, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        painter = QPainter(image)
+        self.gw.drawBackground(painter, rect)
+        painter.end()
 
-        self.assertLessEqual(estimated_dots, MAX_BACKGROUND_DOTS)
-        self.assertEqual(_background_grid_spacing(QRectF(0, 0, 640, 480)), 40.0)
+        self.assertFalse(
+            any(
+                image.pixelColor(x, y).alpha()
+                for x in range(image.width())
+                for y in range(image.height())
+            )
+        )
 
     def test_graph_uses_partial_viewport_updates(self):
         self.assertEqual(
@@ -82,6 +99,83 @@ class GraphUxTest(unittest.TestCase):
                 for y in range(image.height())
             )
         )
+
+    def test_graph_font_uses_system_general_font(self):
+        system = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
+        font = _ui_font(8)
+        self.assertEqual(font.family(), system.family())
+        self.assertEqual(font.pointSize(), 8)
+        self.assertEqual(font.styleHint(), system.styleHint())
+
+    def test_node_tooltip_is_available_without_painting(self):
+        node = self._add(0, 0, "Alice")
+        node.content = "Secret detail"
+        self.assertIn("Secret detail", node.toolTip())
+
+    def test_theme_colors_are_cached_and_follow_theme_changes(self):
+        dark = _theme_colors()
+        self.assertIs(dark, _theme_colors())
+        try:
+            apply_theme("light", font_size=10, app=_app)
+            light = _theme_colors()
+            self.assertIsNot(light, dark)
+            self.assertNotEqual(light["card_bg"].name(), dark["card_bg"].name())
+        finally:
+            apply_theme("dark", font_size=10, app=_app)
+        self.assertIs(_theme_colors(), dark)
+
+    def test_node_count_tracks_graph_changes(self):
+        self.assertFalse(self.gw._has_nodes())
+        a = self._add(0, 0)
+        self._add(200, 0)
+        self.assertTrue(self.gw._has_nodes())
+        self.assertEqual(self.gw._node_count, 2)
+        self.gw.remove_node(a)
+        self.assertEqual(self.gw._node_count, 1)
+        self.gw.from_dict(self.gw.to_dict())
+        self.assertEqual(self.gw._node_count, 1)
+        self.gw.clear_graph()
+        self.assertFalse(self.gw._has_nodes())
+        self.assertEqual(self.gw._node_count, 0)
+
+    def test_content_preview_is_capped_and_ellipsized(self):
+        node = self._add(0, 0, "Evidence")
+        node.content = "\n".join(f"Detail line {i}" for i in range(30))
+        lines = node._content_lines_for(node.content, node._width)
+        self.assertEqual(len(lines), NodeItem._MAX_CONTENT_LINES)
+        self.assertTrue(lines[-1].endswith("\u2026"))
+        self.assertLess(node._height, 260)
+
+    def test_mid_zoom_node_paint_skips_unreadable_content(self):
+        node = self._add(0, 0, "Zoomed out")
+        node.content = "Unreadable at this zoom"
+        image = QImage(256, 256, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        painter = QPainter(image)
+        painter.scale(0.6, 0.6)
+        with patch("src.libs.graph_lib._ui_font", wraps=_ui_font) as font_factory:
+            node.paint(painter, None)
+        painter.end()
+        self.assertIn(
+            ((NodeItem._TEXT_FONT_SIZE,), {"bold": True}),
+            [(c.args, c.kwargs) for c in font_factory.call_args_list],
+        )
+        self.assertNotIn(
+            ((NodeItem._TEXT_FONT_SIZE,), {}),
+            [(c.args, c.kwargs) for c in font_factory.call_args_list],
+        )
+
+    def test_zoomed_out_node_paint_skips_text_and_media(self):
+        node = self._add(0, 0, "Zoomed out")
+        node.content = "Unreadable at this zoom"
+        image = QImage(256, 256, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        painter = QPainter(image)
+        painter.scale(0.1, 0.1)
+        with patch("src.libs.graph_lib._ui_font") as font_factory:
+            node.paint(painter, None)
+        painter.end()
+        font_factory.assert_not_called()
 
     def _nodes(self):
         return [i for i in self.gw._scene.items() if isinstance(i, NodeItem)]
@@ -524,3 +618,70 @@ class GraphTransformUxTest(unittest.TestCase):
         self.assertTrue(self.gw.undo())
         self.assertEqual(len(self._nodes()), 2)
         self.assertEqual(len(self._edges()), 0)
+
+    def test_transform_subtree_expands_downward_with_content_aware_spacing(self):
+        root = self._node()
+        result = TransformResult(
+            children=[
+                ChildNodeDef(
+                    title="Gift 1",
+                    entity_type="Telegram Gift",
+                    content="\n".join(f"Field {i}: value" for i in range(18)),
+                    children=[
+                        ChildNodeDef(
+                            title="Giver 1",
+                            entity_type="Telegram Profile",
+                            content="\n".join(f"Detail {i}: value" for i in range(6)),
+                        )
+                    ],
+                ),
+                ChildNodeDef(
+                    title="Gift 2",
+                    entity_type="Telegram Gift",
+                    content="\n".join(f"Field {i}: value" for i in range(8)),
+                    children=[
+                        ChildNodeDef(
+                            title="Giver 2",
+                            entity_type="Telegram Profile",
+                            content="\n".join(f"Detail {i}: value" for i in range(6)),
+                        )
+                    ],
+                ),
+            ]
+        )
+        transform = TransformDef(
+            name="Gifts",
+            description="Test nested transform",
+            input_types=["Username"],
+            output_type="Telegram Gift",
+            relationship="associated_with",
+            handler=lambda value, modules: result,
+        )
+        self.controller.apply_result(root, transform, result)
+        self.assertEqual(len(self._nodes()), 5)
+
+        by_title = {node.title: node for node in self._nodes()}
+        rect = lambda node: (  # noqa: E731
+            node.pos().x(),
+            node.pos().y(),
+            node._width,
+            node._height,
+        )
+        for title in ("Gift 1", "Gift 2"):
+            gift = by_title[title]
+            self.assertGreaterEqual(
+                gift.pos().y(), root.pos().y() + root._height + CHILD_V_GAP
+            )
+            giver = by_title[title.replace("Gift", "Giver")]
+            self.assertGreaterEqual(
+                giver.pos().y(), gift.pos().y() + gift._height + CHILD_V_GAP
+            )
+
+        for i, a in enumerate(self._nodes()):
+            for b in self._nodes()[i + 1 :]:
+                self.assertFalse(
+                    rects_overlap(rect(a), rect(b), CHILD_CLEARANCE),
+                    f"{a.title} overlaps {b.title}",
+                )
+        for edge in self._edges():
+            self.assertEqual((edge.source_port, edge.target_port), ("bottom", "top"))

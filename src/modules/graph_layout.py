@@ -1,6 +1,7 @@
 import math
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 import networkx as nx
 
@@ -20,6 +21,13 @@ NODE_HEIGHT = 120.0
 
 # Gap kept between two node footprints so neighbours never touch.
 NODE_GAP = 48.0
+
+# Maltego-style downward expansion for transform results: sibling cards keep a
+# 70 px horizontal gap, consecutive levels keep a 90 px vertical gap, and any
+# card keeps at least 50 px clearance from unrelated nodes already on the graph.
+CHILD_H_GAP = 70.0
+CHILD_V_GAP = 90.0
+CHILD_CLEARANCE = 50.0
 
 # The tidy tree layout; see ``compute_hierarchical_layout``.
 TREE_ALGORITHM = "hierarchical"
@@ -553,6 +561,109 @@ def graph_centroid(occupied):
     return (cx, cy)
 
 
+@lru_cache(maxsize=8)
+def _ring_angles(angle_start, angle_step):
+    steps = max(1, int(round(360.0 / angle_step)))
+    return tuple(math.radians(angle_start + i * angle_step) for i in range(steps))
+
+
+class FreeSlotFinder:
+    """Incrementally track occupied cards in a spatial hash for placement.
+
+    On large graphs rebuilding an overlap list for every new node is quadratic;
+    keeping the hash alive across a batch of adds keeps placement near linear.
+    """
+
+    def __init__(self, occupied=(), padding=36.0, cell=256.0):
+        self._padding = float(padding)
+        self._cell = max(float(cell), self._padding)
+        self._rects: list[tuple[float, float, float, float]] = []
+        self._grid: dict[tuple[int, int], list[int]] = {}
+        self._center_sum = [0.0, 0.0]
+        for rect in occupied:
+            self.add(rect)
+
+    def centroid(self):
+        """Centre of mass in O(1) via the running sum of card centres."""
+        count = len(self._rects)
+        if not count:
+            return (0.0, 0.0)
+        return (self._center_sum[0] / count, self._center_sum[1] / count)
+
+    def add(self, rect):
+        idx = len(self._rects)
+        self._rects.append(rect)
+        ox, oy, ow, oh = rect
+        self._center_sum[0] += ox + ow / 2.0
+        self._center_sum[1] += oy + oh / 2.0
+        pad, cell = self._padding, self._cell
+        for gx in range(math.floor(ox / cell), math.floor((ox + ow + pad) / cell) + 1):
+            for gy in range(
+                math.floor(oy / cell), math.floor((oy + oh + pad) / cell) + 1
+            ):
+                self._grid.setdefault((gx, gy), []).append(idx)
+
+    def is_free(self, x, y, w, h, padding=None):
+        pad = self._padding if padding is None else float(padding)
+        x_start, y_start = x, y
+        x_end, y_end = x + w + pad, y + h + pad
+        if not self._grid or pad > self._padding:
+            for ox, oy, ow, oh in self._rects:
+                if not (
+                    x_end <= ox
+                    or ox + ow + pad <= x_start
+                    or y_end <= oy
+                    or oy + oh + pad <= y_start
+                ):
+                    return False
+            return True
+        cell = self._cell
+        seen = set()
+        for gx in range(math.floor(x_start / cell), math.floor(x_end / cell) + 1):
+            for gy in range(math.floor(y_start / cell), math.floor(y_end / cell) + 1):
+                for idx in self._grid.get((gx, gy), ()):
+                    if idx in seen:
+                        continue
+                    seen.add(idx)
+                    ox, oy, ow, oh = self._rects[idx]
+                    if not (
+                        x_end <= ox
+                        or ox + ow + pad <= x_start
+                        or y_end <= oy
+                        or oy + oh + pad <= y_start
+                    ):
+                        return False
+        return True
+
+    def find(
+        self,
+        anchor=(0.0, 0.0),
+        size=(NODE_WIDTH, NODE_HEIGHT),
+        radius=240.0,
+        angle_start=-90.0,
+        angle_step=30.0,
+        radius_growth=130.0,
+        max_rings=16,
+        padding=None,
+    ):
+        """Return the first free top-left slot on expanding rings."""
+        w, h = float(size[0]), float(size[1])
+        ax, ay = float(anchor[0]), float(anchor[1])
+        half_w, half_h = w / 2.0, h / 2.0
+        pad = self._padding if padding is None else float(padding)
+        base_angles = _ring_angles(angle_start, angle_step)
+        for ring in range(max_rings):
+            r = radius + ring * radius_growth
+            phase = math.radians(ring * angle_step / 2.0)
+            for base_angle in base_angles:
+                angle = base_angle + phase
+                x = ax + r * math.cos(angle) - half_w
+                y = ay + r * math.sin(angle) - half_h
+                if self.is_free(x, y, w, h, padding=pad):
+                    return (x, y)
+        return (ax - half_w, ay + radius + max_rings * radius_growth)
+
+
 def find_free_slot(
     occupied,
     anchor=(0.0, 0.0),
@@ -570,21 +681,113 @@ def find_free_slot(
     search walks expanding rings of angles around it, returning the first
     top-left position whose rectangle clears every entry in ``occupied``.
     """
-    w, h = size
-    ax, ay = anchor
-    for ring in range(max_rings):
-        r = radius + ring * radius_growth
-        steps = max(1, int(round(360.0 / angle_step)))
-        phase = angle_start + ring * angle_step / 2.0
-        for i in range(steps):
-            angle = math.radians(phase + i * angle_step)
-            cx = ax + r * math.cos(angle)
-            cy = ay + r * math.sin(angle)
-            rect = (cx - w / 2.0, cy - h / 2.0, w, h)
-            if all(not rects_overlap(rect, o, padding) for o in occupied):
-                return (rect[0], rect[1])
-    # Fallback: one more ring directly below the anchor.
-    return (ax - w / 2.0, ay + radius + max_rings * radius_growth)
+    return FreeSlotFinder(occupied, padding=padding).find(
+        anchor=anchor,
+        size=size,
+        radius=radius,
+        angle_start=angle_start,
+        angle_step=angle_step,
+        radius_growth=radius_growth,
+        max_rings=max_rings,
+        padding=padding,
+    )
+
+
+def _point_xy(pos):
+    """Extract an `(x, y)` pair from a Qt point or a plain tuple."""
+    if hasattr(pos, "x") and hasattr(pos, "y"):
+        return (float(pos.x()), float(pos.y()))
+    if isinstance(pos, (tuple, list)) and len(pos) >= 2:
+        return (float(pos[0]), float(pos[1]))
+    return (0.0, 0.0)
+
+
+def child_tree_positions(
+    root_rect,
+    children,
+    occupied=(),
+    h_gap=CHILD_H_GAP,
+    v_gap=CHILD_V_GAP,
+    clearance=CHILD_CLEARANCE,
+):
+    """Place a rooted tree of variable-size cards strictly below root_rect.
+
+    root_rect is ``(x, y, w, h)`` of the fixed source node.  children is
+    a list of nested specs ``{"id": ..., "size": (w, h), "children": [...]}``.
+    Siblings are centred under their parent with at least h_gap between
+    cards; each level starts v_gap below the tallest card in the previous
+    level, so tall content never overlaps the next row.  occupied lists
+    rectangles of existing nodes that the new subtree must keep clear of by at
+    least clearance pixels.  Returns ``{id: (x, y)}`` top-left positions.
+    """
+    if not children:
+        return {}
+    rx, ry, rw, rh = root_rect
+    root_cx = rx + rw / 2.0
+    occupied = [tuple(o) for o in occupied]
+
+    subtree_width = {}
+
+    def measure(spec):
+        own_w = float(spec["size"][0])
+        kids = spec.get("children") or []
+        if kids:
+            row = sum(measure(kid) for kid in kids) + h_gap * (len(kids) - 1)
+            width = max(own_w, row)
+        else:
+            width = own_w
+        subtree_width[spec["id"]] = width
+        return width
+
+    for spec in children:
+        measure(spec)
+
+    levels = []
+
+    def assign_x(spec, cx, depth):
+        while len(levels) <= depth:
+            levels.append([])
+        w, h = (float(spec["size"][0]), float(spec["size"][1]))
+        levels[depth].append((spec["id"], cx - w / 2.0, w, h))
+        kids = spec.get("children") or []
+        if kids:
+            row = sum(subtree_width[kid["id"]] for kid in kids) + h_gap * (
+                len(kids) - 1
+            )
+            cursor = cx - row / 2.0
+            for kid in kids:
+                kw = subtree_width[kid["id"]]
+                assign_x(kid, cursor + kw / 2.0, depth + 1)
+                cursor += kw + h_gap
+
+    row_width = sum(subtree_width[spec["id"]] for spec in children) + h_gap * (
+        len(children) - 1
+    )
+    cursor = root_cx - row_width / 2.0
+    for spec in children:
+        sw = subtree_width[spec["id"]]
+        assign_x(spec, cursor + sw / 2.0, 0)
+        cursor += sw + h_gap
+
+    positions = {}
+    prev_bottom = ry + rh
+    for level in levels:
+        y = prev_bottom + v_gap
+        # Push colliding cards down just past the existing nodes in their way.
+        for _ in range(128):
+            push = 0.0
+            for _, x, w, h in level:
+                rect = (x, y, w, h)
+                for other in occupied:
+                    if rects_overlap(rect, other, clearance):
+                        push = max(push, other[1] + other[3] + v_gap - y)
+            if push <= 0.0:
+                break
+            y += push
+        for nid, x, w, h in level:
+            positions[nid] = (x, y)
+        prev_bottom = max(y + h for _, _, _, h in level)
+    return positions
 
 
 def child_arc_positions(
@@ -597,102 +800,26 @@ def child_arc_positions(
     spacing=48.0,
     min_radius=220.0,
 ):
+    """Place count children in a downward Maltego-style row.
+
+    The old radial/arc placement is replaced by a size-aware row below the
+    parent.  The legacy parameters are accepted for callers that still pass
+    them, but spacing now honours CHILD_H_GAP and CHILD_V_GAP.
+    """
+    del radius, arc_deg, min_radius
     if count <= 0:
         return []
-    pw, ph = parent_size
-    cw, ch = child_size
-    try:
-        if hasattr(parent_pos, "x") and hasattr(parent_pos, "y"):
-            px, py = parent_pos.x() + pw / 2.0, parent_pos.y() + ph / 2.0
-        elif isinstance(parent_pos, (tuple, list)) and len(parent_pos) >= 2:
-            try:
-                if hasattr(parent_pos, "x") and hasattr(parent_pos, "y"):
-                    px, py = parent_pos.x() + pw / 2.0, parent_pos.y() + ph / 2.0
-                elif isinstance(parent_pos, (tuple, list)) and len(parent_pos) >= 2:
-                    if hasattr(parent_pos, "x") and hasattr(parent_pos, "y"):
-                        px, py = parent_pos.x() + pw / 2.0, parent_pos.y() + ph / 2.0
-                    elif isinstance(parent_pos, (tuple, list)) and len(parent_pos) >= 2:
-                        if hasattr(parent_pos, "x") and hasattr(parent_pos, "y"):
-                            px, py = (
-                                parent_pos.x() + pw / 2.0,
-                                parent_pos.y() + ph / 2.0,
-                            )
-                        elif (
-                            isinstance(parent_pos, (tuple, list))
-                            and len(parent_pos) >= 2
-                        ):
-                            if hasattr(parent_pos, "x") and hasattr(parent_pos, "y"):
-                                px, py = (
-                                    parent_pos.x() + pw / 2.0,
-                                    parent_pos.y() + ph / 2.0,
-                                )
-                            elif (
-                                isinstance(parent_pos, (tuple, list))
-                                and len(parent_pos) >= 2
-                            ):
-                                if hasattr(parent_pos, "x") and hasattr(
-                                    parent_pos, "y"
-                                ):
-                                    px, py = (
-                                        parent_pos.x() + pw / 2.0,
-                                        parent_pos.y() + ph / 2.0,
-                                    )
-                                elif (
-                                    isinstance(parent_pos, (tuple, list))
-                                    and len(parent_pos) >= 2
-                                ):
-                                    if hasattr(parent_pos, "x") and hasattr(
-                                        parent_pos, "y"
-                                    ):
-                                        px, py = (
-                                            parent_pos.x() + pw / 2.0,
-                                            parent_pos.y() + ph / 2.0,
-                                        )
-                                    elif (
-                                        isinstance(parent_pos, (tuple, list))
-                                        and len(parent_pos) >= 2
-                                    ):
-                                        px, py = 0.0, 0.0
-                                    else:
-                                        px, py = 0.0, 0.0
-                                else:
-                                    px, py = 0.0, 0.0
-                            else:
-                                px, py = 0.0, 0.0
-                        else:
-                            px, py = 0.0, 0.0
-                    else:
-                        px, py = 0.0, 0.0
-                else:
-                    px, py = 0.0, 0.0
-            except Exception:
-                px, py = 0.0, 0.0
-        else:
-            px, py = 0.0, 0.0
-    except Exception:
-        px, py = 0.0, 0.0
-    if count == 1:
-        angles = [-90.0]
-    else:
-        span = arc_deg if arc_deg is not None else min(150.0 + count * 4.0, 300.0)
-        angles = [-span / 2.0 + i * (span / (count - 1)) for i in range(count)]
-    if radius is None:
-        if count == 1:
-            radius = min_radius
-        else:
-            span = arc_deg if arc_deg is not None else min(150.0 + count * 4.0, 300.0)
-            delta = math.radians(span / (count - 1))
-            radius = max(min_radius, (cw + spacing) / (2 * math.sin(delta / 2)))
-    out = []
-    for angle in angles:
-        rad = math.radians(angle)
-        out.append(
-            (
-                px + radius * math.cos(rad) - cw / 2.0,
-                py + radius * math.sin(rad) - ch / 2.0,
-            )
-        )
-    return out
+    px, py = _point_xy(parent_pos)
+    pw, ph = (float(parent_size[0]), float(parent_size[1]))
+    cw, ch = (float(child_size[0]), float(child_size[1]))
+    specs = [{"id": index, "size": (cw, ch), "children": []} for index in range(count)]
+    positions = child_tree_positions(
+        (px, py, pw, ph),
+        specs,
+        h_gap=max(CHILD_H_GAP, float(spacing)),
+        v_gap=CHILD_V_GAP,
+    )
+    return [positions[index] for index in range(count)]
 
 
 def compute_hierarchical_layout(
@@ -704,19 +831,26 @@ def compute_hierarchical_layout(
     v_spacing: float | None = None,
     scale: float = 1.0,
 ) -> LayoutResult:
-    """Top-down tree layout (tidy-tree style).
+    """Top-down tree layout (tidy-tree style) honouring card sizes.
 
-    Parents are centred above their children and siblings get an even,
-    node-sized horizontal gap, so the tree reads top-to-bottom without the
-    uneven level packing of a plain BFS grid.
+    Parents are centred above their children and siblings keep at least
+    CHILD_H_GAP between their cards.  Each level starts below the
+    tallest card of the previous level with CHILD_V_GAP clearance, so
+    tall content cards never overlap the next row.  Returned coordinates are
+    node centres, matching compute_layout.
     """
     if not nodes:
         return LayoutResult(positions={})
 
-    if h_spacing is None:
-        h_spacing = NODE_WIDTH + 40.0
-    if v_spacing is None:
-        v_spacing = NODE_HEIGHT + 60.0
+    sizes = {
+        n["id"]: (
+            float(n.get("width", NODE_WIDTH)),
+            float(n.get("height", NODE_HEIGHT)),
+        )
+        for n in nodes
+    }
+    h_gap = CHILD_H_GAP if h_spacing is None else float(h_spacing)
+    v_gap = CHILD_V_GAP if v_spacing is None else float(v_spacing)
 
     g = nx.DiGraph()
     for n in nodes:
@@ -734,28 +868,24 @@ def compute_hierarchical_layout(
         roots = [max(g.nodes, key=lambda nid: g.out_degree(nid))]
 
     level: dict[str, int] = {}
-    column: dict[str, float] = {}
+    tree_children: dict[str, list[str]] = {nid: [] for nid in g.nodes}
+    ordered_roots: list[str] = []
     visited: set[str] = set()
-    next_col = [0.0]
 
-    def assign(nid: str, depth: int, path: frozenset[str]) -> float:
+    def assign(nid: str, depth: int, path: frozenset[str]) -> None:
         visited.add(nid)
         level[nid] = depth
-        kids = [c for c in children[nid] if c not in visited and c not in path]
-        if not kids:
-            col = next_col[0]
-            next_col[0] += 1.0
-        else:
-            child_cols = [assign(c, depth + 1, path | {nid}) for c in kids]
-            col = (min(child_cols) + max(child_cols)) / 2.0
-        column[nid] = col
-        return col
+        for kid in children[nid]:
+            if kid in visited or kid in path:
+                continue
+            tree_children[nid].append(kid)
+            assign(kid, depth + 1, path | {nid})
 
     for root in roots:
         if root in visited:
             continue
+        ordered_roots.append(root)
         assign(root, 0, frozenset())
-        next_col[0] += 1.0  # gap between disconnected components
 
     remaining = [nid for nid in g.nodes if nid not in visited]
     if remaining:
@@ -765,18 +895,66 @@ def compute_hierarchical_layout(
                 continue
             component = nx.node_connected_component(undirected, nid)
             start = max(component, key=lambda x: g.out_degree(x))
+            ordered_roots.append(start)
             assign(start, 0, frozenset())
-            next_col[0] += 1.0
 
-    cols = list(column.values())
-    centre = (min(cols) + max(cols)) / 2.0 if cols else 0.0
+    subtree_width: dict[str, float] = {}
+
+    def measure(nid: str) -> float:
+        if nid in subtree_width:
+            return subtree_width[nid]
+        kids = tree_children[nid]
+        row = (
+            sum(measure(kid) for kid in kids) + h_gap * (len(kids) - 1) if kids else 0.0
+        )
+        width = max(sizes[nid][0], row)
+        subtree_width[nid] = width
+        return width
+
+    for root in ordered_roots:
+        measure(root)
+
+    centres: dict[str, float] = {}
+    root_row = sum(subtree_width[r] for r in ordered_roots) + h_gap * (
+        len(ordered_roots) - 1
+    )
+    cursor = -root_row / 2.0
+
+    def place_x(nid: str, left: float) -> None:
+        centres[nid] = left + sizes[nid][0] / 2.0
+        kids = tree_children[nid]
+        if not kids:
+            return
+        row = sum(subtree_width[kid] for kid in kids) + h_gap * (len(kids) - 1)
+        kid_left = left + (subtree_width[nid] - row) / 2.0
+        for kid in kids:
+            place_x(kid, kid_left)
+            kid_left += subtree_width[kid] + h_gap
+
+    for root in ordered_roots:
+        place_x(root, cursor)
+        cursor += subtree_width[root] + h_gap
+
+    depth_tops: dict[int, float] = {}
+    max_depth = max(level.values(), default=0)
+    for depth in range(max_depth + 1):
+        if depth == 0:
+            top = 0.0
+        else:
+            top = (
+                max(
+                    depth_tops[depth - 1] + sizes[nid][1]
+                    for nid in level
+                    if level[nid] == depth - 1
+                )
+                + v_gap
+            )
+        depth_tops[depth] = top
 
     positions: dict[str, tuple[float, float]] = {}
-    for nid, col in column.items():
-        x = (col - centre) * h_spacing * scale
-        depth = level.get(nid, 0)
-        y = depth * v_spacing * scale
+    for nid, cx in centres.items():
+        cy = depth_tops[level[nid]] + sizes[nid][1] / 2.0
         if direction == "up":
-            y = -y
-        positions[nid] = (x, y)
+            cy = -cy
+        positions[nid] = (cx * scale, cy * scale)
     return LayoutResult(positions=positions)

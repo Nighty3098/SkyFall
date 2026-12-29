@@ -138,6 +138,33 @@ class GraphUxTest(unittest.TestCase):
         self.assertFalse(self.gw._has_nodes())
         self.assertEqual(self.gw._node_count, 0)
 
+    def test_content_preview_is_capped_and_ellipsized(self):
+        node = self._add(0, 0, "Evidence")
+        node.content = "\n".join(f"Detail line {i}" for i in range(30))
+        lines = node._content_lines_for(node.content, node._width)
+        self.assertEqual(len(lines), NodeItem._MAX_CONTENT_LINES)
+        self.assertTrue(lines[-1].endswith("\u2026"))
+        self.assertLess(node._height, 260)
+
+    def test_mid_zoom_node_paint_skips_unreadable_content(self):
+        node = self._add(0, 0, "Zoomed out")
+        node.content = "Unreadable at this zoom"
+        image = QImage(256, 256, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        painter = QPainter(image)
+        painter.scale(0.6, 0.6)
+        with patch("src.libs.graph_lib._ui_font", wraps=_ui_font) as font_factory:
+            node.paint(painter, None)
+        painter.end()
+        self.assertIn(
+            ((NodeItem._TEXT_FONT_SIZE,), {"bold": True}),
+            [(c.args, c.kwargs) for c in font_factory.call_args_list],
+        )
+        self.assertNotIn(
+            ((NodeItem._TEXT_FONT_SIZE,), {}),
+            [(c.args, c.kwargs) for c in font_factory.call_args_list],
+        )
+
     def test_zoomed_out_node_paint_skips_text_and_media(self):
         node = self._add(0, 0, "Zoomed out")
         node.content = "Unreadable at this zoom"

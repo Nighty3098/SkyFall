@@ -1025,13 +1025,17 @@ class NodeItem(QGraphicsItem):
     _ICON_TOP = 4
     _ICON_SIZE = 68
     _TEXT_GAP = 6
-    _TEXT_FONT_SIZE = 8
+    _TEXT_FONT_SIZE = 11
     _TEXT_SIDE_PADDING = 10
-    # Level-of-detail thresholds for world scale.  Below these the text is a
-    # few pixels tall, so skipping content/media avoids thousands of useless
-    # drawText/pixmap calls when zoomed out over a large graph.
-    _LOD_CONTENT_SCALE = 0.50
-    _LOD_TITLE_SCALE = 0.20
+    # Long evidence blobs are unreadable as 20+ microscopic lines and dominate
+    # paint cost on big graphs.  Show a compact preview on the card; the full
+    # content stays available in the tooltip and via zooming in.
+    _MAX_CONTENT_LINES = 6
+    # Level-of-detail thresholds for world scale.  Below these the text or icon
+    # is only a few pixels tall, so skipping it keeps panning cheap.
+    _LOD_ICON_SCALE = 0.45
+    _LOD_TITLE_SCALE = 0.45
+    _LOD_CONTENT_SCALE = 0.72
 
     def __init__(
         self, title="Node", content="", entity_type="Custom", node_id=None, parent=None
@@ -1102,6 +1106,7 @@ class NodeItem(QGraphicsItem):
                 content,
                 font_metrics,
                 width - 2 * self._TEXT_SIDE_PADDING,
+                max_lines=self._MAX_CONTENT_LINES,
             )
             self._content_lines_key = key
         return self._content_lines_cache
@@ -1113,6 +1118,7 @@ class NodeItem(QGraphicsItem):
             content,
             font_metrics,
             width - 2 * NodeItem._TEXT_SIDE_PADDING,
+            max_lines=NodeItem._MAX_CONTENT_LINES,
         )
         return NodeItem._height_for_lines(lines)
 
@@ -1135,7 +1141,7 @@ class NodeItem(QGraphicsItem):
         )
 
     @staticmethod
-    def _wrap_content_lines(content, font_metrics, width):
+    def _wrap_content_lines(content, font_metrics, width, max_lines=None):
         wrapped = []
         width = max(1, width)
 
@@ -1170,6 +1176,16 @@ class NodeItem(QGraphicsItem):
                 current = append_long_word(word)
             if current:
                 wrapped.append(current)
+        if max_lines is not None and len(wrapped) > max_lines:
+            wrapped = wrapped[:max_lines]
+            ellipsis = "\u2026"
+            last = wrapped[-1]
+            if font_metrics.horizontalAdvance(last + ellipsis) <= width:
+                wrapped[-1] = last + ellipsis
+            else:
+                wrapped[-1] = font_metrics.elidedText(
+                    last, Qt.TextElideMode.ElideRight, int(width)
+                )
         return wrapped
 
     def symbol(self):
@@ -1710,7 +1726,7 @@ class NodeItem(QGraphicsItem):
             painter.setPen(QPen(ring_color, 2 if selected else 1.5))
             painter.drawEllipse(icon_rect.adjusted(-5, -5, 5, 5))
 
-        detailed = scale >= self._LOD_CONTENT_SCALE
+        detailed = scale >= self._LOD_ICON_SCALE
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         if detailed:
             painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
@@ -1745,7 +1761,7 @@ class NodeItem(QGraphicsItem):
             ),
         )
 
-        if not detailed:
+        if scale < self._LOD_CONTENT_SCALE:
             return
 
         content = str(self.content or "").strip()
@@ -1953,6 +1969,7 @@ class EdgeItem(QGraphicsPathItem):
         self._arrow_angle = 0.0
         self._pen_key = None
         self._cached_pen = None
+        self._shape = QPainterPath()
         self.setPen(self._make_pen())
         self.setZValue(-1)
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
@@ -2030,11 +2047,12 @@ class EdgeItem(QGraphicsPathItem):
         else:
             prev_pt = path.pointAtPercent(0)
         self._arrow_angle = -QLineF(prev_pt, tgt).angle()
-
-    def shape(self):
         stroker = QPainterPathStroker()
         stroker.setWidth(24)
-        return stroker.createStroke(self.path())
+        self._shape = stroker.createStroke(path)
+
+    def shape(self):
+        return self._shape
 
     def toolTip(self):
         """Build the hover tooltip lazily instead of during every paint."""
@@ -2047,11 +2065,15 @@ class EdgeItem(QGraphicsPathItem):
         return super().toolTip()
 
     def paint(self, painter, option, widget=None):
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        scale = painter.worldTransform().m11()
+        # Antialiasing long strokes is by far the most expensive part of
+        # painting a large graph (dozens of ms per frame); below 1:1 zoom the
+        # visual difference on 2px edges is negligible.
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, scale >= 1.0)
         pen = self._make_pen()
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        if painter.worldTransform().m11() < 0.25:
+        if scale < 0.25:
             # At overview zoom a straight segment is indistinguishable from the
             # cubic curve, and skipping the arrow/label keeps panning cheap.
             painter.drawLine(self._start, self._end)
@@ -2066,12 +2088,15 @@ class EdgeItem(QGraphicsPathItem):
             arrow_size = 8.0 + pen.widthF()
             painter.setBrush(QBrush(pen.color()))
             painter.setPen(Qt.PenStyle.NoPen)
-            arrow_path = QPainterPath()
-            arrow_path.moveTo(0, 0)
-            arrow_path.lineTo(-arrow_size, -arrow_size / 2)
-            arrow_path.lineTo(-arrow_size, arrow_size / 2)
-            arrow_path.closeSubpath()
-            painter.drawPath(arrow_path)
+            painter.drawPolygon(
+                QPolygonF(
+                    [
+                        QPointF(0, 0),
+                        QPointF(-arrow_size, -arrow_size / 2),
+                        QPointF(-arrow_size, arrow_size / 2),
+                    ]
+                )
+            )
             painter.restore()
 
         # Edge labels are opt-in: a user label is always shown, the automatic

@@ -1,6 +1,7 @@
 import math
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 import networkx as nx
 
@@ -560,6 +561,109 @@ def graph_centroid(occupied):
     return (cx, cy)
 
 
+@lru_cache(maxsize=8)
+def _ring_angles(angle_start, angle_step):
+    steps = max(1, int(round(360.0 / angle_step)))
+    return tuple(math.radians(angle_start + i * angle_step) for i in range(steps))
+
+
+class FreeSlotFinder:
+    """Incrementally track occupied cards in a spatial hash for placement.
+
+    On large graphs rebuilding an overlap list for every new node is quadratic;
+    keeping the hash alive across a batch of adds keeps placement near linear.
+    """
+
+    def __init__(self, occupied=(), padding=36.0, cell=256.0):
+        self._padding = float(padding)
+        self._cell = max(float(cell), self._padding)
+        self._rects: list[tuple[float, float, float, float]] = []
+        self._grid: dict[tuple[int, int], list[int]] = {}
+        self._center_sum = [0.0, 0.0]
+        for rect in occupied:
+            self.add(rect)
+
+    def centroid(self):
+        """Centre of mass in O(1) via the running sum of card centres."""
+        count = len(self._rects)
+        if not count:
+            return (0.0, 0.0)
+        return (self._center_sum[0] / count, self._center_sum[1] / count)
+
+    def add(self, rect):
+        idx = len(self._rects)
+        self._rects.append(rect)
+        ox, oy, ow, oh = rect
+        self._center_sum[0] += ox + ow / 2.0
+        self._center_sum[1] += oy + oh / 2.0
+        pad, cell = self._padding, self._cell
+        for gx in range(math.floor(ox / cell), math.floor((ox + ow + pad) / cell) + 1):
+            for gy in range(
+                math.floor(oy / cell), math.floor((oy + oh + pad) / cell) + 1
+            ):
+                self._grid.setdefault((gx, gy), []).append(idx)
+
+    def is_free(self, x, y, w, h, padding=None):
+        pad = self._padding if padding is None else float(padding)
+        x_start, y_start = x, y
+        x_end, y_end = x + w + pad, y + h + pad
+        if not self._grid or pad > self._padding:
+            for ox, oy, ow, oh in self._rects:
+                if not (
+                    x_end <= ox
+                    or ox + ow + pad <= x_start
+                    or y_end <= oy
+                    or oy + oh + pad <= y_start
+                ):
+                    return False
+            return True
+        cell = self._cell
+        seen = set()
+        for gx in range(math.floor(x_start / cell), math.floor(x_end / cell) + 1):
+            for gy in range(math.floor(y_start / cell), math.floor(y_end / cell) + 1):
+                for idx in self._grid.get((gx, gy), ()):
+                    if idx in seen:
+                        continue
+                    seen.add(idx)
+                    ox, oy, ow, oh = self._rects[idx]
+                    if not (
+                        x_end <= ox
+                        or ox + ow + pad <= x_start
+                        or y_end <= oy
+                        or oy + oh + pad <= y_start
+                    ):
+                        return False
+        return True
+
+    def find(
+        self,
+        anchor=(0.0, 0.0),
+        size=(NODE_WIDTH, NODE_HEIGHT),
+        radius=240.0,
+        angle_start=-90.0,
+        angle_step=30.0,
+        radius_growth=130.0,
+        max_rings=16,
+        padding=None,
+    ):
+        """Return the first free top-left slot on expanding rings."""
+        w, h = float(size[0]), float(size[1])
+        ax, ay = float(anchor[0]), float(anchor[1])
+        half_w, half_h = w / 2.0, h / 2.0
+        pad = self._padding if padding is None else float(padding)
+        base_angles = _ring_angles(angle_start, angle_step)
+        for ring in range(max_rings):
+            r = radius + ring * radius_growth
+            phase = math.radians(ring * angle_step / 2.0)
+            for base_angle in base_angles:
+                angle = base_angle + phase
+                x = ax + r * math.cos(angle) - half_w
+                y = ay + r * math.sin(angle) - half_h
+                if self.is_free(x, y, w, h, padding=pad):
+                    return (x, y)
+        return (ax - half_w, ay + radius + max_rings * radius_growth)
+
+
 def find_free_slot(
     occupied,
     anchor=(0.0, 0.0),
@@ -577,21 +681,16 @@ def find_free_slot(
     search walks expanding rings of angles around it, returning the first
     top-left position whose rectangle clears every entry in ``occupied``.
     """
-    w, h = size
-    ax, ay = anchor
-    for ring in range(max_rings):
-        r = radius + ring * radius_growth
-        steps = max(1, int(round(360.0 / angle_step)))
-        phase = angle_start + ring * angle_step / 2.0
-        for i in range(steps):
-            angle = math.radians(phase + i * angle_step)
-            cx = ax + r * math.cos(angle)
-            cy = ay + r * math.sin(angle)
-            rect = (cx - w / 2.0, cy - h / 2.0, w, h)
-            if all(not rects_overlap(rect, o, padding) for o in occupied):
-                return (rect[0], rect[1])
-    # Fallback: one more ring directly below the anchor.
-    return (ax - w / 2.0, ay + radius + max_rings * radius_growth)
+    return FreeSlotFinder(occupied, padding=padding).find(
+        anchor=anchor,
+        size=size,
+        radius=radius,
+        angle_start=angle_start,
+        angle_step=angle_step,
+        radius_growth=radius_growth,
+        max_rings=max_rings,
+        padding=padding,
+    )
 
 
 def _point_xy(pos):

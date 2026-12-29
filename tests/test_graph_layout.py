@@ -13,6 +13,7 @@ from src.modules.graph_layout import (
     CHILD_V_GAP,
     NODE_HEIGHT,
     NODE_WIDTH,
+    FreeSlotFinder,
     child_arc_positions,
     child_tree_positions,
     compute_hierarchical_layout,
@@ -49,6 +50,42 @@ class FindFreeSlotTest(unittest.TestCase):
             occupied.append(rect)
             positions.append(rect)
         self.assertEqual(len({(round(x), round(y)) for x, y, _, _ in positions}), 10)
+
+
+class FreeSlotFinderTest(unittest.TestCase):
+    def test_incremental_finder_matches_brute_force_rings(self):
+        import math
+
+        anchor = (0.0, 0.0)
+        size = (NODE_WIDTH, 180.0)
+        pad = CHILD_CLEARANCE
+        occupied = []
+        finder = FreeSlotFinder(padding=pad)
+        base_angles = [math.radians(-90 + i * 30) for i in range(12)]
+
+        def reference():
+            for ring in range(16):
+                r = 260.0 + ring * 130.0
+                phase = math.radians(ring * 15.0)
+                for base in base_angles:
+                    angle = base + phase
+                    x = anchor[0] + r * math.cos(angle) - size[0] / 2
+                    y = anchor[1] + r * math.sin(angle) - size[1] / 2
+                    candidate = (x, y, size[0], size[1])
+                    if all(
+                        not rects_overlap(candidate, other, padding=pad)
+                        for other in occupied
+                    ):
+                        return (x, y)
+            return (anchor[0] - size[0] / 2, anchor[1] + 260.0 + 16 * 130.0)
+
+        for _ in range(80):
+            expected = reference()
+            actual = finder.find(anchor=anchor, size=size, radius=260.0)
+            self.assertEqual(actual, expected)
+            rect = (*actual, *size)
+            occupied.append(rect)
+            finder.add(rect)
 
 
 class ChildArcTest(unittest.TestCase):

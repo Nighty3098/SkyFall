@@ -7,6 +7,7 @@ import re
 import sys
 import urllib.parse
 import uuid
+from functools import lru_cache
 from pathlib import Path
 
 import networkx as nx
@@ -72,6 +73,7 @@ from src.modules.entity_resolution import (
     find_duplicate_groups_from_graph,
     merge_record_group,
 )
+from src.ui.theme import current_theme
 
 ENTITY_TYPES = [
     ("Person", "#4ecdc4", "\U0001f464"),
@@ -261,11 +263,17 @@ ENTITY_DESCRIPTIONS = {
 }
 
 
+@lru_cache(maxsize=64)
 def _ui_font(size: int, bold: bool = False) -> QFont:
     font = QFont(UI_FONT_FAMILY, size)
     font.setStyleHint(QFont.StyleHint.Monospace)
     font.setWeight(QFont.Weight.Bold if bold else QFont.Weight.Normal)
     return font
+
+
+@lru_cache(maxsize=64)
+def _font_metrics(size: int, bold: bool = False) -> QFontMetrics:
+    return QFontMetrics(_ui_font(size, bold))
 
 
 _ENTITY_ALIASES = {
@@ -569,13 +577,11 @@ def _circle_edge_anchors(source_center, target_center, source_radius, target_rad
     return source_point, target_point, QPointF(ux, uy), QPointF(-ux, -uy)
 
 
-def _theme_colors(dark=None):
-    from src.ui.theme import current_theme, get_palette
+@lru_cache(maxsize=4)
+def _palette_colors(theme: str) -> dict[str, QColor]:
+    from src.ui.theme import get_palette
 
-    if dark is None:
-        palette = get_palette(current_theme())
-    else:
-        palette = get_palette("dark" if dark else "light")
+    palette = get_palette(theme)
     return {
         "card_bg": QColor(palette["surface"]),
         "card_border": QColor(palette["border"]),
@@ -586,26 +592,12 @@ def _theme_colors(dark=None):
     }
 
 
-MAX_BACKGROUND_DOTS = 5000
-
-
-def _background_grid_spacing(rect: QRectF) -> float:
-    """Choose grid spacing so zoomed-out views paint a bounded number of dots."""
-    width = max(0.0, rect.width())
-    height = max(0.0, rect.height())
-    grid = 40.0
-
-    def estimate_count(spacing):
-        cols = math.ceil(width / spacing) + 1
-        rows = math.ceil(height / spacing) + 1
-        return cols * rows
-
-    count = estimate_count(grid)
-    if count > MAX_BACKGROUND_DOTS:
-        grid *= math.sqrt(count / MAX_BACKGROUND_DOTS)
-        while estimate_count(grid) > MAX_BACKGROUND_DOTS:
-            grid *= 1.01
-    return grid
+def _theme_colors(dark=None):
+    if dark is None:
+        theme = current_theme()
+    else:
+        theme = "dark" if dark else "light"
+    return _palette_colors(theme)
 
 
 def _contrast_color(bg: QColor) -> QColor:
@@ -1036,6 +1028,11 @@ class NodeItem(QGraphicsItem):
     _TEXT_GAP = 6
     _TEXT_FONT_SIZE = 8
     _TEXT_SIDE_PADDING = 10
+    # Level-of-detail thresholds for world scale.  Below these the text is a
+    # few pixels tall, so skipping content/media avoids thousands of useless
+    # drawText/pixmap calls when zoomed out over a large graph.
+    _LOD_CONTENT_SCALE = 0.50
+    _LOD_TITLE_SCALE = 0.20
 
     def __init__(
         self, title="Node", content="", entity_type="Custom", node_id=None, parent=None
@@ -1054,6 +1051,7 @@ class NodeItem(QGraphicsItem):
         self._map_zoom = MAP_ZOOM
         self._width = 160
         self._height = 120
+        self._bounding_rect = QRectF(-8, -8, self._width + 16, self._height + 16)
         self._content_lines_key = None
         self._content_lines_cache = []
         self._media_evidence_key = None
@@ -1089,6 +1087,7 @@ class NodeItem(QGraphicsItem):
         new_height = self._height_for_lines(new_lines)
         if hasattr(self, "_content") and new_height != self._height:
             self.prepareGeometryChange()
+            self._bounding_rect = QRectF(-8, -8, self._width + 16, new_height + 16)
         self._content = content
         self._height = new_height
         if hasattr(self, "_edges"):
@@ -1099,7 +1098,7 @@ class NodeItem(QGraphicsItem):
     def _content_lines_for(self, content, width):
         key = (content, width)
         if key != self._content_lines_key:
-            font_metrics = QFontMetrics(_ui_font(self._TEXT_FONT_SIZE))
+            font_metrics = _font_metrics(self._TEXT_FONT_SIZE)
             self._content_lines_cache = self._wrap_content_lines(
                 content,
                 font_metrics,
@@ -1110,7 +1109,7 @@ class NodeItem(QGraphicsItem):
 
     @staticmethod
     def _height_for_content(content, width=160):
-        font_metrics = QFontMetrics(_ui_font(NodeItem._TEXT_FONT_SIZE))
+        font_metrics = _font_metrics(NodeItem._TEXT_FONT_SIZE)
         lines = NodeItem._wrap_content_lines(
             content,
             font_metrics,
@@ -1122,10 +1121,8 @@ class NodeItem(QGraphicsItem):
     def _height_for_lines(lines):
         if not lines:
             return 120
-        font_metrics = QFontMetrics(_ui_font(NodeItem._TEXT_FONT_SIZE))
-        title_height = QFontMetrics(
-            _ui_font(NodeItem._TEXT_FONT_SIZE, bold=True)
-        ).height()
+        font_metrics = _font_metrics(NodeItem._TEXT_FONT_SIZE)
+        title_height = _font_metrics(NodeItem._TEXT_FONT_SIZE, bold=True).height()
         content_top = (
             NodeItem._ICON_TOP
             + NodeItem._ICON_SIZE
@@ -1681,13 +1678,25 @@ class NodeItem(QGraphicsItem):
             painter.drawText(icon_rect, Qt.AlignmentFlag.AlignCenter, self.symbol())
 
     def boundingRect(self):
-        m = 8
-        return QRectF(-m, -m, self._width + 2 * m, self._get_height() + 2 * m)
+        return self._bounding_rect
+
+    def toolTip(self):
+        """Build the hover tooltip lazily instead of during every paint."""
+        content = str(self.content or "").strip()
+        signature = (self.title, self.entity_type, content)
+        if signature != self._tooltip_signature:
+            tooltip = f"{self.title or self.entity_type}\n{self.entity_type}"
+            if content:
+                tooltip += f"\n\n{content}"
+            tooltip += (
+                "\n\nShift+drag from this icon to another icon to create a connection"
+            )
+            self.setToolTip(tooltip)
+            self._tooltip_signature = signature
+        return super().toolTip()
 
     def paint(self, painter, option, widget=None):
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        scale = painter.worldTransform().m11()
         c = _theme_colors()
         type_color = QColor(
             self.color or ENTITY_COLORS.get(self.entity_type, "#636e72")
@@ -1697,16 +1706,30 @@ class NodeItem(QGraphicsItem):
         icon_rect = self._icon_rect()
         ring_color = QColor("#f0a52b") if selected else type_color
         if selected or hovered:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(ring_color, 2 if selected else 1.5))
             painter.drawEllipse(icon_rect.adjusted(-5, -5, 5, 5))
 
-        images = self._media_evidence()
-        self._paint_node_icon(painter, icon_rect, images)
+        detailed = scale >= self._LOD_CONTENT_SCALE
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if detailed:
+            painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            images = self._media_evidence()
+            self._paint_node_icon(painter, icon_rect, images)
+        else:
+            painter.setBrush(QBrush(c["card_bg"]))
+            painter.setPen(QPen(type_color, 2.5))
+            painter.drawEllipse(icon_rect.adjusted(1.5, 1.5, -1.5, -1.5))
 
+        if scale < self._LOD_TITLE_SCALE:
+            return
+
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         painter.setPen(QPen(c["card_title"]))
         painter.setFont(_ui_font(self._TEXT_FONT_SIZE, bold=True))
-        title_fm = painter.fontMetrics()
+        title_fm = _font_metrics(self._TEXT_FONT_SIZE, bold=True)
         title_rect = QRectF(
             4,
             icon_rect.bottom() + self._TEXT_GAP,
@@ -1723,10 +1746,13 @@ class NodeItem(QGraphicsItem):
             ),
         )
 
+        if not detailed:
+            return
+
         content = str(self.content or "").strip()
         if content:
             painter.setFont(_ui_font(self._TEXT_FONT_SIZE))
-            content_fm = painter.fontMetrics()
+            content_fm = _font_metrics(self._TEXT_FONT_SIZE)
             painter.setPen(QPen(c["card_title"]))
             line_height = content_fm.height()
             lines = self._content_lines_for(self.content, self._width)
@@ -1743,17 +1769,6 @@ class NodeItem(QGraphicsItem):
                     Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter,
                     line,
                 )
-
-        signature = (self.title, self.entity_type, self.content)
-        if signature != self._tooltip_signature:
-            tooltip = f"{self.title or self.entity_type}\n{self.entity_type}"
-            if content:
-                tooltip += f"\n\n{content}"
-            tooltip += (
-                "\n\nShift+drag from this icon to another icon to create a connection"
-            )
-            self.setToolTip(tooltip)
-            self._tooltip_signature = signature
 
     @staticmethod
     def _draw_wrapped(painter, text, rect):
@@ -1933,6 +1948,12 @@ class EdgeItem(QGraphicsPathItem):
         self.style = style if style in EDGE_STYLES else "normal"
         self._hovered = False
         self._node_highlights = set()
+        self._start = QPointF()
+        self._end = QPointF()
+        self._path_length = 0.0
+        self._arrow_angle = 0.0
+        self._pen_key = None
+        self._cached_pen = None
         self.setPen(self._make_pen())
         self.setZValue(-1)
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
@@ -1940,8 +1961,7 @@ class EdgeItem(QGraphicsPathItem):
         self.adjust()
 
     def _make_pen(self):
-        spec = EDGE_STYLES.get(self.style, EDGE_STYLES["normal"])
-        color = QColor(_theme_colors()["edge_color"])
+        colors = _theme_colors()
         # A clicked (selected) endpoint keeps its connections highlighted after
         # the pointer leaves, until the node is deselected.
         node_exposed = (
@@ -1949,11 +1969,15 @@ class EdgeItem(QGraphicsPathItem):
             or self.source.isSelected()
             or self.target.isSelected()
         )
-        highlighted = self.isSelected() or self._hovered or node_exposed
-        if highlighted:
-            color = QColor(_theme_colors()["card_title"])
+        selected_or_hovered = self.isSelected() or self._hovered
+        highlighted = selected_or_hovered or node_exposed
+        key = (self.style, highlighted, node_exposed, id(colors))
+        if key == self._pen_key and self._cached_pen is not None:
+            return self._cached_pen
+        spec = EDGE_STYLES.get(self.style, EDGE_STYLES["normal"])
+        color = colors["card_title"] if highlighted else colors["edge_color"]
         width = {"normal": 2, "dashed": 2, "bold": 4}.get(self.style, 2)
-        if node_exposed and not (self.isSelected() or self._hovered):
+        if node_exposed and not selected_or_hovered:
             width += 1
         pen = QPen(
             color,
@@ -1964,6 +1988,8 @@ class EdgeItem(QGraphicsPathItem):
         )
         if self.style == "dashed":
             pen.setDashPattern([6, 4])
+        self._pen_key = key
+        self._cached_pen = pen
         return pen
 
     def set_node_highlight(self, node_key, highlighted):
@@ -1997,42 +2023,47 @@ class EdgeItem(QGraphicsPathItem):
         )
         path = build_edge_path(src, tgt, source_direction, target_direction)
         self.setPath(path)
+        self._start = src
+        self._end = tgt
+        self._path_length = path.length()
+        if self._path_length > 10:
+            prev_pt = path.pointAtPercent(1.0 - 10 / self._path_length)
+        else:
+            prev_pt = path.pointAtPercent(0)
+        self._arrow_angle = -QLineF(prev_pt, tgt).angle()
 
     def shape(self):
         stroker = QPainterPathStroker()
         stroker.setWidth(24)
         return stroker.createStroke(self.path())
 
-    def paint(self, painter, option, widget=None):
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        c = _theme_colors()
-        pen = self._make_pen()
-        painter.setPen(pen)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawPath(self.path())
-
+    def toolTip(self):
+        """Build the hover tooltip lazily instead of during every paint."""
         relation = self.relationship_type or "associated_with"
         tip = f"{self.source.title} \u2192 {self.target.title}\n{relation}"
         if self.label:
             tip += f"\n{self.label}"
-        if self.toolTip() != tip:
+        if super().toolTip() != tip:
             self.setToolTip(tip)
+        return super().toolTip()
 
-        if self.path().elementCount() > 0:
-            last_pt = self.path().currentPosition()
-            path_length = self.path().length()
-            if path_length > 10:
-                percent = 1.0 - 10 / path_length
-                prev_pt = self.path().pointAtPercent(percent)
-            else:
-                prev_pt = self.path().pointAtPercent(0)
+    def paint(self, painter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = self._make_pen()
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if painter.worldTransform().m11() < 0.25:
+            # At overview zoom a straight segment is indistinguishable from the
+            # cubic curve, and skipping the arrow/label keeps panning cheap.
+            painter.drawLine(self._start, self._end)
+            return
+        path = self.path()
+        painter.drawPath(path)
 
-            line = QLineF(prev_pt, last_pt)
-            angle = -line.angle()
-
+        if self._path_length > 0:
             painter.save()
-            painter.translate(last_pt)
-            painter.rotate(angle)
+            painter.translate(self._end)
+            painter.rotate(self._arrow_angle)
             arrow_size = 8.0 + pen.widthF()
             painter.setBrush(QBrush(pen.color()))
             painter.setPen(Qt.PenStyle.NoPen)
@@ -2050,29 +2081,30 @@ class EdgeItem(QGraphicsPathItem):
         user_label = self.label
         display = user_label or self.relationship_type
         if display and (user_label or self.isSelected() or self._hovered):
-            path_length = self.path().length()
-            if path_length > 40:
-                mid = self.path().pointAtPercent(0.5)
+            if self._path_length > 40:
+                mid = path.pointAtPercent(0.5)
                 painter.save()
+                painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
                 painter.setFont(_ui_font(7))
-                fm = painter.fontMetrics()
+                fm = _font_metrics(7)
                 text_w = fm.horizontalAdvance(display) + 12
                 text_h = fm.height() + 6
                 bg = QRectF(mid.x() - text_w / 2, mid.y() - text_h / 2, text_w, text_h)
+                c = _theme_colors()
                 chip_bg = QColor(c["card_bg"])
                 chip_bg.setAlpha(235)
                 painter.setBrush(QBrush(chip_bg))
-                painter.setPen(QPen(QColor(c["card_border"]), 1))
+                painter.setPen(QPen(c["card_border"], 1))
                 painter.drawRoundedRect(bg, 6, 6)
                 painter.setPen(QPen(c["card_title"]))
                 painter.drawText(bg, Qt.AlignmentFlag.AlignCenter, display)
                 if user_label and self.relationship_type:
                     painter.setFont(_ui_font(6))
-                    rfm = painter.fontMetrics()
+                    rfm = _font_metrics(6)
                     rw = rfm.horizontalAdvance(self.relationship_type) + 8
                     rh = rfm.height() + 3
                     rbg = QRectF(mid.x() - rw / 2, bg.bottom() + 2, rw, rh)
-                    painter.setPen(QPen(QColor(c["card_content"])))
+                    painter.setPen(QPen(c["card_content"]))
                     painter.drawText(
                         rbg,
                         Qt.AlignmentFlag.AlignCenter,
@@ -2714,6 +2746,7 @@ class GraphWidget(QGraphicsView):
             QGraphicsView.ViewportUpdateMode.BoundingRectViewportUpdate
         )
 
+        self._node_count = 0
         self._scene = QGraphicsScene(self)
         self._scene.setSceneRect(-5000, -5000, 10000, 10000)
         self.setScene(self._scene)
@@ -2759,42 +2792,17 @@ class GraphWidget(QGraphicsView):
         self._resolution_config = DEFAULT_CONFIG
 
     def _has_nodes(self) -> bool:
-        return any(isinstance(i, NodeItem) for i in self._scene.items())
+        return self._node_count > 0
 
     def drawBackground(self, painter, rect):
+        # No grid dots: on large graphs painting thousands of points per frame
+        # dominated the render cost without adding useful information.
         super().drawBackground(painter, rect)
-        from src.ui.theme import current_theme, get_palette
-
-        palette = get_palette(current_theme())
-
-        bg = QColor(palette["graph_bg"])
-        bg.setAlpha(0)
-        painter.fillRect(rect, bg)
-
-        dot = QColor(palette["border"])
-        dot.setAlpha(90)
-        grid = _background_grid_spacing(rect)
-        left = rect.left() - (rect.left() % grid)
-        top = rect.top() - (rect.top() % grid)
-        points: list[QPointF] = []
-        y = top
-        while y < rect.bottom():
-            x = left
-            while x < rect.right():
-                points.append(QPointF(x, y))
-                x += grid
-            y += grid
-        if points:
-            pen = QPen(dot, 2.0)
-            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-            painter.setPen(pen)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawPoints(QPolygonF(points))
 
     def drawForeground(self, painter, rect):
         super().drawForeground(painter, rect)
         if not self._has_nodes():
-            from src.ui.theme import current_theme, get_palette
+            from src.ui.theme import get_palette
 
             muted = QColor(get_palette(current_theme())["text_muted"])
             center = self.mapToScene(self.viewport().rect().center())
@@ -2822,7 +2830,7 @@ class GraphWidget(QGraphicsView):
     def _paint_status_overlay(self, painter):
         if not self._status_text:
             return
-        from src.ui.theme import current_theme, get_palette
+        from src.ui.theme import get_palette
 
         pal = get_palette(current_theme())
         painter.save()
@@ -3969,6 +3977,7 @@ class GraphWidget(QGraphicsView):
         node = NodeItem(title="New node", entity_type=entity_type)
         node.setPos(scene_pos)
         self._scene.addItem(node)
+        self._node_count += 1
         self.nodeAdded.emit(node)
         self._update_summary()
         self._emit_graph_changed("node_added")
@@ -4003,6 +4012,7 @@ class GraphWidget(QGraphicsView):
         for edge in list(node._connected_edges()):
             self._remove_edge_now(edge)
         self._scene.removeItem(node)
+        self._node_count = max(0, self._node_count - 1)
         self._update_summary()
         self._emit_graph_changed("node_removed")
 
@@ -4026,6 +4036,7 @@ class GraphWidget(QGraphicsView):
         self._filter_text = ""
         self._filter_type = ""
         self._scene.clear()
+        self._node_count = 0
         self._update_summary()
         self._emit_graph_changed("graph_cleared")
 
@@ -4711,6 +4722,7 @@ class GraphWidget(QGraphicsView):
 
     def from_dict(self, data):
         self._scene.clear()
+        self._node_count = 0
         self._filter_text = ""
         self._filter_type = ""
         self._path_source = None
@@ -4735,8 +4747,10 @@ class GraphWidget(QGraphicsView):
                 int(n.get("height", 120)),
                 node._height_for_content(node.content, node._width),
             )
+            node._bounding_rect = QRectF(-8, -8, node._width + 16, node._height + 16)
             node.setPos(n.get("x", 0), n.get("y", 0))
             self._scene.addItem(node)
+            self._node_count += 1
             node_map[nid] = node
         for e in data.get("edges", []):
             src = node_map.get(str(e.get("source", "")))

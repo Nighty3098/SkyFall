@@ -27,11 +27,10 @@ from src.controllers.graph_transform_controller import (  # noqa: E402
     TransformResult,
 )
 from src.libs.graph_lib import (  # noqa: E402
-    MAX_BACKGROUND_DOTS,
     EdgeItem,
     GraphWidget,
     NodeItem,
-    _background_grid_spacing,
+    _theme_colors,
     _ui_font,
 )
 from src.modules.graph_layout import (  # noqa: E402
@@ -39,6 +38,7 @@ from src.modules.graph_layout import (  # noqa: E402
     CHILD_V_GAP,
     rects_overlap,
 )
+from src.ui.theme import apply_theme  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
 
@@ -54,15 +54,21 @@ class GraphUxTest(unittest.TestCase):
 
         self.assertAlmostEqual(screen_height, GraphWidget.DEFAULT_LABEL_HEIGHT_PX)
 
-    def test_zoomed_out_background_dot_count_is_capped(self):
-        rect = QRectF(-16000, -9000, 32000, 18000)
-        spacing = _background_grid_spacing(rect)
-        estimated_dots = (math.ceil(rect.width() / spacing) + 1) * (
-            math.ceil(rect.height() / spacing) + 1
-        )
+    def test_background_has_no_grid_dots(self):
+        rect = QRectF(self.gw.mapToScene(self.gw.viewport().rect()).boundingRect())
+        image = QImage(320, 240, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        painter = QPainter(image)
+        self.gw.drawBackground(painter, rect)
+        painter.end()
 
-        self.assertLessEqual(estimated_dots, MAX_BACKGROUND_DOTS)
-        self.assertEqual(_background_grid_spacing(QRectF(0, 0, 640, 480)), 40.0)
+        self.assertFalse(
+            any(
+                image.pixelColor(x, y).alpha()
+                for x in range(image.width())
+                for y in range(image.height())
+            )
+        )
 
     def test_graph_uses_partial_viewport_updates(self):
         self.assertEqual(
@@ -87,6 +93,49 @@ class GraphUxTest(unittest.TestCase):
                 for y in range(image.height())
             )
         )
+
+    def test_node_tooltip_is_available_without_painting(self):
+        node = self._add(0, 0, "Alice")
+        node.content = "Secret detail"
+        self.assertIn("Secret detail", node.toolTip())
+
+    def test_theme_colors_are_cached_and_follow_theme_changes(self):
+        dark = _theme_colors()
+        self.assertIs(dark, _theme_colors())
+        try:
+            apply_theme("light", font_size=10, app=_app)
+            light = _theme_colors()
+            self.assertIsNot(light, dark)
+            self.assertNotEqual(light["card_bg"].name(), dark["card_bg"].name())
+        finally:
+            apply_theme("dark", font_size=10, app=_app)
+        self.assertIs(_theme_colors(), dark)
+
+    def test_node_count_tracks_graph_changes(self):
+        self.assertFalse(self.gw._has_nodes())
+        a = self._add(0, 0)
+        self._add(200, 0)
+        self.assertTrue(self.gw._has_nodes())
+        self.assertEqual(self.gw._node_count, 2)
+        self.gw.remove_node(a)
+        self.assertEqual(self.gw._node_count, 1)
+        self.gw.from_dict(self.gw.to_dict())
+        self.assertEqual(self.gw._node_count, 1)
+        self.gw.clear_graph()
+        self.assertFalse(self.gw._has_nodes())
+        self.assertEqual(self.gw._node_count, 0)
+
+    def test_zoomed_out_node_paint_skips_text_and_media(self):
+        node = self._add(0, 0, "Zoomed out")
+        node.content = "Unreadable at this zoom"
+        image = QImage(256, 256, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        painter = QPainter(image)
+        painter.scale(0.1, 0.1)
+        with patch("src.libs.graph_lib._ui_font") as font_factory:
+            node.paint(painter, None)
+        painter.end()
+        font_factory.assert_not_called()
 
     def _nodes(self):
         return [i for i in self.gw._scene.items() if isinstance(i, NodeItem)]

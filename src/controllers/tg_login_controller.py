@@ -30,9 +30,7 @@ def _read_login_field(ui, widget_name: str, settings, setting_name: str):
 
 def sync_login_context(ui, tg_osint, proxy=None, settings=None) -> str:
     """Sync current API credentials, phone and proxy into the login engine."""
-    api_id, has_api_id = _read_login_field(
-        ui, "tgApiKeyEdit", settings, "tg_api_key"
-    )
+    api_id, has_api_id = _read_login_field(ui, "tgApiKeyEdit", settings, "tg_api_key")
     api_hash, has_api_hash = _read_login_field(
         ui, "telegramApiHashEdit", settings, "telegram_api_hash"
     )

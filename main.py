@@ -580,9 +580,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "tgDownloader"):
             self.tgDownloader.api_id = settings.tg_api_key
             self.tgDownloader.api_hash = settings.telegram_api_hash
-            proxy_text = (
-                proxy_text_for(self.proxy) if hasattr(self, "proxy") else ""
-            )
+            proxy_text = proxy_text_for(self.proxy) if hasattr(self, "proxy") else ""
             downloader_use_proxy = bool(
                 proxy_text
                 and (

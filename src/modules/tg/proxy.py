@@ -161,7 +161,7 @@ def parse_proxies_text(text: str) -> list[tuple]:
             close = value.find("]")
             if close > 0:
                 host = value[1:close]
-                rest = value[close + 1:].strip()
+                rest = value[close + 1 :].strip()
                 if rest.startswith(":"):
                     try:
                         return host, int(rest[1:].strip())
@@ -189,9 +189,7 @@ def parse_proxies_text(text: str) -> list[tuple]:
         if "t.me/proxy" in line or "tg://proxy" in line:
             try:
                 parsed = urlparse(
-                    line
-                    if "://" in line
-                    else "tg://proxy?" + line.split("?", 1)[-1]
+                    line if "://" in line else "tg://proxy?" + line.split("?", 1)[-1]
                 )
                 params = parse_qs(parsed.query)
                 server = params.get("server", [""])[0]

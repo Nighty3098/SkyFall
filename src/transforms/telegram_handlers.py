@@ -234,17 +234,11 @@ async def _linked_group(value, modules):
         )
         linked_id = getattr(full.full_chat, "linked_chat_id", None)
         if not linked_id:
-            return TransformResult(
-                content="No linked group found for this channel"
-            )
-        group = await _call_maybe_async(
-            client.get_entity, PeerChannel(linked_id)
-        )
+            return TransformResult(content="No linked group found for this channel")
+        group = await _call_maybe_async(client.get_entity, PeerChannel(linked_id))
         username = _entity_username(group)
         link = f"https://t.me/{username}" if username else None
-        evidence = await _avatar_evidence(
-            client, group, [link] if link else []
-        )
+        evidence = await _avatar_evidence(client, group, [link] if link else [])
         return TransformResult(
             children=[
                 _child(
@@ -283,9 +277,7 @@ async def _similar_channels(value, modules):
                 item, "members_count", None
             )
             async with sem:
-                evidence = await _avatar_evidence(
-                    client, item, [link] if link else []
-                )
+                evidence = await _avatar_evidence(client, item, [link] if link else [])
             return _child(
                 _display_name(item),
                 "Telegram Channel",
@@ -317,9 +309,7 @@ async def _authors(value, modules):
         clean_id = _normalize_target(value)
         found: list[str] = []
         seen: set[str] = set()
-        async for message in client.iter_messages(
-            channel, limit=_scan_limit(modules)
-        ):
+        async for message in client.iter_messages(channel, limit=_scan_limit(modules)):
             if _is_forwarded_from_another_chat(message, channel, clean_id):
                 continue
             signature = (getattr(message, "post_author", None) or "").strip()
@@ -432,18 +422,18 @@ def _forward_peer(message):
     if isinstance(peer, PeerChannel):
         if isinstance(chat, TLChat) or (
             not getattr(chat, "broadcast", False)
-            and (
-                getattr(chat, "megagroup", False)
-                or getattr(chat, "gigagroup", False)
-            )
+            and (getattr(chat, "megagroup", False) or getattr(chat, "gigagroup", False))
         ):
             return peer, "Telegram Group"
         return peer, "Telegram Channel"
     if peer is not None and not isinstance(peer, int):
         return peer, "Telegram Channel"
-    if isinstance(chat, TLChat) or hasattr(chat, "participants_count") and not getattr(
-        chat, "broadcast", False
-    ) and not getattr(chat, "username", None):
+    if (
+        isinstance(chat, TLChat)
+        or hasattr(chat, "participants_count")
+        and not getattr(chat, "broadcast", False)
+        and not getattr(chat, "username", None)
+    ):
         return (
             PeerChat(abs(int(getattr(chat, "id", channel_id) or channel_id))),
             "Telegram Group",
@@ -492,9 +482,7 @@ async def _forward_sources(value, modules):
         client = await _connect(modules)
         channel = await _resolve(client, value)
         found = {}
-        async for message in client.iter_messages(
-            channel, limit=_scan_limit(modules)
-        ):
+        async for message in client.iter_messages(channel, limit=_scan_limit(modules)):
             peer, entity_type = _forward_peer(message)
             if peer is None:
                 continue
@@ -521,9 +509,7 @@ async def _forward_sources(value, modules):
                 continue
             username = _entity_username(entity)
             link = _entity_link(entity)
-            evidence = await _avatar_evidence(
-                client, entity, [link] if link else []
-            )
+            evidence = await _avatar_evidence(client, entity, [link] if link else [])
             found[key] = _child(
                 _display_name(entity),
                 entity_type,
@@ -595,14 +581,10 @@ async def _forwarded_channels(value, modules):
         clean_id = _normalize_target(value)
         entries = []
         seen_ids = set()
-        async for message in client.iter_messages(
-            channel, limit=_scan_limit(modules)
-        ):
+        async for message in client.iter_messages(channel, limit=_scan_limit(modules)):
             if _forward_peer(message)[1] != "Telegram Channel":
                 continue
-            if not _is_forwarded_from_another_chat(
-                message, channel, clean_id
-            ):
+            if not _is_forwarded_from_another_chat(message, channel, clean_id):
                 continue
             source_id, peer, chat = _forwarded_channel_source(message)
             if source_id is None:
@@ -624,15 +606,9 @@ async def _forwarded_channels(value, modules):
             channel_id, message_id, peer, entity = entry
             async with sem:
                 if entity is None:
-                    ref = (
-                        peer
-                        if peer is not None
-                        else PeerChannel(channel_id)
-                    )
+                    ref = peer if peer is not None else PeerChannel(channel_id)
                     try:
-                        entity = await _call_maybe_async(
-                            client.get_entity, ref
-                        )
+                        entity = await _call_maybe_async(client.get_entity, ref)
                     except Exception:  # noqa: BLE001 - minimal fallback below
                         entity = None
                 if entity is None:
@@ -692,9 +668,7 @@ async def _media(value, modules, media_kind: str):
         channel = await _resolve(client, value)
         clean_id = _normalize_target(value)
         children = []
-        async for message in client.iter_messages(
-            channel, limit=_scan_limit(modules)
-        ):
+        async for message in client.iter_messages(channel, limit=_scan_limit(modules)):
             if media_kind in {"photo", "video", "raw_photo"} and (
                 _is_forwarded_from_another_chat(message, channel, clean_id)
             ):
@@ -712,12 +686,9 @@ async def _media(value, modules, media_kind: str):
             video_attr = _media_attr(document, DocumentAttributeVideo)
             filename_attr = _media_attr(document, DocumentAttributeFilename)
             is_round = bool(
-                video_attr is not None
-                and getattr(video_attr, "round_message", False)
+                video_attr is not None and getattr(video_attr, "round_message", False)
             )
-            is_animated = _media_attr(
-                document, DocumentAttributeAnimated
-            ) is not None
+            is_animated = _media_attr(document, DocumentAttributeAnimated) is not None
             is_circle = video_attr is not None and is_round
             is_video = video_attr is not None and not is_round and not is_animated
             filename = getattr(filename_attr, "file_name", None)
@@ -789,9 +760,7 @@ async def _media(value, modules, media_kind: str):
                     )
             preview = None
             if media_kind == "raw_photo":
-                metadata, preview = await raw_photo_details(
-                    client, message, document
-                )
+                metadata, preview = await raw_photo_details(client, message, document)
                 for key, value in flatten_exif(metadata).items():
                     fields[f"exif.{key}"] = value
             else:
@@ -809,8 +778,7 @@ async def _media(value, modules, media_kind: str):
                 title = url
             else:
                 title = (
-                    filename
-                    or (caption or f"{media_kind.title()} #{message.id}")[:80]
+                    filename or (caption or f"{media_kind.title()} #{message.id}")[:80]
                 )
             children.append(
                 _child(
@@ -831,9 +799,7 @@ async def _compressed_images(value, modules):
         channel = await _resolve(client, value)
         clean_id = _normalize_target(value)
         children = []
-        async for message in client.iter_messages(
-            channel, limit=_scan_limit(modules)
-        ):
+        async for message in client.iter_messages(channel, limit=_scan_limit(modules)):
             if _is_forwarded_from_another_chat(message, channel, clean_id):
                 continue
             media = getattr(message, "media", None)
@@ -875,9 +841,7 @@ def _sticker_set_name(document, *, custom: bool = False) -> str | None:
     short_name = getattr(sticker_set, "short_name", None)
     if short_name:
         return str(short_name)
-    attribute_cls = (
-        DocumentAttributeCustomEmoji if custom else DocumentAttributeSticker
-    )
+    attribute_cls = DocumentAttributeCustomEmoji if custom else DocumentAttributeSticker
     for attr in getattr(document, "attributes", []) or []:
         if not isinstance(attr, attribute_cls):
             continue
@@ -953,16 +917,12 @@ async def _sticker_sets(value, modules, *, custom_emoji=False):
                 if _is_forwarded_from_another_chat(message, channel, clean_id):
                     continue
                 emoji_ids.update(_message_emoji_ids(message))
-            documents = await _collect_custom_emoji_documents(
-                client, sorted(emoji_ids)
-            )
+            documents = await _collect_custom_emoji_documents(client, sorted(emoji_ids))
             sets: dict[str, object] = {}
             for document in documents:
                 set_name = _sticker_set_name(document, custom=True)
                 if not set_name:
-                    attribute = _media_attr(
-                        document, DocumentAttributeCustomEmoji
-                    )
+                    attribute = _media_attr(document, DocumentAttributeCustomEmoji)
                     set_name = _sticker_set_name(
                         getattr(attribute, "stickerset", None), custom=False
                     ) or getattr(document, "set_name", None)
@@ -973,13 +933,9 @@ async def _sticker_sets(value, modules, *, custom_emoji=False):
             async def _emoji_child(item):
                 set_name, document = item
                 async with sem:
-                    preview_b64 = await custom_emoji_preview_b64(
-                        client, document
-                    )
+                    preview_b64 = await custom_emoji_preview_b64(client, document)
                     if not preview_b64:
-                        preview_b64 = await sticker_set_preview_b64(
-                            client, set_name
-                        )
+                        preview_b64 = await sticker_set_preview_b64(client, set_name)
                 link = f"https://t.me/addemoji/{set_name}"
                 evidence = [link]
                 if preview_b64:
@@ -992,17 +948,13 @@ async def _sticker_sets(value, modules, *, custom_emoji=False):
                     kind="custom emoji",
                     channel=_display_name(channel),
                     link=link,
-                    base64=(
-                        _avatar_uri(preview_b64) if preview_b64 else None
-                    ),
+                    base64=(_avatar_uri(preview_b64) if preview_b64 else None),
                     evidence=evidence,
                 )
 
             children = (
                 list(
-                    await asyncio.gather(
-                        *(_emoji_child(item) for item in sets.items())
-                    )
+                    await asyncio.gather(*(_emoji_child(item) for item in sets.items()))
                 )
                 if sets
                 else []
@@ -1010,12 +962,8 @@ async def _sticker_sets(value, modules, *, custom_emoji=False):
             return TransformResult(children=children)
 
         sticker_sets: dict[str, object] = {}
-        async for message in client.iter_messages(
-            channel, limit=_scan_limit(modules)
-        ):
-            media_document = _read_document(
-                message, "sticker", allow_message_attr=True
-            )
+        async for message in client.iter_messages(channel, limit=_scan_limit(modules)):
+            media_document = _read_document(message, "sticker", allow_message_attr=True)
             sticker = getattr(message, "sticker", None)
             candidates = [sticker, media_document]
             for candidate in candidates:
@@ -1029,13 +977,9 @@ async def _sticker_sets(value, modules, *, custom_emoji=False):
             async with sem:
                 preview_b64 = None
                 if sticker is not None:
-                    preview_b64 = await custom_emoji_preview_b64(
-                        client, sticker
-                    )
+                    preview_b64 = await custom_emoji_preview_b64(client, sticker)
                 if not preview_b64:
-                    preview_b64 = await sticker_set_preview_b64(
-                        client, set_name
-                    )
+                    preview_b64 = await sticker_set_preview_b64(client, set_name)
             link = f"https://t.me/addstickers/{set_name}"
             evidence = [link]
             if preview_b64:
@@ -1055,10 +999,7 @@ async def _sticker_sets(value, modules, *, custom_emoji=False):
         children = (
             list(
                 await asyncio.gather(
-                    *(
-                        _sticker_child(item)
-                        for item in sticker_sets.items()
-                    )
+                    *(_sticker_child(item) for item in sticker_sets.items())
                 )
             )
             if sticker_sets
@@ -1076,9 +1017,7 @@ async def _collect_custom_emoji_documents(client, emoji_ids: list[int]):
     for index in range(0, len(emoji_ids), batch_size):
         batch = emoji_ids[index : index + batch_size]
         try:
-            documents.extend(
-                await _fetch_custom_emoji_documents(client, batch)
-            )
+            documents.extend(await _fetch_custom_emoji_documents(client, batch))
         except Exception:  # noqa: BLE001 - skip failed batches
             continue
     return documents
@@ -1132,15 +1071,11 @@ async def _group_admins(value, modules):
         group = await _resolve(client, value)
         children = []
         is_basic_chat = isinstance(group, TLChat)
-        participant_filter = (
-            None if is_basic_chat else ChannelParticipantsAdmins()
-        )
+        participant_filter = None if is_basic_chat else ChannelParticipantsAdmins()
         if participant_filter is None:
             participants = client.iter_participants(group)
         else:
-            participants = client.iter_participants(
-                group, filter=participant_filter
-            )
+            participants = client.iter_participants(group, filter=participant_filter)
         selected_users = []
         async for user in participants:
             selected = getattr(user, "user", user)
@@ -1164,9 +1099,7 @@ async def _group_admins(value, modules):
 
         if selected_users:
             children = list(
-                await asyncio.gather(
-                    *(_admin_child(user) for user in selected_users)
-                )
+                await asyncio.gather(*(_admin_child(user) for user in selected_users))
             )
         return TransformResult(children=children)
     except Exception as exc:  # noqa: BLE001
@@ -1177,12 +1110,8 @@ async def _profile_details(value, modules):
     try:
         client = await _connect(modules)
         text = str(value or "").strip()
-        username = re.search(
-            r"(?im)^\s*username:\s*@?([A-Za-z0-9_]{4,32})\s*$", text
-        )
-        peer_id = re.search(
-            r"(?im)^\s*(?:id|telegram_id):\s*(-?\d{5,16})\s*$", text
-        )
+        username = re.search(r"(?im)^\s*username:\s*@?([A-Za-z0-9_]{4,32})\s*$", text)
+        peer_id = re.search(r"(?im)^\s*(?:id|telegram_id):\s*(-?\d{5,16})\s*$", text)
         target = (
             username.group(1)
             if username
@@ -1211,9 +1140,7 @@ async def _public_entity(value, modules):
     try:
         client = await _connect(modules)
         entity = await _resolve(client, value)
-        if getattr(entity, "bot", None) is not None or hasattr(
-            entity, "first_name"
-        ):
+        if getattr(entity, "bot", None) is not None or hasattr(entity, "first_name"):
             entity_type = "Telegram Profile"
         elif (
             isinstance(entity, TLChat)
@@ -1229,9 +1156,7 @@ async def _public_entity(value, modules):
             )
         username = _entity_username(entity)
         link = f"https://t.me/{username}" if username else None
-        evidence = await _avatar_evidence(
-            client, entity, [link] if link else []
-        )
+        evidence = await _avatar_evidence(client, entity, [link] if link else [])
         fields = {
             "id": getattr(entity, "id", None),
             "title": getattr(entity, "title", None),
@@ -1339,10 +1264,7 @@ async def transform_group_participants(value, modules):
                     sender = None
             if sender is None or getattr(sender, "id", None) is None:
                 continue
-            if not (
-                hasattr(sender, "first_name")
-                or hasattr(sender, "bot")
-            ):
+            if not (hasattr(sender, "first_name") or hasattr(sender, "bot")):
                 continue
             user_id = int(sender.id)
             entry = participants.setdefault(

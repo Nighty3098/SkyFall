@@ -580,7 +580,9 @@ class TgDownloader:
                         f"Using working proxy: {self.state.current_proxy.get('addr')}:{self.state.current_proxy.get('port')}"
                     )
             else:
-                self.log_callback("No working proxies found. Continuing in proxy-only mode; direct connection disabled.")
+                self.log_callback(
+                    "No working proxies found. Continuing in proxy-only mode; direct connection disabled."
+                )
                 self.state.use_proxy = True
         else:
             self.log_callback("Proxy disabled or no proxies loaded.")
@@ -661,12 +663,16 @@ class TgDownloader:
                         )
                 else:
                     if self.state.use_proxy:
-                        self.log_callback("Proxy is enabled but no proxy is available; direct connection disabled")
+                        self.log_callback(
+                            "Proxy is enabled but no proxy is available; direct connection disabled"
+                        )
                         return None
                     return TelegramClient(session_path, aid, ah, timeout=5)
             else:
                 if self.state.use_proxy:
-                    self.log_callback("Proxy is enabled but no proxy is available; direct connection disabled")
+                    self.log_callback(
+                        "Proxy is enabled but no proxy is available; direct connection disabled"
+                    )
                     return None
                 return TelegramClient(session_path, aid, ah, timeout=5)
         except Exception as e:

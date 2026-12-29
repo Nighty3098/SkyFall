@@ -103,9 +103,7 @@ class TelegramSettingsTabTests(unittest.TestCase):
             "label_telegramApiHashEdit",
             "label_telegramPhoneEdit",
         )
-        originals = {
-            name: getattr(ui, name) for name in (*edit_names, *label_names)
-        }
+        originals = {name: getattr(ui, name) for name in (*edit_names, *label_names)}
         tabs = ui.settingsTabWidget
         original_tab_names = [tabs.tabText(i) for i in range(tabs.count())]
 
@@ -201,17 +199,11 @@ class TelegramSettingsTabTests(unittest.TestCase):
             reloaded = settings_controller.Settings(reloaded_ui)
             self.assertEqual(reloaded.tg_api_key, "12345")
             self.assertEqual(reloaded_ui.tgApiKeyEdit.text(), "12345")
-            self.assertEqual(
-                reloaded_ui.telegramApiHashEdit.text(), "telegram-hash"
-            )
-            self.assertEqual(
-                reloaded_ui.telegramPhoneEdit.text(), "+15551234567"
-            )
+            self.assertEqual(reloaded_ui.telegramApiHashEdit.text(), "telegram-hash")
+            self.assertEqual(reloaded_ui.telegramPhoneEdit.text(), "+15551234567")
             self.assertTrue(reloaded_ui.useSystemProxyCheck.isChecked())
             self.assertTrue(reloaded_ui.telegramUseProxyCheck.isChecked())
-            self.assertTrue(
-                reloaded_tab.isAncestorOf(reloaded_ui.telegramPhoneEdit)
-            )
+            self.assertTrue(reloaded_tab.isAncestorOf(reloaded_ui.telegramPhoneEdit))
             self.assertEqual(reloaded.telegram_phone, "+15551234567")
 
     def test_session_status_tracks_shared_session_file(self):
@@ -301,9 +293,7 @@ class TelegramLoginWiringTests(unittest.TestCase):
             telegram_phone="ignored",
         )
 
-        button = setup_tg_login_connectors(
-            ui, engine, proxy, settings=settings
-        )
+        button = setup_tg_login_connectors(ui, engine, proxy, settings=settings)
 
         self.assertIsNotNone(button)
         self.assertIs(ui.telegramLoginButton, button)
@@ -319,9 +309,7 @@ class TelegramLoginWiringTests(unittest.TestCase):
         self.assertEqual(engine.api_id, "12345")
         self.assertEqual(engine.api_hash, "hash-value")
         self.assertEqual(engine.phone, "+15551234567")
-        self.assertEqual(
-            engine.set_proxy_calls, [("socks5://127.0.0.1:1080", True)]
-        )
+        self.assertEqual(engine.set_proxy_calls, [("socks5://127.0.0.1:1080", True)])
 
         asyncio.run(dialog._request_code())
         self.assertEqual(engine.requested, ["+15551234567"])
@@ -376,9 +364,7 @@ class TelegramLoginWiringTests(unittest.TestCase):
             SimpleNamespace(), engine, proxy=proxy, settings=settings
         )
         self.assertEqual(phone, "+15557654321")
-        self.assertEqual(
-            engine.set_proxy_calls, [("socks5://127.0.0.1:2080", True)]
-        )
+        self.assertEqual(engine.set_proxy_calls, [("socks5://127.0.0.1:2080", True)])
 
 
 class TelegramProxyHelperTests(unittest.TestCase):
@@ -407,13 +393,9 @@ class TelegramProxyHelperTests(unittest.TestCase):
             tg_proxy.first_proxy_from_file(Path(temp_dir.name) / "missing.txt")
         )
 
-        settings = SimpleNamespace(
-            use_system_proxy=True, telegram_use_proxy=False
-        )
+        settings = SimpleNamespace(use_system_proxy=True, telegram_use_proxy=False)
         with (
-            mock.patch.object(
-                tg_proxy, "default_proxy_file", return_value=proxy_file
-            ),
+            mock.patch.object(tg_proxy, "default_proxy_file", return_value=proxy_file),
             mock.patch(
                 "src.modules.system_proxy.get_system_proxy",
                 return_value="http://system-proxy:3128",
@@ -425,21 +407,15 @@ class TelegramProxyHelperTests(unittest.TestCase):
             )
 
         with (
-            mock.patch.object(
-                tg_proxy, "default_proxy_file", return_value=proxy_file
-            ),
-            mock.patch(
-                "src.modules.system_proxy.get_system_proxy", return_value=None
-            ),
+            mock.patch.object(tg_proxy, "default_proxy_file", return_value=proxy_file),
+            mock.patch("src.modules.system_proxy.get_system_proxy", return_value=None),
         ):
             self.assertEqual(
                 tg_proxy.proxy_url_from_settings(settings),
                 "socks5://file-proxy:1080",
             )
             self.assertEqual(
-                tg_proxy.proxy_url_from_settings(
-                    {"telegram_use_proxy": True}
-                ),
+                tg_proxy.proxy_url_from_settings({"telegram_use_proxy": True}),
                 "socks5://file-proxy:1080",
             )
             self.assertEqual(
@@ -447,9 +423,7 @@ class TelegramProxyHelperTests(unittest.TestCase):
                 "socks5://file-proxy:1080",
             )
 
-        with mock.patch.object(
-            tg_proxy, "default_proxy_file", return_value=proxy_file
-        ):
+        with mock.patch.object(tg_proxy, "default_proxy_file", return_value=proxy_file):
             self.assertEqual(
                 tg_proxy.proxy_url_from_settings(
                     SimpleNamespace(use_system_proxy=False)
@@ -469,9 +443,7 @@ class TelegramProxyHelperTests(unittest.TestCase):
             useSystemProxyCheck=FakeCheck(False),
             proxyListEdit=FakePlainText(),
         )
-        with mock.patch(
-            "src.controllers.proxy_controller.PROXY_FILE", proxy_file
-        ):
+        with mock.patch("src.controllers.proxy_controller.PROXY_FILE", proxy_file):
             proxy = Proxy(ui, settings=None)
 
         self.assertEqual(proxy.get_proxy_url(), "socks5://file-proxy:1080")
@@ -481,18 +453,12 @@ class TelegramProxyHelperTests(unittest.TestCase):
             "src.modules.system_proxy.get_system_proxy",
             return_value="http://system-proxy:3128",
         ):
-            self.assertEqual(
-                proxy.get_proxy_url(), "http://system-proxy:3128"
-            )
-        with mock.patch(
-            "src.modules.system_proxy.get_system_proxy", return_value=None
-        ):
+            self.assertEqual(proxy.get_proxy_url(), "http://system-proxy:3128")
+        with mock.patch("src.modules.system_proxy.get_system_proxy", return_value=None):
             self.assertEqual(proxy.get_proxy_url(), "socks5://file-proxy:1080")
 
         ui.proxyListEdit.setPlainText("# no proxies\n")
-        with mock.patch(
-            "src.modules.system_proxy.get_system_proxy", return_value=None
-        ):
+        with mock.patch("src.modules.system_proxy.get_system_proxy", return_value=None):
             self.assertIsNone(proxy.get_proxy_url())
 
     def test_proxy_url_for_and_refresh_engine_proxy(self):
@@ -536,9 +502,7 @@ class TelegramProxyHelperTests(unittest.TestCase):
             tg_proxy.refresh_engine_proxy(engine, proxy),
             "socks5://127.0.0.1:1080",
         )
-        self.assertEqual(
-            engine.calls, [("socks5://127.0.0.1:1080", True)]
-        )
+        self.assertEqual(engine.calls, [("socks5://127.0.0.1:1080", True)])
         tg_proxy.refresh_engine_proxy(engine, proxy)
         self.assertEqual(len(engine.calls), 1)
 
@@ -548,18 +512,10 @@ class TelegramProxyHelperTests(unittest.TestCase):
         self.assertIsNone(tg_proxy.refresh_engine_proxy(engine, None))
 
     def test_normalize_telegram_proxy_type(self):
-        self.assertEqual(
-            tg_proxy.normalize_telegram_proxy_type("socks5h"), "socks5"
-        )
-        self.assertEqual(
-            tg_proxy.normalize_telegram_proxy_type("socks4a"), "socks4"
-        )
-        self.assertEqual(
-            tg_proxy.normalize_telegram_proxy_type("https"), "http"
-        )
-        self.assertEqual(
-            tg_proxy.normalize_telegram_proxy_type("unknown"), "socks5"
-        )
+        self.assertEqual(tg_proxy.normalize_telegram_proxy_type("socks5h"), "socks5")
+        self.assertEqual(tg_proxy.normalize_telegram_proxy_type("socks4a"), "socks4")
+        self.assertEqual(tg_proxy.normalize_telegram_proxy_type("https"), "http")
+        self.assertEqual(tg_proxy.normalize_telegram_proxy_type("unknown"), "socks5")
 
 
 class TelegramModuleProxyTests(unittest.TestCase):
@@ -599,11 +555,12 @@ class TelegramModuleProxyTests(unittest.TestCase):
             log_callback=log,
         )
 
-        with mock.patch(
-            "src.modules.tg_osint.get_working_proxy"
-        ) as osint_working, mock.patch(
-            "src.modules.tg_downloader.get_working_proxy"
-        ) as downloader_working:
+        with (
+            mock.patch("src.modules.tg_osint.get_working_proxy") as osint_working,
+            mock.patch(
+                "src.modules.tg_downloader.get_working_proxy"
+            ) as downloader_working,
+        ):
             asyncio.run(osint._setup_proxy())
             asyncio.run(downloader._setup_proxy())
 
@@ -713,13 +670,9 @@ class TelegramModuleProxyTests(unittest.TestCase):
             tg_transforms._connect({"tg_osint": engine, "proxy": proxy})
         )
         self.assertIs(client, engine.client)
-        self.assertEqual(
-            engine.calls, [("socks5://127.0.0.1:1080", True)]
-        )
+        self.assertEqual(engine.calls, [("socks5://127.0.0.1:1080", True)])
 
-        asyncio.run(
-            tg_transforms._connect({"tg_osint": engine, "proxy": proxy})
-        )
+        asyncio.run(tg_transforms._connect({"tg_osint": engine, "proxy": proxy}))
         self.assertEqual(len(engine.calls), 1)
 
     def test_tgscan_uses_proxy_opener_only_when_proxy_is_configured(self):
@@ -769,9 +722,7 @@ class TelegramModuleProxyTests(unittest.TestCase):
         self.assertEqual(request.get_header("Api-key"), "key")
         self.assertEqual(timeout, 15.0)
         handler = build_opener.call_args.args[0]
-        self.assertEqual(
-            handler.proxies, {"http": proxy_url, "https": proxy_url}
-        )
+        self.assertEqual(handler.proxies, {"http": proxy_url, "https": proxy_url})
 
         with (
             mock.patch(

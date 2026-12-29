@@ -36,9 +36,7 @@ from src.transforms.builtin import build_builtin_registry
 from src.transforms.helpers import _transform_input
 from src.transforms.models import TransformDef
 
-IOS_HEADER = bytes.fromhex(
-    "FFD8FFE000104A46494600010100000100010000FFDB004300090607"
-)
+IOS_HEADER = bytes.fromhex("FFD8FFE000104A46494600010100000100010000FFDB004300090607")
 PNG_BYTES = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
     b"\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
@@ -159,9 +157,7 @@ class FallbackPhoneClient:
 
 
 class GroupClient:
-    def __init__(
-        self, chats=None, inline_results=None, dialog_messages=None
-    ):
+    def __init__(self, chats=None, inline_results=None, dialog_messages=None):
         self.chats = dict(chats or {})
         self.inline_results = list(inline_results or [])
         self.dialog_messages = list(dialog_messages or [])
@@ -233,17 +229,13 @@ class ReferralParsingTests(unittest.TestCase):
             "https://t.me/example_bot?start=id888999000": 888999000,
             "https://t.me/example_bot?start=c_111222333": 111222333,
             "https://t.me/example_bot/app?startapp=invite_12345678": 12345678,
-            "tg://resolve?domain=example_bot&start=invite_12345678": (
-                12345678
-            ),
+            "tg://resolve?domain=example_bot&start=invite_12345678": (12345678),
             "invite-12345678": 12345678,
             "12345678": 12345678,
         }
         for raw, expected in cases.items():
             with self.subTest(raw=raw):
-                self.assertEqual(
-                    tg.extract_profile_id_from_referral(raw), expected
-                )
+                self.assertEqual(tg.extract_profile_id_from_referral(raw), expected)
 
     def test_extract_profile_id_from_referral_rejects_non_ids(self):
         for raw in (
@@ -258,8 +250,7 @@ class ReferralParsingTests(unittest.TestCase):
 
     def test_extract_profile_id_reads_content_fields_first(self):
         content = (
-            "ID: 98765\n"
-            "Source Referral: https://t.me/example_bot?start=invite_12345678"
+            "ID: 98765\nSource Referral: https://t.me/example_bot?start=invite_12345678"
         )
         self.assertEqual(tg.extract_profile_id_from_referral(content), 12345678)
         self.assertEqual(
@@ -278,9 +269,7 @@ class ReferralParsingTests(unittest.TestCase):
         self.assertIsNone(tg.extract_text_slice("test", 0, 0))
 
     def test_parse_bot_referral_canonicalizes_urls(self):
-        match = tg.parse_bot_referral(
-            "https://t.me/example_bot?start=campaign_42"
-        )
+        match = tg.parse_bot_referral("https://t.me/example_bot?start=campaign_42")
         self.assertIsNotNone(match)
         self.assertEqual(match.url, "https://t.me/example_bot?start=campaign_42")
         self.assertEqual(match.bot_username, "example_bot")
@@ -293,9 +282,7 @@ class ReferralParsingTests(unittest.TestCase):
         self.assertIsNotNone(tg_match)
         self.assertEqual(tg_match.url, "https://t.me/example_bot?start=ref_777")
 
-        app_match = tg.parse_bot_referral(
-            "t.me/example_bot/app?startapp=invite_99"
-        )
+        app_match = tg.parse_bot_referral("t.me/example_bot/app?startapp=invite_99")
         self.assertIsNotNone(app_match)
         self.assertEqual(
             app_match.url,
@@ -316,9 +303,7 @@ class ReferralParsingTests(unittest.TestCase):
     def test_channel_referrals_reject_code_param_but_profile_lookup_accepts_it(self):
         raw = "https://t.me/example_bot?code=12345678"
         self.assertIsNone(tg.parse_bot_referral(raw))
-        self.assertEqual(
-            tg.extract_profile_id_from_referral(raw), 12345678
-        )
+        self.assertEqual(tg.extract_profile_id_from_referral(raw), 12345678)
         self.assertEqual(
             tg.extract_profile_id_from_referral(
                 "https://t.me/example_bot?start=c_12345678"
@@ -359,9 +344,7 @@ class ReferralParsingTests(unittest.TestCase):
             ),
             raw_text="\U0001f600 JOIN",
             entities=[
-                MessageEntityTextUrl(
-                    offset=3, length=4, url=url
-                ),
+                MessageEntityTextUrl(offset=3, length=4, url=url),
             ],
             web_preview=None,
         )
@@ -372,9 +355,7 @@ class ReferralParsingTests(unittest.TestCase):
         self.assertEqual(found[0].match.url, url)
         self.assertEqual(found[0].button_text, "Open bot")
         self.assertEqual(found[0].link_text, "JOIN")
-        self.assertEqual(
-            found[1].match.url, "https://t.me/web_bot?start=app_55"
-        )
+        self.assertEqual(found[1].match.url, "https://t.me/web_bot?start=app_55")
         self.assertEqual(found[1].button_text, "Open bot")
         self.assertIsNone(found[1].link_text)
 
@@ -426,18 +407,14 @@ class ReferralParsingTests(unittest.TestCase):
                         )
                     ]
                 ),
-                web_preview=SimpleNamespace(
-                    url=url, title="Campaign page"
-                ),
+                web_preview=SimpleNamespace(url=url, title="Campaign page"),
                 fwd_from=None,
             ),
         ]
         channel = SimpleNamespace(id=1001, title="News", username="news")
         client = ChannelFake(channel, messages)
 
-        items = asyncio.run(
-            tg.collect_bot_referrals(client, "news", limit=100)
-        )
+        items = asyncio.run(tg.collect_bot_referrals(client, "news", limit=100))
 
         self.assertEqual(len(items), 1)
         item = items[0]
@@ -475,9 +452,7 @@ class ReferralParsingTests(unittest.TestCase):
             SimpleNamespace(id=1001, title="News", username="news"),
             messages,
         )
-        items = asyncio.run(
-            tg.collect_bot_referrals(client, "news", limit=100)
-        )
+        items = asyncio.run(tg.collect_bot_referrals(client, "news", limit=100))
         self.assertEqual(len(items), 1)
         self.assertTrue(items[0].is_forwarded)
 
@@ -495,9 +470,7 @@ class BotReferralProfileTests(unittest.TestCase):
         url = "https://t.me/example_bot?start=invite_12345678"
 
         result = asyncio.run(
-            tg.transform_bot_referral_profile(
-                url, {"tg_osint": FakeEngine(client)}
-            )
+            tg.transform_bot_referral_profile(url, {"tg_osint": FakeEngine(client)})
         )
 
         self.assertEqual(len(result.children), 1)
@@ -529,9 +502,7 @@ class BotReferralProfileTests(unittest.TestCase):
         self.assertEqual(child.entity_type, "Telegram Profile")
         self.assertIn("Name: User #12345678", child.content)
         self.assertIn("Extracted ID: 12345678", child.content)
-        self.assertFalse(
-            any(ev.startswith("https://") for ev in child.evidence)
-        )
+        self.assertFalse(any(ev.startswith("https://") for ev in child.evidence))
 
     def test_inline_lookup_bot_resolves_username(self):
         user = SimpleNamespace(
@@ -621,35 +592,25 @@ class BotReferralProfileTests(unittest.TestCase):
         async def no_sleep(delay):
             return None
 
-        with mock.patch(
-            "src.modules.tg_transforms.asyncio.sleep", no_sleep
-        ):
+        with mock.patch("src.modules.tg_transforms.asyncio.sleep", no_sleep):
             dialog_result = asyncio.run(
                 tg.transform_bot_referral_profile(
                     "https://t.me/example_bot?start=12345678",
                     {"tg_osint": FakeEngine(dialog_client)},
                 )
             )
-        self.assertEqual(
-            [bot for bot, _ in dialog_client.inline_calls], ["usinfobot"]
-        )
-        self.assertEqual(
-            dialog_client.sent, [("usinfobot", "12345678")]
-        )
+        self.assertEqual([bot for bot, _ in dialog_client.inline_calls], ["usinfobot"])
+        self.assertEqual(dialog_client.sent, [("usinfobot", "12345678")])
         self.assertEqual(dialog_result.children[0].title, "Dialog User")
 
 
 class ChannelTransformTests(unittest.TestCase):
     def test_deleted_posts_creates_links_for_missing_ids(self):
         channel = SimpleNamespace(id=1001, title="News", username="news")
-        messages = [
-            SimpleNamespace(id=message_id) for message_id in (9, 5, 1)
-        ]
+        messages = [SimpleNamespace(id=message_id) for message_id in (9, 5, 1)]
         client = ChannelFake(channel, messages)
         result = asyncio.run(
-            tg.transform_deleted_posts(
-                "news", {"tg_osint": FakeEngine(client)}
-            )
+            tg.transform_deleted_posts("news", {"tg_osint": FakeEngine(client)})
         )
 
         self.assertEqual(
@@ -658,14 +619,10 @@ class ChannelTransformTests(unittest.TestCase):
         )
         first = result.children[0]
         self.assertEqual(first.entity_type, "URL")
-        self.assertIn(
-            "url: https://tgstat.ru/channel/news/2", first.content
-        )
+        self.assertIn("url: https://tgstat.ru/channel/news/2", first.content)
         self.assertIn("title: Deleted Post #2", first.content)
         self.assertIn("does not prove", first.content)
-        self.assertEqual(
-            first.evidence, ["https://tgstat.ru/channel/news/2"]
-        )
+        self.assertEqual(first.evidence, ["https://tgstat.ru/channel/news/2"])
         self.assertIn("does not prove", result.content)
         self.assertEqual(tg.find_missing_ids([4, 2]), [3])
         self.assertEqual(tg.find_missing_ids([4]), [])
@@ -690,14 +647,10 @@ class ChannelTransformTests(unittest.TestCase):
             channel, [SimpleNamespace(id=3), SimpleNamespace(id=2)]
         )
         no_gap = asyncio.run(
-            tg.transform_deleted_posts(
-                "news", {"tg_osint": FakeEngine(no_gap_client)}
-            )
+            tg.transform_deleted_posts("news", {"tg_osint": FakeEngine(no_gap_client)})
         )
         self.assertFalse(no_gap.children)
-        self.assertEqual(
-            no_gap.content, "No message ID gaps in the scanned range"
-        )
+        self.assertEqual(no_gap.content, "No message ID gaps in the scanned range")
 
     def test_forwarded_channels_deduplicates_and_skips_current(self):
         channel = SimpleNamespace(id=1001, title="News", username="news")
@@ -734,15 +687,11 @@ class ChannelTransformTests(unittest.TestCase):
             SimpleNamespace(id=7),
         ]
         entities = {
-            200: SimpleNamespace(
-                id=200, title="Source Channel", username="source_chan"
-            )
+            200: SimpleNamespace(id=200, title="Source Channel", username="source_chan")
         }
         client = ChannelFake(channel, messages, entities)
         result = asyncio.run(
-            th.transform_forwarded_channels(
-                "news", {"tg_osint": FakeEngine(client)}
-            )
+            th.transform_forwarded_channels("news", {"tg_osint": FakeEngine(client)})
         )
 
         self.assertEqual(
@@ -767,9 +716,7 @@ class ChannelTransformTests(unittest.TestCase):
         channel = SimpleNamespace(id=1001, title="News", username="news")
         client = ChannelFake(channel, [SimpleNamespace(id=1)])
         result = asyncio.run(
-            th.transform_forwarded_channels(
-                "news", {"tg_osint": FakeEngine(client)}
-            )
+            th.transform_forwarded_channels("news", {"tg_osint": FakeEngine(client)})
         )
         self.assertFalse(result.children)
         self.assertEqual(result.content, "No forwarded channels found")
@@ -794,9 +741,7 @@ class ChannelTransformTests(unittest.TestCase):
                 post_author="Self Forward",
                 fwd_from=SimpleNamespace(
                     from_id=PeerChannel(1001),
-                    chat=SimpleNamespace(
-                        id=1001, title="News", username="news"
-                    ),
+                    chat=SimpleNamespace(id=1001, title="News", username="news"),
                 ),
             ),
             SimpleNamespace(id=6, post_author="Zed"),
@@ -826,18 +771,14 @@ class ChannelTransformTests(unittest.TestCase):
             id=2,
             mime_type="video/mp4",
             attributes=[
-                DocumentAttributeVideo(
-                    duration=5.4, w=240, h=240, round_message=True
-                )
+                DocumentAttributeVideo(duration=5.4, w=240, h=240, round_message=True)
             ],
         )
         animated_doc = SimpleNamespace(
             id=3,
             mime_type="video/mp4",
             attributes=[
-                DocumentAttributeVideo(
-                    duration=3.0, w=320, h=240, round_message=False
-                ),
+                DocumentAttributeVideo(duration=3.0, w=320, h=240, round_message=False),
                 DocumentAttributeAnimated(),
             ],
         )
@@ -874,9 +815,7 @@ class ChannelTransformTests(unittest.TestCase):
         videos = asyncio.run(
             th.transform_videos("vids", {"tg_osint": FakeEngine(client)})
         )
-        self.assertEqual(
-            [child.title for child in videos.children], ["clip.mp4"]
-        )
+        self.assertEqual([child.title for child in videos.children], ["clip.mp4"])
         video = videos.children[0]
         self.assertEqual(video.entity_type, "Telegram Video")
         self.assertIn("duration_seconds: 13", video.content)
@@ -895,15 +834,9 @@ class ChannelTransformTests(unittest.TestCase):
         )
         self.assertEqual(circles.children[0].entity_type, "Telegram Circle")
 
-        raw_channel = SimpleNamespace(
-            id=7001, title="Raw", username="rawchan"
-        )
-        image_doc = SimpleNamespace(
-            id=20, mime_type="image/jpeg", attributes=[]
-        )
-        pdf_doc = SimpleNamespace(
-            id=21, mime_type="application/pdf", attributes=[]
-        )
+        raw_channel = SimpleNamespace(id=7001, title="Raw", username="rawchan")
+        image_doc = SimpleNamespace(id=20, mime_type="image/jpeg", attributes=[])
+        pdf_doc = SimpleNamespace(id=21, mime_type="application/pdf", attributes=[])
         raw_messages = [
             SimpleNamespace(
                 id=20,
@@ -919,23 +852,19 @@ class ChannelTransformTests(unittest.TestCase):
                 id=22,
                 message="web",
                 media=SimpleNamespace(
-                    document=None, photo=None, webpage=SimpleNamespace(url="https://example.com")
+                    document=None,
+                    photo=None,
+                    webpage=SimpleNamespace(url="https://example.com"),
                 ),
             ),
         ]
-        raw_client = ChannelFake(
-            raw_channel, raw_messages, media_bytes=PNG_BYTES
-        )
+        raw_client = ChannelFake(raw_channel, raw_messages, media_bytes=PNG_BYTES)
         raws = asyncio.run(
-            th.transform_raw_photos(
-                "rawchan", {"tg_osint": FakeEngine(raw_client)}
-            )
+            th.transform_raw_photos("rawchan", {"tg_osint": FakeEngine(raw_client)})
         )
         self.assertEqual(len(raws.children), 1)
         self.assertEqual(raws.children[0].title, "raw_photo.jpg")
-        self.assertEqual(
-            raws.children[0].entity_type, "Telegram Raw Photo"
-        )
+        self.assertEqual(raws.children[0].entity_type, "Telegram Raw Photo")
 
     def test_group_admins_filters_basic_chat_participants(self):
         chat = TLChat(
@@ -960,9 +889,7 @@ class ChannelTransformTests(unittest.TestCase):
             first_name="Group",
             last_name="Admin",
             bot=False,
-            participant=ChatParticipantAdmin(
-                user_id=2, inviter_id=1, date=None
-            ),
+            participant=ChatParticipantAdmin(user_id=2, inviter_id=1, date=None),
         )
         member = SimpleNamespace(
             id=3,
@@ -970,9 +897,7 @@ class ChannelTransformTests(unittest.TestCase):
             first_name="Group",
             last_name="Member",
             bot=False,
-            participant=ChatParticipant(
-                user_id=3, inviter_id=1, date=None
-            ),
+            participant=ChatParticipant(user_id=3, inviter_id=1, date=None),
         )
 
         class BasicChatClient(ChannelFake):
@@ -987,9 +912,7 @@ class ChannelTransformTests(unittest.TestCase):
 
         client = BasicChatClient(chat)
         result = asyncio.run(
-            th.transform_group_admins(
-                "basic", {"tg_osint": FakeEngine(client)}
-            )
+            th.transform_group_admins("basic", {"tg_osint": FakeEngine(client)})
         )
         self.assertEqual(
             [child.title for child in result.children],
@@ -1007,15 +930,9 @@ class ChannelTransformTests(unittest.TestCase):
             bot=False,
         )
         messages = [
-            SimpleNamespace(
-                id=1, fwd_from=SimpleNamespace(from_id=PeerUser(42))
-            ),
-            SimpleNamespace(
-                id=2, fwd_from=SimpleNamespace(from_id=PeerUser(42))
-            ),
-            SimpleNamespace(
-                id=3, fwd_from=SimpleNamespace(from_id=PeerUser(43))
-            ),
+            SimpleNamespace(id=1, fwd_from=SimpleNamespace(from_id=PeerUser(42))),
+            SimpleNamespace(id=2, fwd_from=SimpleNamespace(from_id=PeerUser(42))),
+            SimpleNamespace(id=3, fwd_from=SimpleNamespace(from_id=PeerUser(43))),
             SimpleNamespace(
                 id=4, fwd_from=SimpleNamespace(from_name="Anonymous Sender")
             ),
@@ -1062,14 +979,10 @@ class ChannelTransformTests(unittest.TestCase):
         channel = SimpleNamespace(id=2000, title="Mirror", username="mirror")
         client = ChannelFake(channel, [SimpleNamespace(id=1)])
         result = asyncio.run(
-            tg.transform_forwarded_users(
-                "mirror", {"tg_osint": FakeEngine(client)}
-            )
+            tg.transform_forwarded_users("mirror", {"tg_osint": FakeEngine(client)})
         )
         self.assertFalse(result.children)
-        self.assertEqual(
-            result.content, "No forwarded users or sender names found"
-        )
+        self.assertEqual(result.content, "No forwarded users or sender names found")
 
     def test_compressed_images_emits_preview_and_feeds_os_transform(self):
         channel = SimpleNamespace(id=3000, title="Media", username="media")
@@ -1094,9 +1007,7 @@ class ChannelTransformTests(unittest.TestCase):
         ]
         client = ChannelFake(channel, messages, media_bytes=IOS_HEADER)
         result = asyncio.run(
-            th.transform_compressed_images(
-                "media", {"tg_osint": FakeEngine(client)}
-            )
+            th.transform_compressed_images("media", {"tg_osint": FakeEngine(client)})
         )
 
         self.assertEqual(len(result.children), 2)
@@ -1111,14 +1022,10 @@ class ChannelTransformTests(unittest.TestCase):
         )
         self.assertTrue(expected_uri.startswith("data:image/jpeg;base64,"))
         self.assertIn(f"base64: {expected_uri}", first.content)
-        self.assertEqual(
-            first.evidence, ["https://t.me/media/10", expected_uri]
-        )
+        self.assertEqual(first.evidence, ["https://t.me/media/10", expected_uri])
         self.assertEqual(result.children[1].title, "Photo #13")
 
-        os_result = asyncio.run(
-            tg.transform_compressed_image_os(first.content, {})
-        )
+        os_result = asyncio.run(tg.transform_compressed_image_os(first.content, {}))
         self.assertEqual(os_result.children[0].title, "iOS")
         self.assertEqual(os_result.children[0].entity_type, "Device")
 
@@ -1146,9 +1053,7 @@ class ChannelTransformTests(unittest.TestCase):
         ]
         client = ChannelFake(channel, messages, media_bytes=PNG_BYTES)
         result = asyncio.run(
-            th.transform_sticker_sets(
-                "hub", {"tg_osint": FakeEngine(client)}
-            )
+            th.transform_sticker_sets("hub", {"tg_osint": FakeEngine(client)})
         )
 
         self.assertEqual(len(result.children), 1)
@@ -1158,13 +1063,9 @@ class ChannelTransformTests(unittest.TestCase):
         self.assertIn("short_name: cute_pack", child.content)
         self.assertIn("kind: sticker", child.content)
         self.assertIn("channel: Sticker Hub", child.content)
-        self.assertIn(
-            "link: https://t.me/addstickers/cute_pack", child.content
-        )
+        self.assertIn("link: https://t.me/addstickers/cute_pack", child.content)
         self.assertEqual(child.evidence[0], "https://t.me/addstickers/cute_pack")
-        self.assertTrue(
-            child.evidence[1].startswith("data:image/png;base64,")
-        )
+        self.assertTrue(child.evidence[1].startswith("data:image/png;base64,"))
 
     def test_emoji_sets_collects_reactions_and_message_entities(self):
         channel = SimpleNamespace(
@@ -1180,18 +1081,14 @@ class ChannelTransformTests(unittest.TestCase):
                 id=1,
                 message="hi",
                 entities=[
-                    MessageEntityCustomEmoji(
-                        offset=0, length=2, document_id=111
-                    )
+                    MessageEntityCustomEmoji(offset=0, length=2, document_id=111)
                 ],
             ),
             SimpleNamespace(
                 id=2,
                 message="hidden forward",
                 entities=[
-                    MessageEntityCustomEmoji(
-                        offset=0, length=2, document_id=333
-                    )
+                    MessageEntityCustomEmoji(offset=0, length=2, document_id=333)
                 ],
                 fwd_from=SimpleNamespace(from_name="Source"),
             ),
@@ -1199,9 +1096,7 @@ class ChannelTransformTests(unittest.TestCase):
                 id=3,
                 message="other chat forward",
                 entities=[
-                    MessageEntityCustomEmoji(
-                        offset=0, length=2, document_id=444
-                    )
+                    MessageEntityCustomEmoji(offset=0, length=2, document_id=444)
                 ],
                 fwd_from=SimpleNamespace(from_id=PeerChannel(99)),
             ),
@@ -1237,9 +1132,7 @@ class ChannelTransformTests(unittest.TestCase):
         )
 
         result = asyncio.run(
-            th.transform_emoji_sets(
-                "emojihub", {"tg_osint": FakeEngine(client)}
-            )
+            th.transform_emoji_sets("emojihub", {"tg_osint": FakeEngine(client)})
         )
 
         self.assertEqual(len(client.requests), 1)
@@ -1256,12 +1149,8 @@ class ChannelTransformTests(unittest.TestCase):
         self.assertEqual(child.entity_type, "Telegram Sticker Set")
         self.assertIn("kind: custom emoji", child.content)
         self.assertIn("channel: Emoji Hub", child.content)
-        self.assertEqual(
-            child.evidence[0], "https://t.me/addemoji/emoji_pack_one"
-        )
-        self.assertTrue(
-            child.evidence[1].startswith("data:image/png;base64,")
-        )
+        self.assertEqual(child.evidence[0], "https://t.me/addemoji/emoji_pack_one")
+        self.assertTrue(child.evidence[1].startswith("data:image/png;base64,"))
 
     def test_photos_transform_skips_forwarded_and_previews(self):
         channel = SimpleNamespace(id=6000, title="Media", username="media")
@@ -1296,9 +1185,7 @@ class ChannelTransformTests(unittest.TestCase):
         self.assertIn("caption: Hello", first.content)
         self.assertIn("url: https://t.me/media/1", first.content)
         self.assertIn("base64: data:image/png;base64,", first.content)
-        self.assertTrue(
-            first.evidence[1].startswith("data:image/png;base64,")
-        )
+        self.assertTrue(first.evidence[1].startswith("data:image/png;base64,"))
 
     def test_raw_photos_transform_flattens_exif_and_previews(self):
         channel = SimpleNamespace(id=7000, title="Media", username="media")
@@ -1338,9 +1225,7 @@ class ChannelTransformTests(unittest.TestCase):
             return_value={"GPS": {"GPSLatitude": "55.0"}},
         ):
             result = asyncio.run(
-                th.transform_raw_photos(
-                    "media", {"tg_osint": FakeEngine(client)}
-                )
+                th.transform_raw_photos("media", {"tg_osint": FakeEngine(client)})
             )
 
         self.assertEqual(len(result.children), 1)
@@ -1366,8 +1251,7 @@ class CompressedImageOSTests(unittest.TestCase):
             "maltego.Smartphone",
         ),
         (
-            "FFD8FFE000104A46494600010101004800480000FFE201D84943435F"
-            "50524F46494C45",
+            "FFD8FFE000104A46494600010101004800480000FFE201D84943435F50524F46494C45",
             "Android",
             "maltego.Smartphone",
         ),
@@ -1435,9 +1319,7 @@ class CompressedImageOSTests(unittest.TestCase):
 
                 encoded = base64.b64encode(data).decode("ascii")
                 content = f"url: https://t.me/news/1\nbase64: {encoded}"
-                result = asyncio.run(
-                    tg.transform_compressed_image_os(content, {})
-                )
+                result = asyncio.run(tg.transform_compressed_image_os(content, {}))
                 self.assertEqual(len(result.children), 1)
                 child = result.children[0]
                 self.assertEqual(child.title, os_name)
@@ -1445,9 +1327,7 @@ class CompressedImageOSTests(unittest.TestCase):
                 self.assertIn(f"os: {os_name}", child.content)
                 self.assertIn(f"device: {device_type}", child.content)
                 expected_kind = (
-                    "smartphone"
-                    if device_type == tg.SMARTPHONE
-                    else "desktop"
+                    "smartphone" if device_type == tg.SMARTPHONE else "desktop"
                 )
                 self.assertIn(f"device_kind: {expected_kind}", child.content)
 
@@ -1460,14 +1340,10 @@ class CompressedImageOSTests(unittest.TestCase):
             base64.b64encode(data).decode("ascii"),
         )
         self.assertEqual(tg.data_uri_to_b64("abc"), "abc")
-        result = asyncio.run(
-            tg.transform_compressed_image_os(f"base64: {uri}", {})
-        )
+        result = asyncio.run(tg.transform_compressed_image_os(f"base64: {uri}", {}))
         self.assertEqual(result.children[0].title, "iOS")
 
-        no_data = asyncio.run(
-            tg.transform_compressed_image_os("just text", {})
-        )
+        no_data = asyncio.run(tg.transform_compressed_image_os("just text", {}))
         self.assertEqual(no_data.content, "No base64 image data found")
         self.assertFalse(no_data.children)
 
@@ -1485,9 +1361,7 @@ class CompressedImageOSTests(unittest.TestCase):
         )
         self.assertFalse(invalid_labeled.children)
         self.assertTrue(
-            invalid_labeled.content.startswith(
-                "Error analyzing image compression:"
-            )
+            invalid_labeled.content.startswith("Error analyzing image compression:")
         )
 
 
@@ -1510,17 +1384,13 @@ class PhoneToProfileTests(unittest.TestCase):
 
         self.assertEqual(len(client.requests), 2)
         import_request, delete_request = client.requests
-        self.assertIsInstance(
-            import_request, functions.contacts.ImportContactsRequest
-        )
+        self.assertIsInstance(import_request, functions.contacts.ImportContactsRequest)
         contact = import_request.contacts[0]
         self.assertEqual(contact.client_id, 0)
         self.assertEqual(contact.phone, "+12345678900")
         self.assertEqual(contact.first_name, "TargetProfile")
         self.assertEqual(contact.last_name, "")
-        self.assertIsInstance(
-            delete_request, functions.contacts.DeleteContactsRequest
-        )
+        self.assertIsInstance(delete_request, functions.contacts.DeleteContactsRequest)
         self.assertEqual(delete_request.id[0].user_id, 777)
         self.assertEqual(delete_request.id[0].access_hash, 888)
 
@@ -1603,11 +1473,14 @@ class TgScanAndGroupsTests(unittest.TestCase):
 
     def test_tgscan_credentials_resolution(self):
         default_url, default_key, default_test = tg._tgscan_credentials()
-        self.assertEqual((default_url, default_key, default_test), (
-            self.PROD_URL,
-            "",
-            False,
-        ))
+        self.assertEqual(
+            (default_url, default_key, default_test),
+            (
+                self.PROD_URL,
+                "",
+                False,
+            ),
+        )
         self.assertEqual(
             tg._tgscan_credentials(
                 modules={"tgscan_api_key": "prod", "tgscan_api_key_test": "test"}
@@ -1703,12 +1576,8 @@ class TgScanAndGroupsTests(unittest.TestCase):
                 return self.raw
 
         fake = FakeUrlOpen(json.dumps(payload).encode("utf-8"))
-        with mock.patch(
-            "src.modules.tg_transforms.urllib.request.urlopen", fake
-        ):
-            result = tg.query_tgscan(
-                "testuser", api_key="my_prod_key", test_mode=False
-            )
+        with mock.patch("src.modules.tg_transforms.urllib.request.urlopen", fake):
+            result = tg.query_tgscan("testuser", api_key="my_prod_key", test_mode=False)
 
         self.assertIsNotNone(result)
         self.assertFalse(result.is_test)
@@ -1740,18 +1609,14 @@ class TgScanAndGroupsTests(unittest.TestCase):
             },
         }
         fake_test = FakeUrlOpen(json.dumps(test_payload).encode("utf-8"))
-        with mock.patch(
-            "src.modules.tg_transforms.urllib.request.urlopen", fake_test
-        ):
+        with mock.patch("src.modules.tg_transforms.urllib.request.urlopen", fake_test):
             test_result = tg.query_tgscan(
                 "sample_target", api_key="my_test_key", test_mode=True
             )
         self.assertTrue(test_result.is_test)
         self.assertEqual(test_result.groups[0].identifier, "test_grp")
         self.assertEqual(calls[0][0].full_url, self.TEST_URL)
-        self.assertEqual(
-            calls[0][0].get_header("Api-key"), "my_test_key"
-        )
+        self.assertEqual(calls[0][0].get_header("Api-key"), "my_test_key")
 
     def test_query_tgscan_handles_errors_and_missing_key(self):
         bad_status = json.dumps(
@@ -1780,19 +1645,13 @@ class TgScanAndGroupsTests(unittest.TestCase):
             "src.modules.tg_transforms.urllib.request.urlopen",
             FakeUrlOpen(bad_status),
         ):
-            self.assertIsNone(
-                tg.query_tgscan("testuser", api_key="bad")
-            )
+            self.assertIsNone(tg.query_tgscan("testuser", api_key="bad"))
         with mock.patch(
             "src.modules.tg_transforms.urllib.request.urlopen",
             FakeUrlOpen(OSError("offline")),
         ):
-            self.assertIsNone(
-                tg.query_tgscan("testuser", api_key="key")
-            )
-        with mock.patch(
-            "src.modules.tg_transforms.urllib.request.urlopen"
-        ) as urlopen:
+            self.assertIsNone(tg.query_tgscan("testuser", api_key="key"))
+        with mock.patch("src.modules.tg_transforms.urllib.request.urlopen") as urlopen:
             self.assertIsNone(tg.query_tgscan("testuser"))
             self.assertIsNone(tg.query_tgscan("   ", api_key="key"))
             urlopen.assert_not_called()
@@ -1866,9 +1725,7 @@ class TgScanAndGroupsTests(unittest.TestCase):
         with mock.patch(
             "src.modules.tg_transforms.query_tgscan", side_effect=fake_query
         ):
-            result = asyncio.run(
-                tg.transform_profile_to_group(content, modules)
-            )
+            result = asyncio.run(tg.transform_profile_to_group(content, modules))
 
         self.assertEqual(calls, [("target_user", "prod-key", False)])
         self.assertEqual(len(result.children), 15)
@@ -1901,16 +1758,10 @@ class TgScanAndGroupsTests(unittest.TestCase):
             return None
 
         with (
-            mock.patch(
-                "src.modules.tg_transforms.query_tgscan", return_value=None
-            ),
-            mock.patch(
-                "src.modules.tg_transforms.asyncio.sleep", no_sleep
-            ),
+            mock.patch("src.modules.tg_transforms.query_tgscan", return_value=None),
+            mock.patch("src.modules.tg_transforms.asyncio.sleep", no_sleep),
         ):
-            result = asyncio.run(
-                tg.transform_profile_to_group("target_user", modules)
-            )
+            result = asyncio.run(tg.transform_profile_to_group("target_user", modules))
         self.assertFalse(result.children)
         self.assertEqual(result.content, "No associated groups found")
 
@@ -1945,9 +1796,7 @@ class TgScanAndGroupsTests(unittest.TestCase):
         }
         inline_results = [
             SimpleNamespace(
-                send_message=SimpleNamespace(
-                    message="Group: @inline_group"
-                ),
+                send_message=SimpleNamespace(message="Group: @inline_group"),
                 description="mirror https://t.me/mirror_group",
                 title="",
             )
@@ -1957,12 +1806,8 @@ class TgScanAndGroupsTests(unittest.TestCase):
             "tg_osint": FakeEngine(client),
             "settings": SimpleNamespace(group_search_bot="groupbot"),
         }
-        with mock.patch(
-            "src.modules.tg_transforms.query_tgscan", return_value=None
-        ):
-            result = asyncio.run(
-                tg.transform_profile_to_group("target_user", modules)
-            )
+        with mock.patch("src.modules.tg_transforms.query_tgscan", return_value=None):
+            result = asyncio.run(tg.transform_profile_to_group("target_user", modules))
 
         self.assertEqual(
             [child.title for child in result.children],
@@ -2000,23 +1845,15 @@ class TgScanAndGroupsTests(unittest.TestCase):
             return None
 
         with (
-            mock.patch(
-                "src.modules.tg_transforms.query_tgscan", return_value=None
-            ),
-            mock.patch(
-                "src.modules.tg_transforms.asyncio.sleep", no_sleep
-            ),
+            mock.patch("src.modules.tg_transforms.query_tgscan", return_value=None),
+            mock.patch("src.modules.tg_transforms.asyncio.sleep", no_sleep),
         ):
-            result = asyncio.run(
-                tg.transform_profile_to_group("target_user", modules)
-            )
+            result = asyncio.run(tg.transform_profile_to_group("target_user", modules))
 
         self.assertEqual(len(result.children), 1)
         self.assertEqual(result.children[0].title, "Dialog Group")
         self.assertIn("source: mtproto_bot", result.children[0].content)
-        self.assertEqual(
-            client.sent, [("dialog_bot", "@target_user")]
-        )
+        self.assertEqual(client.sent, [("dialog_bot", "@target_user")])
 
 
 class ProfileToIPTests(unittest.TestCase):
@@ -2024,9 +1861,7 @@ class ProfileToIPTests(unittest.TestCase):
         registered = []
         with (
             mock.patch.object(tg, "_webrtc_cleanup_registered", False),
-            mock.patch.object(
-                tg.atexit, "register", side_effect=registered.append
-            ),
+            mock.patch.object(tg.atexit, "register", side_effect=registered.append),
         ):
             tg._register_webrtc_teardown()
             tg._register_webrtc_teardown()
@@ -2101,18 +1936,9 @@ class ProfileToIPTests(unittest.TestCase):
         payload = {
             "@type": "Candidates",
             "candidates": [
-                {
-                    "sdpString": (
-                        "a=candidate:0 1 UDP 1 93.184.216.34 "
-                        "54321 typ srflx"
-                    )
-                },
+                {"sdpString": ("a=candidate:0 1 UDP 1 93.184.216.34 54321 typ srflx")},
                 {"sdpString": "invalid"},
-                {
-                    "sdpString": (
-                        "candidate:2 1 UDP 1 149.154.167.91 3478 typ relay"
-                    )
-                },
+                {"sdpString": ("candidate:2 1 UDP 1 149.154.167.91 3478 typ relay")},
             ],
         }
         record = logging.LogRecord(
@@ -2160,8 +1986,7 @@ class ProfileToIPTests(unittest.TestCase):
                     "candidates": [
                         {
                             "sdpString": (
-                                "candidate:9 1 UDP 1 93.184.216.34 "
-                                "55555 typ prflx"
+                                "candidate:9 1 UDP 1 93.184.216.34 55555 typ prflx"
                             )
                         }
                     ],
@@ -2183,34 +2008,12 @@ class ProfileToIPTests(unittest.TestCase):
                 return me
 
         candidates = [
-            {
-                "sdpString": (
-                    "candidate:0 1 UDP 1 93.184.216.34 5000 typ host"
-                )
-            },
-            {
-                "sdpString": (
-                    "candidate:1 1 UDP 2 93.184.216.34 5001 typ srflx"
-                )
-            },
-            {
-                "sdpString": (
-                    "candidate:2 1 UDP 3 93.184.216.34 5002 typ prflx"
-                )
-            },
-            {
-                "sdpString": (
-                    "candidate:3 1 UDP 4 149.154.167.91 3478 typ relay"
-                )
-            },
-            {
-                "sdpString": (
-                    "candidate:4 1 UDP 5 192.168.1.10 6000 typ host"
-                )
-            },
-            {
-                "sdpString": "candidate:5 1 UDP 6 8.8.8.8 6001 typ host"
-            },
+            {"sdpString": ("candidate:0 1 UDP 1 93.184.216.34 5000 typ host")},
+            {"sdpString": ("candidate:1 1 UDP 2 93.184.216.34 5001 typ srflx")},
+            {"sdpString": ("candidate:2 1 UDP 3 93.184.216.34 5002 typ prflx")},
+            {"sdpString": ("candidate:3 1 UDP 4 149.154.167.91 3478 typ relay")},
+            {"sdpString": ("candidate:4 1 UDP 5 192.168.1.10 6000 typ host")},
+            {"sdpString": "candidate:5 1 UDP 6 8.8.8.8 6001 typ host"},
         ]
         FakeCalls.instances = []
         FakeCalls.payload = {"@type": "Candidates", "candidates": candidates}
@@ -2221,9 +2024,7 @@ class ProfileToIPTests(unittest.TestCase):
             mock.patch.object(tg, "CallConfig", FakeConfig),
         ):
             found = asyncio.run(
-                tg.fetch_profile_ip(
-                    "target", timeout=15, client=client
-                )
+                tg.fetch_profile_ip("target", timeout=15, client=client)
             )
 
         by_address = {item.address: item for item in found}
@@ -2282,9 +2083,7 @@ class ProfileToIPTests(unittest.TestCase):
         client = ChannelFake(SimpleNamespace(id=1))
         modules = {"tg_osint": FakeEngine(client)}
         with mock.patch.object(tg, "PyTgCalls", None):
-            unavailable = asyncio.run(
-                tg.transform_profile_to_ip("alice", modules)
-            )
+            unavailable = asyncio.run(tg.transform_profile_to_ip("alice", modules))
         self.assertFalse(unavailable.children)
         self.assertEqual(
             unavailable.content,
@@ -2298,9 +2097,7 @@ class ProfileToIPTests(unittest.TestCase):
         ]
         calls = []
 
-        async def fake_fetch(
-            identifier, timeout=None, *, client=None, modules=None
-        ):
+        async def fake_fetch(identifier, timeout=None, *, client=None, modules=None):
             calls.append(identifier)
             return candidates
 
@@ -2309,9 +2106,7 @@ class ProfileToIPTests(unittest.TestCase):
             mock.patch.object(tg, "fetch_profile_ip", fake_fetch),
         ):
             result = asyncio.run(
-                tg.transform_profile_to_ip(
-                    "Username: @alice", modules
-                )
+                tg.transform_profile_to_ip("Username: @alice", modules)
             )
         self.assertEqual(calls, ["alice"])
         self.assertEqual(
@@ -2334,12 +2129,8 @@ class ProfileToIPTests(unittest.TestCase):
             mock.patch.object(tg, "PyTgCalls", object()),
             mock.patch.object(tg, "fetch_profile_ip", empty_fetch),
         ):
-            empty = asyncio.run(
-                tg.transform_profile_to_ip("alice", modules)
-            )
-        self.assertEqual(
-            empty.content, "No public IP address discovered for profile"
-        )
+            empty = asyncio.run(tg.transform_profile_to_ip("alice", modules))
+        self.assertEqual(empty.content, "No public IP address discovered for profile")
 
         async def unavailable_fetch(*args, **kwargs):
             raise tg.P2PUnavailableError("optional pytgcalls is not installed")
@@ -2348,9 +2139,7 @@ class ProfileToIPTests(unittest.TestCase):
             mock.patch.object(tg, "PyTgCalls", object()),
             mock.patch.object(tg, "fetch_profile_ip", unavailable_fetch),
         ):
-            p2p_error = asyncio.run(
-                tg.transform_profile_to_ip("alice", modules)
-            )
+            p2p_error = asyncio.run(tg.transform_profile_to_ip("alice", modules))
         self.assertEqual(
             p2p_error.content,
             "No public IP address discovered: optional pytgcalls is not installed",
@@ -2363,16 +2152,10 @@ class ProfileToIPTests(unittest.TestCase):
             mock.patch.object(tg, "PyTgCalls", object()),
             mock.patch.object(tg, "fetch_profile_ip", broken_fetch),
         ):
-            broken = asyncio.run(
-                tg.transform_profile_to_ip("alice", modules)
-            )
-        self.assertEqual(
-            broken.content, "Error resolving profile IP: boom"
-        )
+            broken = asyncio.run(tg.transform_profile_to_ip("alice", modules))
+        self.assertEqual(broken.content, "Error resolving profile IP: boom")
 
-        missing = asyncio.run(
-            tg.transform_profile_to_ip("  ", modules)
-        )
+        missing = asyncio.run(tg.transform_profile_to_ip("  ", modules))
         self.assertEqual(missing.content, "No user profile specified")
 
         class UserPrivacyRestrictedError(Exception):
@@ -2396,8 +2179,7 @@ class ProfileToIPTests(unittest.TestCase):
         cases = [
             (
                 privacy_fetch,
-                "Target user's Telegram privacy settings restrict "
-                "incoming calls",
+                "Target user's Telegram privacy settings restrict incoming calls",
             ),
             (
                 bot_fetch,
@@ -2413,18 +2195,14 @@ class ProfileToIPTests(unittest.TestCase):
                 mock.patch.object(tg, "PyTgCalls", object()),
                 mock.patch.object(tg, "fetch_profile_ip", fetch),
             ):
-                error_result = asyncio.run(
-                    tg.transform_profile_to_ip("alice", modules)
-                )
+                error_result = asyncio.run(tg.transform_profile_to_ip("alice", modules))
             self.assertEqual(error_result.content, expected)
 
 
 class StickerSetOwnerTests(unittest.TestCase):
     def test_resolves_owner_from_pack_id(self):
         owner_id = 123
-        response = SimpleNamespace(
-            set=SimpleNamespace(id=owner_id << 32)
-        )
+        response = SimpleNamespace(set=SimpleNamespace(id=owner_id << 32))
         owner = SimpleNamespace(
             id=owner_id,
             username="owner",
@@ -2432,9 +2210,7 @@ class StickerSetOwnerTests(unittest.TestCase):
             last_name="Owner",
             bot=False,
         )
-        client = StickerClient(
-            response=response, users={owner_id: owner}
-        )
+        client = StickerClient(response=response, users={owner_id: owner})
 
         result = asyncio.run(
             tg.transform_sticker_set_owner(
@@ -2445,9 +2221,7 @@ class StickerSetOwnerTests(unittest.TestCase):
 
         self.assertEqual(len(client.requests), 1)
         request = client.requests[0]
-        self.assertIsInstance(
-            request, functions.messages.GetStickerSetRequest
-        )
+        self.assertIsInstance(request, functions.messages.GetStickerSetRequest)
         self.assertEqual(request.stickerset.short_name, "CutePack")
         child = result.children[0]
         self.assertEqual(child.title, "Pack Owner")
@@ -2465,9 +2239,7 @@ class StickerSetOwnerTests(unittest.TestCase):
     def test_reads_short_name_content_field(self):
         owner_id = 555
         client = StickerClient(
-            response=SimpleNamespace(
-                set=SimpleNamespace(id=owner_id << 32)
-            ),
+            response=SimpleNamespace(set=SimpleNamespace(id=owner_id << 32)),
             users={
                 owner_id: SimpleNamespace(
                     id=owner_id,
@@ -2485,9 +2257,7 @@ class StickerSetOwnerTests(unittest.TestCase):
             )
         )
         self.assertEqual(result.children[0].title, "Owner")
-        self.assertEqual(
-            client.requests[0].stickerset.short_name, "pack_name"
-        )
+        self.assertEqual(client.requests[0].stickerset.short_name, "pack_name")
 
     def test_missing_pack_and_missing_input(self):
         client = StickerClient(response=SimpleNamespace(set=None))
@@ -2505,9 +2275,7 @@ class StickerSetOwnerTests(unittest.TestCase):
 
     def test_minimal_and_inline_bot_owner_fallbacks(self):
         owner_id = 777
-        response = SimpleNamespace(
-            set=SimpleNamespace(id=owner_id << 32)
-        )
+        response = SimpleNamespace(set=SimpleNamespace(id=owner_id << 32))
         minimal_client = StickerClient(response=response)
         minimal = asyncio.run(
             tg.transform_sticker_set_owner(
@@ -2517,9 +2285,7 @@ class StickerSetOwnerTests(unittest.TestCase):
         child = minimal.children[0]
         self.assertEqual(child.title, "User #777")
         self.assertIn("Extracted Owner ID: 777", child.content)
-        self.assertFalse(
-            any(ev.startswith("https://") for ev in child.evidence)
-        )
+        self.assertFalse(any(ev.startswith("https://") for ev in child.evidence))
 
         resolved = SimpleNamespace(
             id=owner_id,
@@ -2533,9 +2299,7 @@ class StickerSetOwnerTests(unittest.TestCase):
             users={"looked_up": resolved},
             inline_results=[
                 SimpleNamespace(
-                    send_message=SimpleNamespace(
-                        message="Owner @looked_up"
-                    ),
+                    send_message=SimpleNamespace(message="Owner @looked_up"),
                     description="",
                     title="",
                 )
@@ -2545,13 +2309,9 @@ class StickerSetOwnerTests(unittest.TestCase):
             "tg_osint": FakeEngine(inline_client),
             "settings": SimpleNamespace(user_lookup_bot="usinfobot"),
         }
-        inline = asyncio.run(
-            tg.transform_sticker_set_owner("pack_name", modules)
-        )
+        inline = asyncio.run(tg.transform_sticker_set_owner("pack_name", modules))
         self.assertEqual(inline.children[0].title, "Looked Up")
-        self.assertEqual(
-            inline_client.inline_calls, [("usinfobot", str(owner_id))]
-        )
+        self.assertEqual(inline_client.inline_calls, [("usinfobot", str(owner_id))])
 
         deleted_owner = SimpleNamespace(
             id=owner_id,
@@ -2570,9 +2330,7 @@ class StickerSetOwnerTests(unittest.TestCase):
             )
         )
         self.assertEqual(deleted.children[0].title, "User #777")
-        self.assertEqual(
-            deleted_client.inline_calls, [("usinfobot", str(owner_id))]
-        )
+        self.assertEqual(deleted_client.inline_calls, [("usinfobot", str(owner_id))])
 
 
 class RegistryAndControllerWiringTests(unittest.TestCase):
@@ -2595,12 +2353,8 @@ class RegistryAndControllerWiringTests(unittest.TestCase):
         self.assertEqual(
             channel["To Forwarded Channels"].output_type, "Telegram Channel"
         )
-        self.assertEqual(
-            channel["To Forwarded Users"].output_type, "Telegram Profile"
-        )
-        self.assertEqual(
-            channel["To Compressed Images"].output_type, "Photo"
-        )
+        self.assertEqual(channel["To Forwarded Users"].output_type, "Telegram Profile")
+        self.assertEqual(channel["To Compressed Images"].output_type, "Photo")
         self.assertEqual(channel["To Deleted Posts"].output_type, "URL")
         self.assertFalse(channel["To Deleted Posts"].use_content)
 
@@ -2646,9 +2400,7 @@ class RegistryAndControllerWiringTests(unittest.TestCase):
             evidence=[],
         )
         self.assertEqual(
-            _transform_input(
-                node, "Photo", node.title, node.content, "New Photo"
-            ),
+            _transform_input(node, "Photo", node.title, node.content, "New Photo"),
             "",
         )
 
@@ -2674,9 +2426,7 @@ class RegistryAndControllerWiringTests(unittest.TestCase):
             for item in controller.get_transforms(photo_node)
             if item.name == "To OS"
         )
-        count = asyncio.run(
-            controller._execute_async(photo_node, photo_transform)
-        )
+        count = asyncio.run(controller._execute_async(photo_node, photo_transform))
         self.assertEqual(count, 1)
         self.assertEqual(captured[-1][1].children[0].title, "iOS")
 
@@ -2727,15 +2477,11 @@ class RegistryAndControllerWiringTests(unittest.TestCase):
             if item.name == "To Sticker Set Owner"
         )
         count = asyncio.run(
-            sticker_controller._execute_async(
-                sticker_node, sticker_transform
-            )
+            sticker_controller._execute_async(sticker_node, sticker_transform)
         )
         self.assertEqual(count, 1)
         self.assertEqual(captured[-1][1].children[0].title, "Pack Owner")
-        self.assertEqual(
-            owner_client.requests[0].stickerset.short_name, "CutePack"
-        )
+        self.assertEqual(owner_client.requests[0].stickerset.short_name, "CutePack")
 
         group_client = GroupClient()
         group_controller = GraphTransformController(
@@ -2778,19 +2524,11 @@ class RegistryAndControllerWiringTests(unittest.TestCase):
             mock.patch(
                 "src.modules.tg_transforms.query_tgscan", side_effect=fake_query
             ),
-            mock.patch(
-                "src.modules.tg_transforms.asyncio.sleep", no_sleep
-            ),
+            mock.patch("src.modules.tg_transforms.asyncio.sleep", no_sleep),
         ):
-            asyncio.run(
-                group_controller._execute_async(
-                    profile_node, group_transform
-                )
-            )
+            asyncio.run(group_controller._execute_async(profile_node, group_transform))
         self.assertEqual(calls, ["target_user"])
-        self.assertEqual(
-            captured[-1][1].content, "No associated groups found"
-        )
+        self.assertEqual(captured[-1][1].content, "No associated groups found")
 
         ip_client = ChannelFake(SimpleNamespace(id=1))
         ip_controller = GraphTransformController(
@@ -2812,9 +2550,7 @@ class RegistryAndControllerWiringTests(unittest.TestCase):
         )
         identifiers = []
 
-        async def fake_fetch_ip(
-            identifier, timeout=None, *, client=None, modules=None
-        ):
+        async def fake_fetch_ip(identifier, timeout=None, *, client=None, modules=None):
             identifiers.append(identifier)
             return [tg.Candidate("93.184.216.34", 54321, "udp", "srflx")]
 
@@ -2822,9 +2558,7 @@ class RegistryAndControllerWiringTests(unittest.TestCase):
             mock.patch.object(tg, "PyTgCalls", object()),
             mock.patch.object(tg, "fetch_profile_ip", fake_fetch_ip),
         ):
-            asyncio.run(
-                ip_controller._execute_async(ip_node, ip_transform)
-            )
+            asyncio.run(ip_controller._execute_async(ip_node, ip_transform))
         self.assertEqual(identifiers, ["target_user"])
         self.assertEqual(captured[-1][1].children[0].title, "93.184.216.34")
 

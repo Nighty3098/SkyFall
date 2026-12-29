@@ -149,9 +149,7 @@ def normalize_identifier(value: str | None) -> str:
     if not value:
         return ""
     val = str(value).strip()
-    val = re.sub(
-        r"^https?://(?:www\.)?t\.me/(?:s/)?", "", val, flags=re.IGNORECASE
-    )
+    val = re.sub(r"^https?://(?:www\.)?t\.me/(?:s/)?", "", val, flags=re.IGNORECASE)
     val = re.sub(r"^t\.me/", "", val, flags=re.IGNORECASE)
     return val.lstrip("@").strip("/ ")
 
@@ -293,9 +291,7 @@ async def _connect(modules: dict[str, Any]) -> Any:
     if client is None:
         client = getattr(engine, "client", None)
     if client is None:
-        raise RuntimeError(
-            "Telegram is not authorized. Sign in from the Telegram tab."
-        )
+        raise RuntimeError("Telegram is not authorized. Sign in from the Telegram tab.")
     return client
 
 
@@ -407,10 +403,7 @@ def _forwarded_channel_source(
 
 
 def _user_deleted(user: Any) -> bool:
-    return bool(
-        getattr(user, "deleted", False)
-        or getattr(user, "is_deleted", False)
-    )
+    return bool(getattr(user, "deleted", False) or getattr(user, "is_deleted", False))
 
 
 def _has_forward_identity(message: Any) -> bool:
@@ -603,9 +596,7 @@ async def _invoke_request(
     if fallback_name:
         method = getattr(client, fallback_name, None)
         if callable(method):
-            return await _call_maybe_async(
-                method, *fallback_args, **fallback_kwargs
-            )
+            return await _call_maybe_async(method, *fallback_args, **fallback_kwargs)
     if errors:
         raise errors[-1]
     raise RuntimeError(
@@ -800,9 +791,7 @@ async def download_avatar_b64(client: Any, entity_obj: Any) -> str | None:
         if callable(download):
             for kwargs in ({"file": bytes}, {"in_memory": True}):
                 try:
-                    result = await _call_maybe_async(
-                        download, entity_obj, **kwargs
-                    )
+                    result = await _call_maybe_async(download, entity_obj, **kwargs)
                 except TypeError:
                     continue
                 except Exception:  # noqa: BLE001 - default avatar below
@@ -821,9 +810,7 @@ async def download_avatar_b64(client: Any, entity_obj: Any) -> str | None:
     return None
 
 
-def extract_text_slice(
-    text: str | None, offset: int, length: int
-) -> str | None:
+def extract_text_slice(text: str | None, offset: int, length: int) -> str | None:
     """Extract an entity substring using Telegram UTF-16 offsets."""
     if not text or offset < 0 or length <= 0:
         return None
@@ -852,9 +839,7 @@ def extract_group_links_from_text(
 
     for match in re.findall(r"@([a-zA-Z0-9_]{4,})", text):
         add(match)
-    for match in re.findall(
-        r"(?:https?://)?t\.me/([a-zA-Z0-9_]{4,})", text
-    ):
+    for match in re.findall(r"(?:https?://)?t\.me/([a-zA-Z0-9_]{4,})", text):
         add(match)
     for entity in entities or []:
         if isinstance(entity, MessageEntityTextUrl) and entity.url:
@@ -888,9 +873,7 @@ def extract_username_from_text(text: str | None) -> str | None:
     at_match = re.search(r"@([a-zA-Z0-9_]{4,32})\b", cleaned)
     if at_match:
         return at_match.group(1)
-    tme_match = re.search(
-        r"(?:https?://)?t\.me/([a-zA-Z0-9_]{4,32})\b", cleaned
-    )
+    tme_match = re.search(r"(?:https?://)?t\.me/([a-zA-Z0-9_]{4,32})\b", cleaned)
     if tme_match:
         return tme_match.group(1)
     label_match = re.search(
@@ -901,7 +884,7 @@ def extract_username_from_text(text: str | None) -> str | None:
     if label_match:
         return label_match.group(1)
     for line in cleaned.splitlines():
-        line = line.strip().strip("`*_\":, \t")
+        line = line.strip().strip('`*_":, \t')
         match = re.match(r"^@?([a-zA-Z][a-zA-Z0-9_]{3,31})$", line)
         if match:
             cand = match.group(1)
@@ -928,9 +911,7 @@ async def _query_inline_bot(
     try:
         inline_query = getattr(client, "inline_query", None)
         if callable(inline_query):
-            results = await _call_maybe_async(
-                inline_query, clean_bot, query_text
-            )
+            results = await _call_maybe_async(inline_query, clean_bot, query_text)
         else:
             legacy = getattr(client, "get_inline_bot_results", None)
             if not callable(legacy):
@@ -968,9 +949,8 @@ async def _query_bot_dialog(
             if not callable(iter_messages):
                 return None
             async for message in iter_messages(clean_bot, limit=5):
-                if (
-                    int(getattr(message, "id", 0) or 0) > sent_id
-                    and not getattr(message, "outgoing", False)
+                if int(getattr(message, "id", 0) or 0) > sent_id and not getattr(
+                    message, "outgoing", False
                 ):
                     return message
     except Exception as exc:  # noqa: BLE001 - optional bot fallback
@@ -1007,9 +987,7 @@ def _module_config(modules: dict[str, Any]) -> dict[str, Any]:
                 value = getattr(settings, key)
             except Exception:  # noqa: BLE001 - ignore unusual properties
                 continue
-            if not callable(value) and isinstance(
-                value, (str, int, float, bool, dict)
-            ):
+            if not callable(value) and isinstance(value, (str, int, float, bool, dict)):
                 config[key] = value
     engine = modules.get("tg_osint")
     engine_config = getattr(engine, "config", None)
@@ -1048,9 +1026,7 @@ def _scan_limit(modules: dict[str, Any] | None, default: int = MESSAGE_LIMIT) ->
     return value if value > 0 else default
 
 
-def _concurrency(
-    modules: dict[str, Any] | None, default: int = 10
-) -> int:
+def _concurrency(modules: dict[str, Any] | None, default: int = 10) -> int:
     raw = _setting_value(
         modules or {},
         ("concurrency", "CONCURRENCY"),
@@ -1121,8 +1097,7 @@ async def _profile_child(
         "ID": getattr(user, "id", None),
         "Username": f"@{username}" if username else None,
         "Name": full_name or _display_name(user),
-        "Phone": getattr(user, "phone", None)
-        or getattr(user, "phone_number", None),
+        "Phone": getattr(user, "phone", None) or getattr(user, "phone_number", None),
         "Bot": getattr(user, "bot", None)
         if getattr(user, "bot", None) is not None
         else None,
@@ -1222,18 +1197,14 @@ def parse_bot_referral(raw_url: str | None) -> ReferralMatch | None:
             parsed = urllib.parse.urlparse(clean_url)
             query = urllib.parse.parse_qs(parsed.query)
             domain_list = query.get("domain", [])
-            bot_username = (
-                domain_list[0].strip().lstrip("@") if domain_list else None
-            )
+            bot_username = domain_list[0].strip().lstrip("@") if domain_list else None
             if not bot_username or bot_username.lower() in _RESERVED_PATHS:
                 return None
             for param in _CHANNEL_REFERRAL_PARAMS:
                 values = query.get(param)
                 if values and values[0].strip():
                     code = values[0].strip()
-                    canonical = (
-                        f"https://t.me/{bot_username}?{param}={code}"
-                    )
+                    canonical = f"https://t.me/{bot_username}?{param}={code}"
                     return ReferralMatch(
                         url=canonical,
                         original_url=clean_url,
@@ -1275,10 +1246,7 @@ def parse_bot_referral(raw_url: str | None) -> ReferralMatch | None:
     if not ref_param or not ref_code:
         return None
     if len(segments) > 1 and ref_param in ("startapp", "startattach"):
-        canonical = (
-            f"https://t.me/{raw_username}/{segments[1]}"
-            f"?{ref_param}={ref_code}"
-        )
+        canonical = f"https://t.me/{raw_username}/{segments[1]}?{ref_param}={ref_code}"
     else:
         canonical = f"https://t.me/{raw_username}?{ref_param}={ref_code}"
     return ReferralMatch(
@@ -1363,9 +1331,7 @@ def extract_referrals_from_message(
     for entities, source_text in entity_sources:
         for entity in entities:
             if isinstance(entity, MessageEntityTextUrl) and entity.url:
-                anchor = extract_text_slice(
-                    source_text, entity.offset, entity.length
-                )
+                anchor = extract_text_slice(source_text, entity.offset, entity.length)
                 consider(entity.url, link_text=anchor)
             elif isinstance(entity, MessageEntityUrl):
                 url_value = getattr(entity, "url", None)
@@ -1416,32 +1382,20 @@ async def collect_bot_referrals(
                     last_post_id=message.id,
                     mention_count=1,
                     post_urls=[post_url],
-                    button_texts=(
-                        [item.button_text] if item.button_text else []
-                    ),
+                    button_texts=([item.button_text] if item.button_text else []),
                     link_texts=([item.link_text] if item.link_text else []),
                     is_forwarded=is_forwarded,
                 )
             else:
                 ref_item = referrals[key]
                 ref_item.mention_count += 1
-                ref_item.first_post_id = min(
-                    ref_item.first_post_id, message.id
-                )
-                ref_item.last_post_id = max(
-                    ref_item.last_post_id, message.id
-                )
+                ref_item.first_post_id = min(ref_item.first_post_id, message.id)
+                ref_item.last_post_id = max(ref_item.last_post_id, message.id)
                 if post_url not in ref_item.post_urls:
                     ref_item.post_urls.append(post_url)
-                if (
-                    item.button_text
-                    and item.button_text not in ref_item.button_texts
-                ):
+                if item.button_text and item.button_text not in ref_item.button_texts:
                     ref_item.button_texts.append(item.button_text)
-                if (
-                    item.link_text
-                    and item.link_text not in ref_item.link_texts
-                ):
+                if item.link_text and item.link_text not in ref_item.link_texts:
                     ref_item.link_texts.append(item.link_text)
     return list(referrals.values())
 
@@ -1554,8 +1508,7 @@ async def transform_bot_referral_profile(
                         client, str(lookup_bot), str(profile_id), timeout=8.0
                     )
                     reply_text = (
-                        getattr(reply, "message", None)
-                        or getattr(reply, "text", None)
+                        getattr(reply, "message", None) or getattr(reply, "text", None)
                         if reply is not None
                         else None
                     )
@@ -1616,9 +1569,7 @@ async def transform_deleted_posts(
         channel = await _resolve_channel(client, value)
         clean_id = _channel_target(value)
         ids: list[int] = []
-        async for message in client.iter_messages(
-            channel, limit=_scan_limit(modules)
-        ):
+        async for message in client.iter_messages(channel, limit=_scan_limit(modules)):
             ids.append(int(message.id))
         missing = find_missing_ids(ids)
         children = []
@@ -1720,9 +1671,7 @@ async def transform_forwarded_users(
         return TransformResult(
             children=children,
             content=(
-                "No forwarded users or sender names found"
-                if not children
-                else ""
+                "No forwarded users or sender names found" if not children else ""
             ),
         )
     except Exception as exc:  # noqa: BLE001 - surface failures in graph
@@ -1746,9 +1695,7 @@ class DeviceSignature:
 
 SIGNATURES: tuple[DeviceSignature, ...] = (
     DeviceSignature(
-        bytes.fromhex(
-            "FFD8FFE000104A46494600010100000100010000FFDB004300090607"
-        ),
+        bytes.fromhex("FFD8FFE000104A46494600010100000100010000FFDB004300090607"),
         "iOS",
         SMARTPHONE,
     ),
@@ -1790,30 +1737,22 @@ SIGNATURES: tuple[DeviceSignature, ...] = (
         DESKTOP,
     ),
     DeviceSignature(
-        bytes.fromhex(
-            "FFD8FFE000104A46494600010101009000900000FFE201DB"
-        ),
+        bytes.fromhex("FFD8FFE000104A46494600010101009000900000FFE201DB"),
         "Desktop macOS (High-DPI)",
         DESKTOP,
     ),
     DeviceSignature(
-        bytes.fromhex(
-            "FFD8FFE000104A46494600010100000100010000FFDB004300090606"
-        ),
+        bytes.fromhex("FFD8FFE000104A46494600010100000100010000FFDB004300090606"),
         "macOS (Preview)",
         DESKTOP,
     ),
     DeviceSignature(
-        bytes.fromhex(
-            "FFD8FFE000104A46494600010100000100010000FFDB004300080606"
-        ),
+        bytes.fromhex("FFD8FFE000104A46494600010100000100010000FFDB004300080606"),
         "macOS (Export)",
         DESKTOP,
     ),
     DeviceSignature(
-        bytes.fromhex(
-            "FFD8FFE000104A46494600010101009000900000FFDB004300"
-        ),
+        bytes.fromhex("FFD8FFE000104A46494600010101009000900000FFDB004300"),
         "macOS (Retina)",
         DESKTOP,
     ),
@@ -1832,17 +1771,13 @@ def _extract_image_bytes(value: Any) -> bytes | None:
     text = _value_text(value)
     if not text:
         return None
-    data_uri = re.search(
-        r"data:image/[A-Za-z0-9.+-]+;base64,([A-Za-z0-9+/=\s]+)", text
-    )
+    data_uri = re.search(r"data:image/[A-Za-z0-9.+-]+;base64,([A-Za-z0-9+/=\s]+)", text)
     if data_uri:
         try:
             return base64.b64decode(data_uri.group(1))
         except Exception:  # noqa: BLE001 - try other forms
             pass
-    field = _first_field(
-        text, ("base64", "image_base64", "preview", "data", "image")
-    )
+    field = _first_field(text, ("base64", "image_base64", "preview", "data", "image"))
     candidates = [(field, True)] if field else [(text, False)]
     for candidate, is_field in candidates:
         candidate = candidate.strip()
@@ -1874,9 +1809,7 @@ async def transform_compressed_image_os(
 ) -> TransformResult:
     del modules
     text = _value_text(value)
-    labeled = _first_field(
-        text, ("base64", "image_base64", "preview", "data", "image")
-    )
+    labeled = _first_field(text, ("base64", "image_base64", "preview", "data", "image"))
     image_bytes: bytes | None
     if labeled:
         candidate = labeled.strip()
@@ -1893,9 +1826,7 @@ async def transform_compressed_image_os(
                     re.sub(r"\s+", "", candidate), validate=True
                 )
         except Exception as exc:  # noqa: BLE001 - reference surfaces decode errors
-            return TransformResult(
-                content=f"Error analyzing image compression: {exc}"
-            )
+            return TransformResult(content=f"Error analyzing image compression: {exc}")
     else:
         image_bytes = _extract_image_bytes(value)
     if not image_bytes:
@@ -1939,9 +1870,7 @@ async def _delete_imported_contact(client: Any, user: Any) -> None:
     access_hash = getattr(user, "access_hash", None)
     if access_hash is None:
         try:
-            input_user = await _call_maybe_async(
-                client.get_input_entity, user_id
-            )
+            input_user = await _call_maybe_async(client.get_input_entity, user_id)
             access_hash = getattr(input_user, "access_hash", 0) or 0
         except Exception:  # noqa: BLE001 - best-effort cleanup
             access_hash = 0
@@ -2054,6 +1983,7 @@ def _tgscan_credentials(
                 value = getattr(settings, key, None)
                 if value not in (None, ""):
                     config.setdefault(key, value)
+
     def lookup(key: str) -> Any:
         value = config.get(key)
         if value in (None, ""):
@@ -2069,9 +1999,7 @@ def _tgscan_credentials(
 
     prod_url = str(lookup("tgscan_url_prod") or _TGSCAN_PROD_URL)
     test_url = str(lookup("tgscan_url_test") or _TGSCAN_TEST_URL)
-    prod_key = str(
-        lookup("tgscan_api_key_prod") or lookup("tgscan_api_key") or ""
-    )
+    prod_key = str(lookup("tgscan_api_key_prod") or lookup("tgscan_api_key") or "")
     test_key = str(lookup("tgscan_api_key_test") or "")
     if test_mode is None:
         configured_mode = lookup("tgscan_test_mode")
@@ -2156,9 +2084,7 @@ def query_tgscan(
         "Content-Type": "application/x-www-form-urlencoded",
     }
     data = urllib.parse.urlencode({"query": clean_query}).encode("utf-8")
-    request = urllib.request.Request(
-        url, data=data, headers=headers, method="POST"
-    )
+    request = urllib.request.Request(url, data=data, headers=headers, method="POST")
     proxy_url = _tgscan_proxy_url(settings, modules)
     try:
         if proxy_url:
@@ -2342,18 +2268,14 @@ async def _search_user_groups(
         if group_bot:
             mtproto_groups: list[str] = []
             try:
-                inline_results = await _query_inline_bot(
-                    client, group_bot, clean_query
-                )
+                inline_results = await _query_inline_bot(client, group_bot, clean_query)
                 for result in inline_results:
                     send_message = getattr(result, "send_message", None)
                     text = getattr(send_message, "message", None)
                     if not text:
                         text = getattr(result, "description", None)
                     if text:
-                        mtproto_groups.extend(
-                            extract_group_links_from_text(str(text))
-                        )
+                        mtproto_groups.extend(extract_group_links_from_text(str(text)))
             except Exception:  # noqa: BLE001 - dialog fallback below
                 pass
             if not mtproto_groups:
@@ -2361,9 +2283,7 @@ async def _search_user_groups(
                     client,
                     str(group_bot),
                     f"@{clean_query}",
-                    timeout=_configured_timeout(
-                        modules, default=15.0
-                    ),
+                    timeout=_configured_timeout(modules, default=15.0),
                 )
                 if reply is not None:
                     reply_text = (
@@ -2377,9 +2297,7 @@ async def _search_user_groups(
             for group_link in mtproto_groups:
                 cleaned = normalize_identifier(group_link)
                 if cleaned:
-                    discovered.append(
-                        (cleaned, cleaned, None, None, "mtproto_bot")
-                    )
+                    discovered.append((cleaned, cleaned, None, None, "mtproto_bot"))
     seen: set[str] = set()
     unique: list[tuple[str, str, int | None, str | None, str]] = []
     for entry in discovered:
@@ -2440,15 +2358,11 @@ async def transform_profile_to_group(
         if not query:
             return TransformResult(content="No username or ID specified")
         client = await _connect(modules)
-        api_key = _setting_value(
-            modules, ("tgscan_api_key", "TGSCAN_API_KEY"), None
-        )
+        api_key = _setting_value(modules, ("tgscan_api_key", "TGSCAN_API_KEY"), None)
         test_mode_raw = _setting_value(
             modules, ("tgscan_test_mode", "TGSCAN_TEST_MODE"), None
         )
-        test_mode = (
-            _truthy(test_mode_raw) if test_mode_raw not in (None, "") else None
-        )
+        test_mode = _truthy(test_mode_raw) if test_mode_raw not in (None, "") else None
         groups = await _search_user_groups(
             client,
             query,
@@ -2647,17 +2561,14 @@ async def fetch_profile_ip(
     _register_webrtc_teardown()
     if PyTgCalls is None:
         raise P2PUnavailableError(
-            "P2P profile IP capture is unavailable: optional pytgcalls is "
-            "not installed"
+            "P2P profile IP capture is unavailable: optional pytgcalls is not installed"
         )
     if client is None:
         client = await _connect(modules or {})
     clean_id = normalize_identifier(identifier)
     if not clean_id:
         return []
-    target: int | str = (
-        int(clean_id) if clean_id.lstrip("-").isdigit() else clean_id
-    )
+    target: int | str = int(clean_id) if clean_id.lstrip("-").isdigit() else clean_id
     peer = await _get_user(client, target)
     me = await _call_maybe_async(client.get_me)
     if (
@@ -2713,9 +2624,7 @@ async def fetch_profile_ip(
         signaling_callback = getattr(binding, "on_signaling_data", None)
         if callable(signaling_callback):
             try:
-                signaling_callback(
-                    lambda _chat_id, data: handler.emit_bytes(data)
-                )
+                signaling_callback(lambda _chat_id, data: handler.emit_bytes(data))
             except Exception:  # noqa: BLE001 - native callback is optional
                 pass
 
@@ -2725,11 +2634,10 @@ async def fetch_profile_ip(
             getattr(app, "confirm_call", None) if app is not None else None
         )
         if app is not None and callable(original_confirm):
+
             async def hooked_confirm_call(*args: Any, **kwargs: Any) -> Any:
                 nonlocal p2p_allowed
-                result = await _call_maybe_async(
-                    original_confirm, *args, **kwargs
-                )
+                result = await _call_maybe_async(original_confirm, *args, **kwargs)
                 p2p_allowed = getattr(result, "p2p_allowed", None)
                 return result
 
@@ -2737,9 +2645,7 @@ async def fetch_profile_ip(
                 app.confirm_call = hooked_confirm_call
             except Exception:  # noqa: BLE001 - optional hook
                 pass
-        config = (
-            CallConfig(timeout=conn_timeout) if CallConfig else None
-        )
+        config = CallConfig(timeout=conn_timeout) if CallConfig else None
         in_call = True
         try:
             await calls.play(peer.id, config=config)
@@ -2801,9 +2707,7 @@ async def transform_profile_to_ip(
             modules, ("connection_timeout", "CONNECTION_TIMEOUT"), None
         )
         custom_timeout = (
-            int(timeout_raw)
-            if str(timeout_raw or "").strip().isdigit()
-            else None
+            int(timeout_raw) if str(timeout_raw or "").strip().isdigit() else None
         )
         try:
             candidates = await fetch_profile_ip(
@@ -2813,9 +2717,7 @@ async def transform_profile_to_ip(
                 modules=modules,
             )
         except P2PUnavailableError as exc:
-            return TransformResult(
-                content=f"No public IP address discovered: {exc}"
-            )
+            return TransformResult(content=f"No public IP address discovered: {exc}")
         except Exception as exc:  # noqa: BLE001 - surface failures in graph
             error_name = type(exc).__name__
             if error_name in {
@@ -2824,8 +2726,7 @@ async def transform_profile_to_ip(
                 "ButtonUserPrivacyRestrictedError",
             }:
                 message = (
-                    "Target user's Telegram privacy settings restrict "
-                    "incoming calls"
+                    "Target user's Telegram privacy settings restrict incoming calls"
                 )
             elif error_name in {
                 "UserIsBot",
@@ -2835,10 +2736,7 @@ async def transform_profile_to_ip(
                 "UserDeactivatedBan",
                 "UserDeactivatedBanError",
             }:
-                message = (
-                    "Target account is inactive or a bot; calls are not "
-                    "supported"
-                )
+                message = "Target account is inactive or a bot; calls are not supported"
             elif error_name in {
                 "UsernameNotOccupied",
                 "UsernameNotOccupiedError",
@@ -2905,9 +2803,7 @@ async def _fetch_custom_emoji_documents(
         getter = getattr(client, "get_custom_emoji_stickers", None)
         if not callable(getter):
             raise
-        result = await _call_maybe_async(
-            getter, custom_emoji_ids=list(document_ids)
-        )
+        result = await _call_maybe_async(getter, custom_emoji_ids=list(document_ids))
         if result is None:
             return []
         if isinstance(result, (list, tuple)):
@@ -2918,9 +2814,7 @@ async def _fetch_custom_emoji_documents(
     return list(getattr(result, "documents", None) or [])
 
 
-async def _sticker_set_thumbnail_b64(
-    client: Any, short_name: str
-) -> str | None:
+async def _sticker_set_thumbnail_b64(client: Any, short_name: str) -> str | None:
     try:
         sticker_set = await _fetch_sticker_set(client, short_name)
     except Exception:  # noqa: BLE001 - optional preview fallback
@@ -2936,9 +2830,7 @@ async def _sticker_set_thumbnail_b64(
             thumb_version = getattr(set_info, "thumb_version", None)
             if thumb_version is not None:
                 thumb_ref = tl_types.InputStickerSetThumb(
-                    stickerset=InputStickerSetShortName(
-                        short_name=short_name
-                    ),
+                    stickerset=InputStickerSetShortName(short_name=short_name),
                     thumb_version=int(thumb_version),
                 )
                 data = await _download_file_bytes(client, thumb_ref)
@@ -2960,9 +2852,7 @@ async def _sticker_set_thumbnail_b64(
     return base64.b64encode(data).decode("utf-8")
 
 
-async def _custom_emoji_thumbnail_b64(
-    client: Any, document: Any
-) -> str | None:
+async def _custom_emoji_thumbnail_b64(client: Any, document: Any) -> str | None:
     if document is None:
         return None
     thumbs = _thumbnail_sizes(document)
@@ -2982,9 +2872,7 @@ async def _custom_emoji_thumbnail_b64(
                 client, document, thumb=raw_thumb, fallback_full=False
             )
         else:
-            data = await _download_media_bytes(
-                client, raw_thumb, fallback_full=False
-            )
+            data = await _download_media_bytes(client, raw_thumb, fallback_full=False)
             if data is None:
                 data = await _download_media_bytes(
                     client, document, thumb=raw_thumb, fallback_full=False
@@ -3014,16 +2902,12 @@ async def transform_sticker_set_owner(
         )
         if field:
             text = field
-        addstickers = re.search(
-            r"/addstickers/([^/?#\s]+)", text, re.IGNORECASE
-        )
+        addstickers = re.search(r"/addstickers/([^/?#\s]+)", text, re.IGNORECASE)
         if addstickers:
             text = addstickers.group(1)
         clean_name = normalize_identifier(text)
         if not clean_name:
-            return TransformResult(
-                content="No sticker set short name specified"
-            )
+            return TransformResult(content="No sticker set short name specified")
         client = await _connect(modules)
         sticker_set = await _fetch_sticker_set(client, clean_name)
         set_info = getattr(sticker_set, "set", None) if sticker_set else None
@@ -3129,9 +3013,7 @@ def extract_exif(data: bytes) -> dict[str, Any]:
                 ifd_data = exif.get_ifd(ifd_code)
                 parsed = {
                     str(
-                        ExifTags.GPSTAGS.get(tag)
-                        or ExifTags.TAGS.get(tag)
-                        or tag
+                        ExifTags.GPSTAGS.get(tag) or ExifTags.TAGS.get(tag) or tag
                     ): str(val)
                     for tag, val in ifd_data.items()
                 }

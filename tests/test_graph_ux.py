@@ -41,42 +41,22 @@ class GraphUxTest(unittest.TestCase):
             self.gw.viewportUpdateMode(),
             GraphWidget.ViewportUpdateMode.BoundingRectViewportUpdate,
         )
+        self.assertTrue(self.gw.renderHints() & QPainter.RenderHint.TextAntialiasing)
 
-    def test_zoomed_out_node_labels_stay_screen_readable(self):
-        self._add(0, 0, "Readable node")
-        self.gw.resize(640, 480)
-        self.gw.show()
-        _app.processEvents()
+    def test_zooming_out_does_not_add_foreground_node_cards(self):
+        self._add(0, 0, "Ordinary node")
+        self.gw.setTransform(QTransform.fromScale(0.25, 0.25))
+        image = QImage(640, 480, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        painter = QPainter(image)
+        self.gw.drawForeground(painter, self.gw.sceneRect())
+        painter.end()
 
-        def render_foreground(scale):
-            self.gw.setTransform(QTransform.fromScale(scale, scale))
-            self.gw.centerOn(0, 0)
-            _app.processEvents()
-            image = QImage(
-                self.gw.viewport().size(),
-                QImage.Format.Format_ARGB32_Premultiplied,
-            )
-            image.fill(0)
-            painter = QPainter(image)
-            scene_rect = self.gw.mapToScene(self.gw.viewport().rect()).boundingRect()
-            self.gw.drawForeground(painter, scene_rect)
-            painter.end()
-            return image
-
-        readable = render_foreground(0.25)
-        zoomed = render_foreground(0.8)
-        self.assertTrue(
-            any(
-                readable.pixelColor(x, y).alpha()
-                for x in range(readable.width())
-                for y in range(readable.height())
-            )
-        )
         self.assertFalse(
             any(
-                zoomed.pixelColor(x, y).alpha()
-                for x in range(zoomed.width())
-                for y in range(zoomed.height())
+                image.pixelColor(x, y).alpha()
+                for x in range(image.width())
+                for y in range(image.height())
             )
         )
 
@@ -320,13 +300,10 @@ class GraphUxTest(unittest.TestCase):
         self.assertAlmostEqual(view_center.x(), target.x(), delta=1.0)
         self.assertAlmostEqual(view_center.y(), target.y(), delta=1.0)
 
-    def test_minimap_can_be_toggled(self):
+    def test_graph_view_does_not_create_a_minimap(self):
         self._add(0, 0, "Alice")
-        self.assertTrue(self.gw._minimap_enabled)
-        self.gw.set_minimap_visible(False)
-        self.assertFalse(self.gw._minimap_enabled)
-        self.gw.set_minimap_visible(True)
-        self.assertTrue(self.gw._minimap_enabled)
+        self.assertFalse(hasattr(self.gw, "_minimap"))
+        self.assertFalse(hasattr(self.gw, "set_minimap_visible"))
 
     def test_hovering_node_highlights_incoming_and_outgoing_edges(self):
         first = self._add(0, 0, "A")

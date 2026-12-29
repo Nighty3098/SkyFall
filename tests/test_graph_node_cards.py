@@ -120,6 +120,15 @@ class GraphNodeCardsTest(unittest.TestCase):
             graph_lib._REMOTE_CACHE[url] = pixmap
             self.assertEqual(node._media_evidence(), [pixmap])
 
+    def test_node_painter_enables_text_antialiasing(self):
+        node = NodeItem(title="Readable", entity_type="Person")
+        image = QImage(160, 128, QImage.Format.Format_ARGB32_Premultiplied)
+        painter = QPainter(image)
+        node.paint(painter, None)
+
+        self.assertTrue(painter.renderHints() & QPainter.RenderHint.TextAntialiasing)
+        painter.end()
+
     def test_nodes_use_open_glyphs_instead_of_filled_card_panels(self):
         rendered = self._render(NodeItem(title="example.com", entity_type="Domain"))
 

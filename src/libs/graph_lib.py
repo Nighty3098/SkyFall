@@ -1656,6 +1656,7 @@ class NodeItem(QGraphicsItem):
 
     def paint(self, painter, option, widget=None):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         c = _theme_colors()
         type_color = QColor(
@@ -2648,135 +2649,6 @@ class TransformPickerDialog(QDialog):
         return self._selected
 
 
-class GraphMiniMap(QWidget):
-    """A compact overview of the graph with a draggable viewport frame."""
-
-    def __init__(self, parent, graph):
-        super().__init__(parent)
-        self._graph = graph
-        self._bounds = QRectF()
-        self._scale = 1.0
-        self._offset = QPointF()
-        self._dragging = False
-        self.setFixedSize(190, 130)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Minimap — click or drag to navigate")
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-
-    def paintEvent(self, event):
-        del event
-        from src.ui.theme import current_theme, get_palette
-
-        pal = get_palette(current_theme())
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        outer = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        background = QColor(pal["surface"])
-        background.setAlpha(232)
-        painter.setBrush(QBrush(background))
-        painter.setPen(QPen(QColor(pal["border"]), 1))
-        painter.drawRoundedRect(outer, 7, 7)
-
-        scene = self._graph.scene()
-        if scene is None:
-            return
-        nodes = [
-            item
-            for item in scene.items()
-            if isinstance(item, NodeItem) and item.isVisible()
-        ]
-        view_rect = self._graph.mapToScene(self._graph.viewport().rect()).boundingRect()
-        if not nodes:
-            self._bounds = QRectF()
-            return
-
-        scene_rect = QRectF()
-        for node in nodes:
-            scene_rect = scene_rect.united(node.sceneBoundingRect())
-        bounds = scene_rect.united(view_rect)
-        pad = max(bounds.width(), bounds.height()) * 0.05 + 8
-        bounds = bounds.adjusted(-pad, -pad, pad, pad)
-        inner = QRectF(self.rect()).adjusted(7, 7, -7, -7)
-        if bounds.width() <= 0 or bounds.height() <= 0:
-            return
-        self._scale = min(
-            inner.width() / bounds.width(), inner.height() / bounds.height()
-        )
-        self._offset = QPointF(
-            inner.left() + (inner.width() - bounds.width() * self._scale) / 2.0,
-            inner.top() + (inner.height() - bounds.height() * self._scale) / 2.0,
-        )
-        self._bounds = bounds
-
-        def to_widget(point):
-            return QPointF(
-                self._offset.x() + (point.x() - bounds.left()) * self._scale,
-                self._offset.y() + (point.y() - bounds.top()) * self._scale,
-            )
-
-        painter.setClipRect(inner)
-        painter.setPen(Qt.PenStyle.NoPen)
-        for node in nodes:
-            rect = node.sceneBoundingRect()
-            top_left = to_widget(rect.topLeft())
-            bottom_right = to_widget(rect.bottomRight())
-            color = QColor(node.color or ENTITY_COLORS.get(node.entity_type, "#636e72"))
-            if node.isSelected():
-                color = QColor(pal["accent"])
-            painter.setBrush(QBrush(color))
-            mapped = QRectF(top_left, bottom_right).normalized()
-            painter.drawRect(
-                QRectF(
-                    mapped.x(),
-                    mapped.y(),
-                    max(1.0, mapped.width()),
-                    max(1.0, mapped.height()),
-                )
-            )
-
-        viewport = QRectF(
-            to_widget(view_rect.topLeft()), to_widget(view_rect.bottomRight())
-        ).normalized()
-        viewport = viewport.intersected(inner)
-        view_color = QColor(pal["accent"])
-        view_color.setAlpha(32)
-        painter.setBrush(QBrush(view_color))
-        painter.setPen(QPen(QColor(pal["accent"]), 1.2))
-        painter.drawRect(viewport)
-        painter.setClipping(False)
-
-    def _navigate(self, pos):
-        if self._bounds.isNull() or self._scale <= 0:
-            return
-        scene_x = self._bounds.left() + (pos.x() - self._offset.x()) / self._scale
-        scene_y = self._bounds.top() + (pos.y() - self._offset.y()) / self._scale
-        self._graph.centerOn(scene_x, scene_y)
-        self._graph.viewport().update()
-        self.update()
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._dragging = True
-            self._navigate(event.position())
-            event.accept()
-            return
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event):
-        if self._dragging and event.buttons() & Qt.MouseButton.LeftButton:
-            self._navigate(event.position())
-            event.accept()
-            return
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._dragging = False
-            event.accept()
-            return
-        super().mouseReleaseEvent(event)
-
-
 class GraphWidget(QGraphicsView):
     nodeAdded = Signal(object)
     edgeAdded = Signal(object)
@@ -2792,7 +2664,9 @@ class GraphWidget(QGraphicsView):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setRenderHints(
-            QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform
+            QPainter.RenderHint.Antialiasing
+            | QPainter.RenderHint.TextAntialiasing
+            | QPainter.RenderHint.SmoothPixmapTransform
         )
         self.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
@@ -2838,72 +2712,13 @@ class GraphWidget(QGraphicsView):
         self._accept_drops = True
         self.setAcceptDrops(True)
 
-        self._minimap_enabled = True
-        self._minimap = GraphMiniMap(self.viewport(), self)
-        self._minimap.hide()
-        self._minimap_timer = QTimer(self)
-        self._minimap_timer.setSingleShot(True)
-        self._minimap_timer.setInterval(50)
-        self._minimap_timer.timeout.connect(self._minimap.update)
-        self._scene.changed.connect(self._on_scene_changed)
-
         # Entity resolution: exact duplicates are merged after transforms by
         # default; fuzzy matches always require an explicit confirmation.
         self._auto_resolve_enabled = True
         self._resolution_config = DEFAULT_CONFIG
 
-    def _on_scene_changed(self, *_args):
-        if hasattr(self, "_minimap"):
-            self._sync_minimap()
-
-    def _sync_minimap(self):
-        if not hasattr(self, "_minimap"):
-            return
-        visible = self._minimap_enabled and self._has_visible_nodes()
-        self._minimap.setVisible(visible)
-        if visible:
-            self._position_minimap()
-            self._minimap.raise_()
-            self._schedule_minimap_update()
-        else:
-            self._minimap_timer.stop()
-
-    def _schedule_minimap_update(self):
-        if not self._minimap.isHidden() and not self._minimap_timer.isActive():
-            self._minimap_timer.start()
-
-    def _position_minimap(self):
-        if not hasattr(self, "_minimap"):
-            return
-        margin = 14
-        width = self._minimap.width()
-        height = self._minimap.height()
-        self._minimap.move(
-            max(0, self.viewport().width() - width - margin),
-            max(0, self.viewport().height() - height - margin),
-        )
-
-    def set_minimap_visible(self, visible: bool):
-        self._minimap_enabled = bool(visible)
-        self._sync_minimap()
-        self.status_message("Minimap shown" if visible else "Minimap hidden")
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._position_minimap()
-
-    def scrollContentsBy(self, dx, dy):
-        super().scrollContentsBy(dx, dy)
-        if hasattr(self, "_minimap"):
-            self._schedule_minimap_update()
-
     def _has_nodes(self) -> bool:
         return any(isinstance(i, NodeItem) for i in self._scene.items())
-
-    def _has_visible_nodes(self) -> bool:
-        return any(
-            isinstance(i, NodeItem) and i.isVisible() for i in self._scene.items()
-        )
 
     def drawBackground(self, painter, rect):
         super().drawBackground(painter, rect)
@@ -2939,124 +2754,6 @@ class GraphWidget(QGraphicsView):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPoints(QPolygonF(points))
 
-    ZOOM_LABEL_SCALE = 0.55
-
-    def _paint_zoom_labels(self, painter, scene_rect):
-        if abs(self.transform().m11()) >= self.ZOOM_LABEL_SCALE:
-            return
-
-        scale = max(abs(self.transform().m11()), 1e-6)
-        search_rect = scene_rect.adjusted(
-            -120 / scale,
-            -48 / scale,
-            120 / scale,
-            48 / scale,
-        )
-        nodes = [
-            item
-            for item in self._scene.items(
-                search_rect,
-                Qt.ItemSelectionMode.IntersectsItemBoundingRect,
-                Qt.SortOrder.DescendingOrder,
-                self.transform(),
-            )
-            if isinstance(item, NodeItem) and item.isVisible()
-        ]
-        if not nodes:
-            return
-
-        viewport = self.viewport().rect()
-        title_font = _ui_font(9, bold=True)
-        content_font = _ui_font(8)
-        title_metrics = QFontMetrics(title_font)
-        content_metrics = QFontMetrics(content_font)
-        label_y = (
-            NodeItem._ICON_TOP
-            + NodeItem._ICON_SIZE
-            + NodeItem._TEXT_GAP
-            + QFontMetrics(_ui_font(NodeItem._TEXT_FONT_SIZE, bold=True)).height()
-        )
-        labels = []
-        for node in nodes:
-            anchor = self.mapFromScene(
-                node.mapToScene(QPointF(node._width / 2, label_y))
-            )
-            if not viewport.adjusted(-32, -32, 32, 32).contains(anchor):
-                continue
-            title = node.title or node.entity_type
-            content = (node.content or "").partition("\n")[0].strip()
-            height = title_metrics.height() + 9
-            if content:
-                height += content_metrics.height()
-            labels.append((node, anchor, title, content, height))
-
-        painter.save()
-        painter.resetTransform()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pal = _theme_colors()
-        max_width = max(72, min(220, viewport.width() - 16))
-        placed = []
-        for node, anchor, title, content, height in sorted(
-            labels, key=lambda entry: (entry[1].y(), entry[1].x())
-        ):
-            width = max_width
-            for other_node, other_anchor, *_ in labels:
-                if other_node is node:
-                    continue
-                if abs(anchor.y() - other_anchor.y()) < height:
-                    distance = abs(anchor.x() - other_anchor.x())
-                    if distance > 0:
-                        width = min(width, max(72, distance - 8))
-
-            title_line = title_metrics.elidedText(
-                title, Qt.TextElideMode.ElideRight, width - 16
-            )
-            content_line = content_metrics.elidedText(
-                content, Qt.TextElideMode.ElideRight, width - 16
-            )
-            x = max(
-                viewport.left() + 8,
-                min(anchor.x() - width / 2, viewport.right() - width - 8),
-            )
-            y = anchor.y() + 2
-            candidate = QRectF(x, y, width, height)
-            if candidate.bottom() > viewport.bottom() - 4:
-                candidate.moveTop(anchor.y() - height - 2)
-            while any(candidate.intersects(previous) for previous in placed):
-                candidate.translate(0, height + 3)
-                if candidate.bottom() > viewport.bottom() - 4:
-                    candidate.moveTop(max(viewport.top() + 4, anchor.y() - height - 2))
-                    break
-
-            background = QColor(pal["card_bg"])
-            background.setAlpha(244)
-            painter.setBrush(QBrush(background))
-            painter.setPen(QPen(QColor(pal["card_border"]), 1))
-            painter.drawRoundedRect(candidate, 6, 6)
-            painter.setPen(QPen(QColor(pal["card_title"])))
-            painter.setFont(title_font)
-            title_rect = QRectF(
-                candidate.left() + 8,
-                candidate.top() + 3,
-                candidate.width() - 16,
-                title_metrics.height(),
-            )
-            painter.drawText(title_rect, Qt.AlignmentFlag.AlignCenter, title_line)
-            if content:
-                painter.setFont(content_font)
-                painter.setPen(QPen(QColor(pal["card_content"])))
-                content_rect = QRectF(
-                    candidate.left() + 8,
-                    title_rect.bottom() + 1,
-                    candidate.width() - 16,
-                    content_metrics.height(),
-                )
-                painter.drawText(
-                    content_rect, Qt.AlignmentFlag.AlignCenter, content_line
-                )
-            placed.append(candidate)
-        painter.restore()
-
     def drawForeground(self, painter, rect):
         super().drawForeground(painter, rect)
         if not self._has_nodes():
@@ -3078,8 +2775,6 @@ class GraphWidget(QGraphicsView):
                 "Drag an entity from the palette, or double-click the canvas\n"
                 "to create one.  The MCP agent can also build the graph.",
             )
-        else:
-            self._paint_zoom_labels(painter, rect)
         self._paint_status_overlay(painter)
 
     def _clear_status(self):
@@ -3134,8 +2829,6 @@ class GraphWidget(QGraphicsView):
             return False
         bounds = bounds.adjusted(-margin, -margin, margin, margin)
         self.fitInView(bounds, Qt.AspectRatioMode.KeepAspectRatio)
-        if hasattr(self, "_minimap"):
-            self._minimap.update()
         return True
 
     def _dropped_graph_file(self, mime):
@@ -3252,7 +2945,6 @@ class GraphWidget(QGraphicsView):
             if isinstance(item, EdgeItem):
                 item.setVisible(item.source.isVisible() and item.target.isVisible())
         self._scene.update()
-        self._sync_minimap()
         return visible, len(nodes)
 
     def _update_summary(self):
@@ -3266,8 +2958,6 @@ class GraphWidget(QGraphicsView):
             self.selectionChanged.emit(nodes[0])
         else:
             self.selectionChanged.emit(None)
-        if hasattr(self, "_minimap") and self._minimap.isVisible():
-            self._minimap.update()
 
     def _open_url(self, url: QUrl):
         if not QDesktopServices.openUrl(url):
@@ -3616,10 +3306,6 @@ class GraphWidget(QGraphicsView):
         zout_act.triggered.connect(self.zoom_out)
         reset_act = QAction("Reset Zoom", self)
         reset_act.triggered.connect(self.reset_zoom)
-        minimap_act = QAction("Minimap", self)
-        minimap_act.setCheckable(True)
-        minimap_act.setChecked(self._minimap_enabled)
-        minimap_act.triggered.connect(self.set_minimap_visible)
         for action in (
             fit_act,
             fit_selection_act,
@@ -3628,8 +3314,6 @@ class GraphWidget(QGraphicsView):
             reset_act,
         ):
             view_menu.addAction(action)
-        view_menu.addSeparator()
-        view_menu.addAction(minimap_act)
         menu.addMenu(view_menu)
 
         menu.exec(self.viewport().mapToGlobal(pos))
@@ -3648,8 +3332,6 @@ class GraphWidget(QGraphicsView):
         factor = target / current
         if abs(factor - 1.0) > 1e-9:
             self.scale(factor, factor)
-            if hasattr(self, "_minimap"):
-                self._minimap.update()
 
     def zoom_in(self):
         self._zoom_by(1.25)
@@ -3907,8 +3589,6 @@ class GraphWidget(QGraphicsView):
             return False
         bounds = bounds.adjusted(-margin, -margin, margin, margin)
         self.fitInView(bounds, Qt.AspectRatioMode.KeepAspectRatio)
-        if hasattr(self, "_minimap"):
-            self._minimap.update()
         self.status_message(f"Framed {len(nodes)} node{'s' if len(nodes) != 1 else ''}")
         return True
 
@@ -4896,9 +4576,6 @@ class GraphWidget(QGraphicsView):
             return
         if ctrl and key == Qt.Key.Key_D:
             self.duplicate_selection()
-            return
-        if ctrl and shift and key == Qt.Key.Key_M:
-            self.set_minimap_visible(not self._minimap_enabled)
             return
         if ctrl and key in (Qt.Key.Key_Z, Qt.Key.Key_Y):
             if key == Qt.Key.Key_Y or shift:

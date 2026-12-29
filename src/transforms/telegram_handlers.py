@@ -538,6 +538,55 @@ async def _forward_sources(value, modules):
         return _error("Forward source lookup", exc)
 
 
+async def _forwarded_groups(value, modules):
+    try:
+        client = await _connect(modules)
+        group = await _resolve(client, value)
+        found = {}
+        async for message in client.iter_messages(group, limit=_scan_limit(modules)):
+            peer, entity_type = _forward_peer(message)
+            if peer is None or entity_type != "Telegram Group":
+                continue
+            peer_id = (
+                peer.channel_id
+                if isinstance(peer, PeerChannel)
+                else peer.chat_id
+                if isinstance(peer, PeerChat)
+                else str(peer)
+            )
+            key = (entity_type, peer_id)
+            if key in found:
+                continue
+            try:
+                entity = await _call_maybe_async(client.get_entity, peer)
+            except Exception:  # noqa: BLE001 - preserve a minimal source node
+                entity = None
+            if entity is None:
+                found[key] = _fallback_forward_child(
+                    peer, entity_type, getattr(message, "id", None)
+                )
+                continue
+            username = _entity_username(entity)
+            link = _entity_link(entity)
+            evidence = await _avatar_evidence(client, entity, [link] if link else [])
+            found[key] = _child(
+                _display_name(entity),
+                "Telegram Group",
+                id=getattr(entity, "id", peer_id),
+                username=username,
+                source_message_id=getattr(message, "id", None),
+                link=link,
+                evidence=evidence,
+            )
+        children = list(found.values())
+        return TransformResult(
+            children=children,
+            content="No forwarded groups found" if not children else "",
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _error("Forwarded group lookup", exc)
+
+
 async def _forwarded_channels(value, modules):
     try:
         client = await _connect(modules)
@@ -549,6 +598,8 @@ async def _forwarded_channels(value, modules):
         async for message in client.iter_messages(
             channel, limit=_scan_limit(modules)
         ):
+            if _forward_peer(message)[1] != "Telegram Channel":
+                continue
             if not _is_forwarded_from_another_chat(
                 message, channel, clean_id
             ):
@@ -771,7 +822,7 @@ async def _media(value, modules, media_kind: str):
             )
         return TransformResult(children=children)
     except Exception as exc:  # noqa: BLE001
-        return _error(f"Channel {media_kind} scan", exc)
+        return _error(f"Telegram {media_kind} scan", exc)
 
 
 async def _compressed_images(value, modules):
@@ -811,7 +862,7 @@ async def _compressed_images(value, modules):
             )
         return TransformResult(children=children)
     except Exception as exc:  # noqa: BLE001
-        return _error("Channel compressed image scan", exc)
+        return _error("Compressed photo scan", exc)
 
 
 def _sticker_set_name(document, *, custom: bool = False) -> str | None:
@@ -1229,6 +1280,10 @@ async def transform_forwarded_channels(value, modules):
     return await _forwarded_channels(value, modules)
 
 
+async def transform_forwarded_groups(value, modules):
+    return await _forwarded_groups(value, modules)
+
+
 async def transform_forwarded_users(value, modules):
     return await _transform_forwarded_users(value, modules)
 
@@ -1267,6 +1322,75 @@ async def transform_message_gaps(value, modules):
 
 async def transform_group_admins(value, modules):
     return await _group_admins(value, modules)
+
+
+async def transform_group_participants(value, modules):
+    try:
+        client = await _connect(modules)
+        group = await _resolve(client, value)
+        participants = {}
+        async for message in client.iter_messages(group, limit=_scan_limit(modules)):
+            sender = getattr(message, "sender", None)
+            sender_id = getattr(message, "sender_id", None)
+            if sender is None and sender_id is not None:
+                try:
+                    sender = await _get_user(client, sender_id)
+                except Exception:  # noqa: BLE001 - skip unresolved senders
+                    sender = None
+            if sender is None or getattr(sender, "id", None) is None:
+                continue
+            if not (
+                hasattr(sender, "first_name")
+                or hasattr(sender, "bot")
+            ):
+                continue
+            user_id = int(sender.id)
+            entry = participants.setdefault(
+                user_id,
+                {"user": sender, "messages": 0, "last_message_id": None},
+            )
+            entry["messages"] += 1
+            if entry["last_message_id"] is None:
+                entry["last_message_id"] = getattr(message, "id", None)
+
+        sem = asyncio.Semaphore(_concurrency(modules))
+
+        async def _participant_child(entry):
+            async with sem:
+                return await _profile_child(
+                    client,
+                    entry["user"],
+                    extra_fields={
+                        "group": _display_name(group),
+                        "messages_in_sample": entry["messages"],
+                        "last_message_id": entry["last_message_id"],
+                    },
+                )
+
+        ordered = sorted(
+            participants.values(),
+            key=lambda entry: (-entry["messages"], str(_display_name(entry["user"]))),
+        )
+        children = (
+            list(
+                await asyncio.gather(*(_participant_child(entry) for entry in ordered))
+            )
+            if ordered
+            else []
+        )
+        return TransformResult(
+            children=children,
+            content=(
+                "No visible user participants in the scanned group messages"
+                if not children
+                else (
+                    f"Participants found in up to {_scan_limit(modules)} "
+                    "recent messages"
+                )
+            ),
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _error("Group participant lookup", exc)
 
 
 async def transform_profile_details(value, modules):
@@ -1316,8 +1440,10 @@ __all__ = [
     "transform_emoji_sets",
     "transform_forward_sources",
     "transform_forwarded_channels",
+    "transform_forwarded_groups",
     "transform_forwarded_users",
     "transform_group_admins",
+    "transform_group_participants",
     "transform_linked_group",
     "transform_message_gaps",
     "transform_phone_to_profile",

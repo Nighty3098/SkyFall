@@ -2578,10 +2578,15 @@ class StickerSetOwnerTests(unittest.TestCase):
 class RegistryAndControllerWiringTests(unittest.TestCase):
     def test_new_transform_registry_entries_and_content_flags(self):
         registry = build_builtin_registry()
-        self.assertEqual(
-            [item.name for item in registry["Telegram Group"]],
-            ["Group Administrators"],
-        )
+        group_names = {item.name for item in registry["Telegram Group"]}
+        self.assertIn("Group Administrators", group_names)
+        self.assertIn("Active Participants", group_names)
+        self.assertIn("Photos", group_names)
+        self.assertIn("Videos", group_names)
+        self.assertIn("To Forwarded Groups", group_names)
+        self.assertNotIn("Similar Channels", group_names)
+        self.assertNotIn("Linked Discussion Group", group_names)
+        self.assertNotIn("To Authors", group_names)
 
         def by_name(entity_type):
             return {item.name: item for item in registry[entity_type]}

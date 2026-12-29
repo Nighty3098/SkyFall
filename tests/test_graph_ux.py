@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPointF, Qt  # noqa: E402
+from PySide6.QtCore import QPointF, QRectF, Qt  # noqa: E402
 from PySide6.QtGui import QFontMetrics, QImage, QPainter, QTransform  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
@@ -26,7 +26,14 @@ from src.controllers.graph_transform_controller import (  # noqa: E402
     TransformDef,
     TransformResult,
 )
-from src.libs.graph_lib import EdgeItem, GraphWidget, NodeItem, _ui_font  # noqa: E402
+from src.libs.graph_lib import (  # noqa: E402
+    MAX_BACKGROUND_DOTS,
+    EdgeItem,
+    GraphWidget,
+    NodeItem,
+    _background_grid_spacing,
+    _ui_font,
+)
 
 _app = QApplication.instance() or QApplication([])
 
@@ -41,6 +48,16 @@ class GraphUxTest(unittest.TestCase):
         screen_height = text_height * self.gw.transform().m11()
 
         self.assertAlmostEqual(screen_height, GraphWidget.DEFAULT_LABEL_HEIGHT_PX)
+
+    def test_zoomed_out_background_dot_count_is_capped(self):
+        rect = QRectF(-16000, -9000, 32000, 18000)
+        spacing = _background_grid_spacing(rect)
+        estimated_dots = (math.ceil(rect.width() / spacing) + 1) * (
+            math.ceil(rect.height() / spacing) + 1
+        )
+
+        self.assertLessEqual(estimated_dots, MAX_BACKGROUND_DOTS)
+        self.assertEqual(_background_grid_spacing(QRectF(0, 0, 640, 480)), 40.0)
 
     def test_graph_uses_partial_viewport_updates(self):
         self.assertEqual(

@@ -84,6 +84,7 @@ _SETTINGS_DEFAULTS = {
     "window_blur": True,
     "use_system_proxy": False,
     "telegram_use_proxy": False,
+    "mcp_auth_required": True,
     "mcp_investigation_root": "",
     "trusted_proxies": [],
 }

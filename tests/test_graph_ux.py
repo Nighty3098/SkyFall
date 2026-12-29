@@ -11,7 +11,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPointF, Qt  # noqa: E402
-from PySide6.QtGui import QImage, QPainter, QTransform  # noqa: E402
+from PySide6.QtGui import QFontMetrics, QImage, QPainter, QTransform  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QApplication,
@@ -26,7 +26,7 @@ from src.controllers.graph_transform_controller import (  # noqa: E402
     TransformDef,
     TransformResult,
 )
-from src.libs.graph_lib import EdgeItem, GraphWidget, NodeItem  # noqa: E402
+from src.libs.graph_lib import EdgeItem, GraphWidget, NodeItem, _ui_font  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
 
@@ -35,6 +35,12 @@ class GraphUxTest(unittest.TestCase):
     def setUp(self):
         self.gw = GraphWidget()
         self.gw._status_timer.stop()
+
+    def test_initial_zoom_sets_node_text_height_to_ten_pixels(self):
+        text_height = QFontMetrics(_ui_font(NodeItem._TEXT_FONT_SIZE)).height()
+        screen_height = text_height * self.gw.transform().m11()
+
+        self.assertAlmostEqual(screen_height, GraphWidget.DEFAULT_LABEL_HEIGHT_PX)
 
     def test_graph_uses_partial_viewport_updates(self):
         self.assertEqual(

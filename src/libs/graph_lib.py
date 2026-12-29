@@ -36,6 +36,7 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
     QPolygonF,
+    QTransform,
 )
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from PySide6.QtWidgets import (
@@ -2660,6 +2661,15 @@ class GraphWidget(QGraphicsView):
     # minimum for very large graphs.
     ZOOM_MIN = 0.02
     ZOOM_MAX = 6.0
+    DEFAULT_LABEL_HEIGHT_PX = 10.0
+
+    @classmethod
+    def _default_zoom_for_labels(cls) -> float:
+        text_height = max(
+            QFontMetrics(_ui_font(NodeItem._TEXT_FONT_SIZE)).height(),
+            QFontMetrics(_ui_font(NodeItem._TEXT_FONT_SIZE, bold=True)).height(),
+        )
+        return cls.DEFAULT_LABEL_HEIGHT_PX / max(1, text_height)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -2678,6 +2688,8 @@ class GraphWidget(QGraphicsView):
         self._scene = QGraphicsScene(self)
         self._scene.setSceneRect(-5000, -5000, 10000, 10000)
         self.setScene(self._scene)
+        initial_zoom = self._default_zoom_for_labels()
+        self.setTransform(QTransform.fromScale(initial_zoom, initial_zoom))
         self._scene.selectionChanged.connect(self._on_selection_changed)
 
         self._panning = False

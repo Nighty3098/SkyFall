@@ -1349,17 +1349,9 @@ def _get_tg_engine(modules):
     proxy = modules.get("proxy")
     if proxy is not None:
         try:
-            proxy_url = proxy.get_proxy_url() or proxy.get_first_proxy()
-            desired_url = proxy_url or ""
-            desired_use = bool(proxy_url)
-            config = getattr(engine, "config", None)
-            unchanged = (
-                isinstance(config, dict)
-                and config.get("proxy_list", "") == desired_url
-                and bool(config.get("use_proxy", False)) == desired_use
-            )
-            if not unchanged:
-                engine.set_proxy(proxy_url, use_proxy=desired_use)
+            from src.modules.tg.proxy import refresh_engine_proxy
+
+            refresh_engine_proxy(engine, proxy)
         except Exception:  # noqa: BLE001 - proxy refresh must not block lookups
             pass
     return engine

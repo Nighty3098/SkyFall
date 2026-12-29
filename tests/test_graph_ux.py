@@ -1,12 +1,18 @@
 """Tests for the graph canvas interaction layer (Maltego-style conveniences)."""
 
 import asyncio
+import math
 import os
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPointF  # noqa: E402
+from PySide6.QtCore import QPointF, Qt  # noqa: E402
+from PySide6.QtGui import QFontMetrics, QImage, QPainter, QTransform  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QApplication,
     QGraphicsSceneHoverEvent,
@@ -20,7 +26,7 @@ from src.controllers.graph_transform_controller import (  # noqa: E402
     TransformDef,
     TransformResult,
 )
-from src.libs.graph_lib import EdgeItem, GraphWidget, NodeItem  # noqa: E402
+from src.libs.graph_lib import EdgeItem, GraphWidget, NodeItem, _ui_font  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
 
@@ -29,6 +35,36 @@ class GraphUxTest(unittest.TestCase):
     def setUp(self):
         self.gw = GraphWidget()
         self.gw._status_timer.stop()
+
+    def test_initial_zoom_sets_node_text_height_to_ten_pixels(self):
+        text_height = QFontMetrics(_ui_font(NodeItem._TEXT_FONT_SIZE)).height()
+        screen_height = text_height * self.gw.transform().m11()
+
+        self.assertAlmostEqual(screen_height, GraphWidget.DEFAULT_LABEL_HEIGHT_PX)
+
+    def test_graph_uses_partial_viewport_updates(self):
+        self.assertEqual(
+            self.gw.viewportUpdateMode(),
+            GraphWidget.ViewportUpdateMode.BoundingRectViewportUpdate,
+        )
+        self.assertTrue(self.gw.renderHints() & QPainter.RenderHint.TextAntialiasing)
+
+    def test_zooming_out_does_not_add_foreground_node_cards(self):
+        self._add(0, 0, "Ordinary node")
+        self.gw.setTransform(QTransform.fromScale(0.25, 0.25))
+        image = QImage(640, 480, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        painter = QPainter(image)
+        self.gw.drawForeground(painter, self.gw.sceneRect())
+        painter.end()
+
+        self.assertFalse(
+            any(
+                image.pixelColor(x, y).alpha()
+                for x in range(image.width())
+                for y in range(image.height())
+            )
+        )
 
     def _nodes(self):
         return [i for i in self.gw._scene.items() if isinstance(i, NodeItem)]
@@ -146,6 +182,118 @@ class GraphUxTest(unittest.TestCase):
         self.assertEqual(len(self._edges()), 3)
         self.assertEqual(self.gw.connect_selected("all"), 0)
 
+    def test_edges_attach_to_node_circles_from_any_direction(self):
+        offsets = [(300, 0), (-300, 0), (0, 300), (0, -300), (240, 180)]
+        for index, (dx, dy) in enumerate(offsets):
+            source = self._add(index * 700, 0, f"source {index}")
+            target = self._add(index * 700 + dx, dy, f"target {index}")
+            edge = self.gw.add_edge(source, target)
+
+            source_center = source.mapToScene(source._connection_center())
+            target_center = target.mapToScene(target._connection_center())
+            start = edge.path().elementAt(0)
+            end = edge.path().currentPosition()
+
+            self.assertAlmostEqual(
+                math.hypot(start.x - source_center.x(), start.y - source_center.y()),
+                source._connection_radius(),
+                places=5,
+            )
+            self.assertAlmostEqual(
+                math.hypot(end.x() - target_center.x(), end.y() - target_center.y()),
+                target._connection_radius(),
+                places=5,
+            )
+
+    def test_shift_drag_from_icon_creates_a_connection(self):
+        self.gw.resize(800, 600)
+        source = self._add(-150, 0, "source")
+        target = self._add(150, 0, "target")
+        self.gw.show()
+        self.gw.centerOn(0, 60)
+        QApplication.processEvents()
+
+        source_pos = self.gw.mapFromScene(
+            source.mapToScene(source._connection_center())
+        )
+        target_pos = self.gw.mapFromScene(
+            target.mapToScene(target._connection_center())
+        )
+        QTest.mousePress(
+            self.gw.viewport(),
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.ShiftModifier,
+            source_pos,
+        )
+        QTest.mouseMove(self.gw.viewport(), target_pos, 20)
+        QTest.mouseRelease(
+            self.gw.viewport(),
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+            target_pos,
+        )
+        QApplication.processEvents()
+
+        self.assertEqual(len(self._edges()), 1)
+
+    def test_shift_drag_to_label_does_not_create_a_connection(self):
+        self.gw.resize(800, 600)
+        source = self._add(-150, 0, "source")
+        target = self._add(150, 0, "target")
+        self.gw.show()
+        self.gw.centerOn(0, 60)
+        QApplication.processEvents()
+
+        source_pos = self.gw.mapFromScene(
+            source.mapToScene(source._connection_center())
+        )
+        target_label = self.gw.mapFromScene(target.mapToScene(QPointF(80, 86)))
+        QTest.mousePress(
+            self.gw.viewport(),
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.ShiftModifier,
+            source_pos,
+        )
+        QTest.mouseMove(self.gw.viewport(), target_label, 20)
+        QTest.mouseRelease(
+            self.gw.viewport(),
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+            target_label,
+        )
+        QApplication.processEvents()
+
+        self.assertEqual(len(self._edges()), 0)
+
+    def test_dragging_former_resize_corner_keeps_node_size_fixed(self):
+        self.gw.resize(800, 600)
+        node = self._add(0, 0, "node")
+        self.gw.show()
+        self.gw.centerOn(80, 60)
+        QApplication.processEvents()
+
+        former_resize_corner = self.gw.mapFromScene(node.mapToScene(QPointF(154, 114)))
+        QTest.mousePress(
+            self.gw.viewport(),
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+            former_resize_corner,
+        )
+        QTest.mouseMove(
+            self.gw.viewport(),
+            former_resize_corner + QPointF(30, 25).toPoint(),
+            20,
+        )
+        QTest.mouseRelease(
+            self.gw.viewport(),
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+            former_resize_corner + QPointF(30, 25).toPoint(),
+        )
+        QApplication.processEvents()
+
+        self.assertEqual((node._width, node._height), (160, 120))
+
     def test_fit_selection_frames_only_selected_nodes(self):
         self._add(0, 0, "A")
         second = self._add(1000, 1000, "B")
@@ -158,13 +306,10 @@ class GraphUxTest(unittest.TestCase):
         self.assertAlmostEqual(view_center.x(), target.x(), delta=1.0)
         self.assertAlmostEqual(view_center.y(), target.y(), delta=1.0)
 
-    def test_minimap_can_be_toggled(self):
+    def test_graph_view_does_not_create_a_minimap(self):
         self._add(0, 0, "Alice")
-        self.assertTrue(self.gw._minimap_enabled)
-        self.gw.set_minimap_visible(False)
-        self.assertFalse(self.gw._minimap_enabled)
-        self.gw.set_minimap_visible(True)
-        self.assertTrue(self.gw._minimap_enabled)
+        self.assertFalse(hasattr(self.gw, "_minimap"))
+        self.assertFalse(hasattr(self.gw, "set_minimap_visible"))
 
     def test_hovering_node_highlights_incoming_and_outgoing_edges(self):
         first = self._add(0, 0, "A")
@@ -212,6 +357,79 @@ class GraphUxTest(unittest.TestCase):
         middle.setSelected(False)
         self.assertEqual(incoming._make_pen().color(), unrelated._make_pen().color())
         self.assertEqual(outgoing._make_pen().color(), unrelated._make_pen().color())
+
+
+class GraphNodeOpenMenuTest(unittest.TestCase):
+    def setUp(self):
+        self.gw = GraphWidget()
+        self.gw._status_timer.stop()
+
+    def test_geolocation_open_menu_has_multiple_map_providers(self):
+        node = NodeItem(title="52.52, 13.405", entity_type="Geolocation")
+        menu = self.gw._build_node_open_menu(node)
+        maps_menu = next(
+            action.menu()
+            for action in menu.actions()
+            if action.text() == "Open in Maps"
+        )
+
+        self.assertEqual(
+            [action.text() for action in maps_menu.actions()],
+            ["Google Maps", "Yandex Maps", "2GIS", "OpenStreetMap", "Bing Maps"],
+        )
+        with patch(
+            "src.libs.graph_lib.QDesktopServices.openUrl", return_value=True
+        ) as open_url:
+            maps_menu.actions()[0].trigger()
+
+        self.assertIn("query=52.52%2C13.405", open_url.call_args.args[0].toString())
+
+    def test_local_image_and_document_open_with_system_handler(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            image_path = Path(temp_dir) / "photo.jpg"
+            document_path = Path(temp_dir) / "report.pdf"
+            image_path.write_bytes(b"image")
+            document_path.write_bytes(b"document")
+
+            location = NodeItem(title="52.52, 13.405", entity_type="Geolocation")
+            location.evidence = [str(image_path)]
+            open_menu = self.gw._build_node_open_menu(location)
+            image_action = next(
+                action
+                for action in open_menu.actions()
+                if action.text() == "Open Image in System Viewer"
+            )
+            with patch(
+                "src.libs.graph_lib.QDesktopServices.openUrl", return_value=True
+            ) as open_url:
+                image_action.trigger()
+            self.assertEqual(
+                os.path.normcase(open_url.call_args.args[0].toLocalFile()),
+                os.path.normcase(str(image_path)),
+            )
+
+            document = NodeItem(title="Report", entity_type="Document")
+            document.content = f"Path: {document_path}"
+            open_menu = self.gw._build_node_open_menu(document)
+            file_action = next(
+                action
+                for action in open_menu.actions()
+                if action.text() == "Open File in System Viewer"
+            )
+            with patch(
+                "src.libs.graph_lib.QDesktopServices.openUrl", return_value=True
+            ) as open_url:
+                file_action.trigger()
+            self.assertEqual(
+                os.path.normcase(open_url.call_args.args[0].toLocalFile()),
+                os.path.normcase(str(document_path)),
+            )
+
+    def test_telegram_post_link_is_not_treated_as_a_local_image(self):
+        node = NodeItem(title="Post 12", entity_type="Telegram Photo")
+        node.evidence = ["https://t.me/public_channel/12"]
+
+        self.assertIsNone(self.gw._build_node_open_menu(node))
 
 
 class GraphTransformUxTest(unittest.TestCase):

@@ -709,7 +709,6 @@ _GRAPH_TOOLTIPS = {
         "Ctrl+T runs a transform on the selection\n"
         "Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste \u00b7 Ctrl+D duplicates\n"
         "Ctrl+Z undoes \u00b7 Ctrl+Shift+Z redoes \u00b7 Delete removes the selection\n"
-        "Ctrl+Shift+M toggles the minimap\n"
         "Drop a .json / .graphml / .gexf / .csv file to open it"
     ),
 }

@@ -84,7 +84,7 @@ python3 main.py -d
 
 **Development:** `./check.sh` (lint), `./format.sh` (autoformat).
 
-**Telegram:** for the downloader to work, you must first authorize a session via `setup_telegram.py` (creates `tg_session.session`).
+**Telegram:** open **Settings → Telegram**, enter the API ID, API hash and phone number, then use **Create / sign in session**. The runtime Telegram settings tab preserves the existing API credential widgets and session controls without changing `resources/form.ui`. The phone code and optional two-step password are entered in a separate window. The shared Telethon session is stored at `~/.skyfall/tg_session.session` and reused by Telegram OSINT, the downloader, analyzer and graph transforms.
 
 ---
 
@@ -126,7 +126,7 @@ All settings are stored in `~/.skyfall/settings.json`. They are saved with the *
 | `light_theme`           | `lightThemeCheck`         | Light theme (palette in `src/ui/theme.py`)                                                             |
 | `font_size_pt`          | `fontSizeSpinBox`         | Interface font size (8–24 pt)                                                                          |
 | `frameless_window`      | `framelessCheck`          | Frameless window                                                                                       |
-| *(always on)*          | `mcpAuthCheck`            | MCP authentication status (always required; token stored at `~/.skyfall/mcp_token`)                   |
+| `mcp_auth_required`     | `mcpAuthCheck`            | Require bearer-token auth for MCP HTTP clients (enabled by default; token stored at `~/.skyfall/mcp_token`) |
 
 > **Security.** These settings are encrypted with Fernet (`enc:v1:`) before being written to `settings.json`: `tg_api_key`, `telegram_api_hash`, `telegram_phone`, `intelligent_x_api_key`, `hibp_api_key`, `virustotal_api_key`, `google_safe_api_key`, `ipinfo_api_key`, `github_token`, `shodan_api_key`, `numverify_api_key`, `abstractapi_api_key`, `trongrid_api_key`, `etherscan_api_key`, `bscscan_api_key`, `tonapi_api_key`, `helius_api_key`, `abuseipdb_api_key`, `greynoise_api_key`, `ipgeolocation_api_key`, `ip2locationio_api_key`, `whoisfreaks_api_key`, `leakcheck_api_key`, `dehashed_email`, `dehashed_api_key`, `firms_map_key`, `reddit_client_id`, and `reddit_client_secret`. Other settings (paths, theme, font size and UI toggles) are stored in plaintext. The encryption key is stored in `~/.skyfall/secret.key` (`0600`); `settings.json` and the `~/.skyfall` directory are restricted to `0600`/`0700`. Legacy plaintext values for encrypted settings are read as-is and re-encrypted on the next **Save** (`src/security.py`).
 
@@ -166,10 +166,12 @@ Additionally (`src/ui/layout_polish.py`):
 
 Collecting data from a Telegram channel/group via MTProto (the Telethon library) into the SQLite `SkyFall_TG.db`.
 
+The **Sign in to Telegram** button opens the interactive phone-code login dialog. Its shared `~/.skyfall/tg_session.session` session is used by this downloader and the other Telegram features; case-specific post/media databases remain in the selected case folder.
+
 **Fields and elements:**
 
 - `telegramUsernameEdit` — channel username (e.g. `@channel` or `channel`).
-- `telegramUseProxyCheck` — use a proxy from the list (`~/.skyfall/proxies.txt`).
+- `telegramUseProxyCheck` — use Telegram through the configured proxy list (`~/.skyfall/proxies.txt`); `useSystemProxyCheck` can also enable the current system proxy. System proxy entries are placed first and the remaining editor/file entries are kept for rotation.
 - **Safety Delays**: `telegramBaseDelay` (pause between requests), `telegramMaxReq` (request limit), `telegrammembersDelay` (pause when collecting members), `telegramPause` (pause duration).
 - `telegramDownloadMediaCheck` — download media files.
 - `telegramCollectMembersCheck` — collect channel members.
@@ -189,7 +191,7 @@ Collecting data from a Telegram channel/group via MTProto (the Telethon library)
 **Capabilities:**
 
 - Resuming from where it stopped (by the last `post_id`).
-- Proxy rotation (MTProto `host:port:secret`, `t.me/proxy` links, SOCKS4/SOCKS5/HTTP) on errors/flood.
+- Proxy rotation (MTProto `host:port:secret`, `t.me/proxy` links, SOCKS4/SOCKS5/HTTP) on errors/flood. When Telegram proxy mode is enabled, SkyFall never silently falls back to a direct MTProto connection; if no proxy works, the connection stops instead of exposing the user's IP.
 - Automatic switching to another account when the request limit is exhausted.
 - Handling `FloodWaitError` and "smart" pauses.
 
@@ -507,8 +509,9 @@ See [Settings and API Keys](#settings-and-api-keys). Also the **MCP Server** blo
 
 ### Proxy
 
-- `proxyListEdit` — proxy list (one per line); `saveProxiesButton` — save to `~/.skyfall/proxies.txt`.
-- Formats: `t.me/proxy?...`, `tg://proxy?...`, `type://host:port`, MTProto `host:port:secret` / `secret@host:port`, `user:password@host:port` (SOCKS4/SOCKS5/HTTP).
+- `proxyListEdit` — proxy list (one per line); `saveProxiesButton` — create/save UTF-8 text at `~/.skyfall/proxies.txt`.
+- Formats: `t.me/proxy?...`, `tg://proxy?...`, `type://host:port`, MTProto `host:port:secret` / `secret@host:port`, `user:password@host:port` (SOCKS4/SOCKS5/HTTP), and `host:port:user:password`.
+- Telegram proxy mode supports multiple entries and rotates the configured MTProto/SOCKS/HTTP endpoints instead of using only the first list item. System-proxy mode adds the Windows/Linux/macOS system proxy before file/editor entries.
 
 ---
 
@@ -555,19 +558,20 @@ Aliases map Maltego-style names onto these types (for example `url`/`uri`→`URL
 
 Edge styles: `normal` (solid), `dashed` (dotted), `bold` (thickened). Edges are cubic Bezier curves with an arrow. A relation-type chip is shown while the edge is hovered or selected, and a user label is always shown. Common relationship aliases (`employed_by`, `lives in`, `subdomain`, `has_port`, `ssl`, `aka`, `redirected_to`, …) are normalised to the canonical vocabulary.
 
-Nodes render as cards with an entity-coloured header band, symbol chip, and type caption; ports stay subtle until the node is hovered. The canvas paints a dotted grid, and an empty graph shows a short "how to start" hint.
+Nodes use type-coloured circular icons with a short title; the entity type is communicated by the icon and colour instead of a repeated caption. All non-empty content lines are displayed below the title, long lines wrap without truncation, and the node grows vertically to fit them. The tooltip also retains the full content. Image evidence is cropped into a circular preview. The selected node gets a thin accent ring, and connection handles are not shown. The canvas paints a dotted grid, and an empty graph shows a short "how to start" hint.
 
 ### Canvas Capabilities
 
-- Nodes: move, resize (corner handle), drag ports to create edges, double-click — edit dialog.
+- Nodes: drag to move; hold **Shift** and drag from one node icon to another to connect. Edges attach to the circular icon boundary from any direction. Double-click to edit; nodes are not resizable.
 - **Quick add** — double-click empty canvas (or `Add Node…` in the context menu) to open the full node editor at that position. Dropping an entity from the palette also selects the new node ready for editing.
 - **Clipboard** — `Ctrl+C` / `Ctrl+X` / `Ctrl+V` copy, cut and paste nodes together with their internal edges; `Ctrl+D` duplicates the selection with a small offset. Every operation is a single undo step.
 - **Selection toolkit** — context menu → `Select`: connected nodes, same entity type, invert selection, select all. Multi-selection supports align (6 edges/centres), distribute horizontally/vertically and connect in sequence or all pairs. `Shift+F` frames only the selected nodes.
-- **Minimap** — bottom-right overview with a draggable viewport frame; `Ctrl+Shift+M` or the canvas context menu → `View → Minimap` toggles it.
 - **Statistics panel** — the right sidebar keeps a live **Graph Statistics** breakdown: total nodes, edges and evidence, visible/selected/isolated node counts, plus per-entity-type and per-relationship-type tallies with shares. It updates automatically after every canvas change; the same counters are exposed to agents through `skyfall_graph_summary`.
 - **Transient canvas HUD** — status, transform progress, undo/redo and filter feedback are painted over the viewport instead of creating a `QStatusBar`, so the canvas layout never shifts.
-- **Photo nodes** — a gallery of thumbnails from files/URLs (with caching and a `+N` badge).
+- **Photo nodes** — a gallery of thumbnails from files, URLs and Telethon base64/data-URI previews (with caching and a `+N` badge).
+- **Telegram graph cards** — channels, groups, profiles, authors, referrals, photos, videos, video notes, raw image documents, sticker packs and observed message-ID gaps each have a dedicated color, symbol and label. Channel transforms include linked discussion groups, Telegram-recommended channels and public author signatures. Group transforms now include active participants from scanned messages, visible admins, referrals, forward sources/groups/channels/users, media, sticker/emoji sets, compressed photos and message-ID gaps. `Linked Discussion Group`, `Similar Channels` and public author signatures remain channel-only because their Telegram API data is channel-specific; `To Deleted Posts` remains channel-only because its current handler builds TGStat channel-archive URLs. Referral URLs can resolve embedded bot profile IDs, photos can be fingerprinted by Telegram JPEG compression (`To OS`), phones can resolve to profiles via contact import, profiles can find groups and public WebRTC candidate IPs, and sticker/emoji packs can resolve their owner. Message-ID gaps are observations, not proof of deletion. P2P IP capture uses the installed `py-tgcalls==3.0.0`/`ntgcalls==3.0.7` stack and hooks both `ntgcalls.on_signaling_data` and native signaling logs to collect public ICE candidates; relay candidates and private addresses are excluded, the WebRTC call is discarded after capture, and timeout/privacy/bot/not-found cases produce explicit status messages.
 - **Geolocation nodes** — a built-in map (OpenStreetMap tiles, zoom 5–18, marker, Ctrl+wheel to zoom).
+- **Open submenu** — right-click a geolocation to open its coordinates or place name in Google Maps, Yandex Maps, 2GIS, OpenStreetMap or Bing Maps. Local image and document evidence can be opened with the system's associated application.
 - Context menu: edit node/edge, edge style, attach evidence, color, delete; **Analysis** — shortest path (by click), degree centrality (node scaling + top-5), community detection (greedy modularity).
 - **Searchable transforms** — `⚡ Transforms → Search Transforms…` or `Ctrl+T` opens a filterable transform picker with descriptions. A transform can run on one node or on a common subset of the current multi-selection; result nodes are selected and grouped into one undo step.
 - **⚡ Transforms** (graph enrichment, `graph_transform_controller`): child result nodes are built from a node and arranged in an arc:
@@ -577,7 +581,8 @@ Nodes render as cards with an entity-coloured header band, symbol chip, and type
   - **IP** → geolocation, ports, domains on IP, Threat Intel, **Shodan Host**, **Shodan Honeyscore**, IP Security, **IP2Location.io lookup**;
   - **Organization** → GitHub profile/repositories, Bluesky/Mastodon, **Telegram Lookup**, web search, **Shodan Hosts**;
   - **Email** → IntelX, Registered Accounts, Infostealer/Leaks, HIBP, GitHub code search;
-  - **Phone** → parsing, reverse lookup, leaks, 7tel caller ID;
+  - **Phone** → parsing, reverse lookup, leaks, 7tel caller ID, **To Telegram Profile** (MTProto contact import);
+  - **Telegram Profile** → public account fields, **To Groups** (TgScan/bot lookup), **To IP** (public WebRTC candidates through `py-tgcalls`/`ntgcalls`) and web search;
   - **MAC** → geolocation via Yandex/Apple/Google/Microsoft/Mylnikov; vendor resolution via MAC Vendors (`Organization` / `assigned_to`);
   - **Geolocation** → Sun/Shadow, Nearby Disasters (GDACS), NASA FIRMS wildfires, location report;
   - **Photo / Document** → EXIF/metadata, GPS (Photo), steganography, Search4Faces (Photo), VirusTotal, web search;
@@ -593,6 +598,7 @@ Nodes render as cards with an entity-coloured header band, symbol chip, and type
   - **Nameserver** → DNS records, IP resolution, WHOIS, web search;
   - **Phrase** → web search, Shodan search, Infostealer/Leaks;
   - **Passport / Crypto / Custom** → web search (Custom also exposes **Telegram Lookup**, **Telegram ID → Username**, **Check Telegram Bot Token**, inverse Shadow Search from sun/shadow ratio and bearing, **Shodan Search** and **Shodan Exploits**).
+  - **Telegram Channel / Group / Profile / Referral / Photo / Sticker Set** → the Telegram transforms above; **Photo** also offers **To OS** for JPEG compression fingerprinting. Unauthenticated or unavailable MTProto operations return a short explanatory status instead of failing the graph.
 - **Custom transforms** — plugins are loaded automatically from `~/.skyfall/transforms/*.py`; see [Custom Graph Transforms](#custom-graph-transforms) below.
 - Persistence: JSON (`to_dict`/`from_dict`, `save_to_json`/`load_from_json`).
 

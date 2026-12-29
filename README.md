@@ -39,9 +39,7 @@ curl -fsSL https://raw.githubusercontent.com/Nighty3098/SkyFall/main/install.sh 
 ```
 
 ```
-
 Invoke-RestMethod -Uri "https://raw.githubusercontent.com/Nighty3098/SkyFall/main/install.ps1" | Invoke-Expression
-
 ```
 
 <br />
@@ -77,8 +75,8 @@ Invoke-RestMethod -Uri "https://raw.githubusercontent.com/Nighty3098/SkyFall/mai
 | **WI-FI map**         | A map showing access points with the option to upload a WiGLE CSV/JSON/SQLite database; common variations in column names are supported                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | **Search4Faces**      | Reverse face search (VK photos)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **Dorking**           | ~7,900 Google dorks in 14 categories via DuckDuckGo or a local SearXNG                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| **Graph**             | 28 entity types, 30 relation types, drag-and-drop palette, colour-coded entity cards, dotted canvas, Fit View, transforms that enrich nodes via the modules above (incl. Reddit OSINT, merged username, leaks, archive, geo, Shodan, MAC geolocation/vendor), **custom transform plugins from `~/.skyfall/transforms`**, agent-friendly build via MCP (dedup + auto-placement), shortest path / centrality / community detection, JSON + image export                                                                                                                                                                            |
-| **MCP**               | 184 tools over stdio/SSE so AI agents can drive the modules, including Shodan, camera inventory, Telegram OSINT/analyzer/downloader, IP Logger, proxy/download controls, metadata cleaning, graph transforms, cases and settings; bearer-token auth (always required) and a token-protected graph bridge on `127.0.0.1:9878`                                                                                                                                                                                                                                                                                                                           |
+| **Graph**             | 28 entity types, 30 relation types, drag-and-drop palette, type-specific circular nodes with image previews, Shift-drag connections, dotted canvas, Fit View, transforms that enrich nodes via the modules above (incl. Reddit OSINT, merged username, leaks, archive, geo, Shodan, MAC geolocation/vendor), **custom transform plugins from `~/.skyfall/transforms`**, agent-friendly build via MCP (dedup + auto-placement), shortest path / centrality / community detection, JSON + image export                                                                                                                             |
+| **MCP**               | 184 tools over stdio/SSE so AI agents can drive the modules, including Shodan, camera inventory, Telegram OSINT/analyzer/downloader, IP Logger, proxy/download controls, metadata cleaning, graph transforms, cases and settings; bearer-token auth (always required) and a token-protected graph bridge on `127.0.0.1:9878`                                                                                                                                                                                                                                                                                                     |
 | **Cases**             | Investigation workspace under `~/.skyfall/cases/` with `case.json` manifests, per-case SQLite storage (`case.db`: runs, results, evidence, notes, events, FTS5 search), automatic per-module Markdown autosave, recent-cases menu, per-case graph snapshots and Telegram storage, plus shared GUI/MCP case tools and zip export                                                                                                                                                                                                                                                                                                  |
 
 > Detailed per-tab reference, settings and API keys: [`DOC.md`](./DOC.md).
@@ -217,14 +215,11 @@ python3 main.py -d
 
 ## `TELEGRAM SESSION`
 
-Before using the Telegram downloader/analyzer, authorize a Telethon session
-(`tg_session.session`):
-
-```bash
-
-python3 setup_telegram.py
-
-```
+Set the Telegram API ID and Hash in Settings, then open the Telegram tab and
+select **Sign in to Telegram**. The phone code and optional two-step password are
+entered in a separate window. SkyFall stores the Telethon session at
+`~/.skyfall/tg_session.session`; the Telegram tab, downloader, analyzer, and
+Telegram graph transforms all reuse it.
 
 ## `CONNECT MCP TO OPENCODE`
 
@@ -253,9 +248,9 @@ python3 src/skyfall_mcp_server.py --transport sse --host 127.0.0.1 --port 9877
 
 3. Restart opencode and verify the server appears in `/mcp`.
 
-### MCP authentication (required)
+### MCP authentication (optional)
 
-The MCP server binds to `127.0.0.1` and always requires a bearer token. The token is generated/stored at `~/.skyfall/mcp_token` (`0600`) and must be sent by clients. In `opencode.json`:
+In Settings, **Require MCP authentication** controls bearer-token authentication for the MCP HTTP endpoint (the choice is saved with the other settings and takes effect the next time the server starts). It is enabled by default. When enabled, the server binds to `127.0.0.1` and clients must send the token generated/stored at `~/.skyfall/mcp_token` (`0600`). In `opencode.json`:
 
 ```json
 {
@@ -273,14 +268,18 @@ The MCP server binds to `127.0.0.1` and always requires a bearer token. The toke
 }
 ```
 
-When running the standalone server, the token can be supplied via the `SKYFALL_MCP_TOKEN` environment variable.
+When authentication is disabled in Settings, remove the `headers` entry from the client configuration. For a standalone loopback deployment, the token can be supplied via `SKYFALL_MCP_TOKEN`; pass `--no-auth` to disable MCP HTTP authentication:
 
-The same token also protects the graph bridge on `127.0.0.1:9878`, which the MCP server uses to read and modify the graph in a running GUI.
+```bash
+python3 src/skyfall_mcp_server.py --transport sse --host 127.0.0.1 --port 9877 --no-auth
+```
+
+The graph bridge on `127.0.0.1:9878` remains token-protected even when MCP HTTP authentication is disabled; the MCP server uses that private token to communicate with a running GUI.
 
 ## `SECURITY`
 
 - **Secrets at rest** — API keys and tokens are encrypted (Fernet) inside `~/.skyfall/settings.json`; the encryption key lives in `~/.skyfall/secret.key` (`0600`). Existing plaintext files are migrated automatically the next time you press **Save** in `SETTINGS`.
-- **Local access token** - `~/.skyfall/mcp_token` (`0600`) secures the MCP server and the graph bridge (bearer token required).
+- **Local access token** — `~/.skyfall/mcp_token` (`0600`) secures the graph bridge and, when enabled in Settings, the MCP HTTP endpoint. Keep both services bound to loopback; disabling MCP auth allows any local process to call MCP tools.
 - **Bindings** — the MCP server (`127.0.0.1:9877`) and graph bridge (`127.0.0.1:9878`) listen on loopback only.
 
 > The encryption key is stored next to the data, so at-rest encryption protects

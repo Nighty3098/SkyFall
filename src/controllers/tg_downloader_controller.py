@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 from loguru import logger
 from PySide6.QtCore import QObject, Signal
 
+from src.modules.tg.proxy import proxy_text_for
+
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QMainWindow
 
@@ -124,18 +126,45 @@ class TgDownloaderController:
     def build_collection_config(self) -> dict:
         from pathlib import Path
 
+        from src.modules.tg.session import default_session_dir
+
         default_path = str(Path.home() / ".skyfall" / "data")
         tg_data_path = (
             str(self.case_manager.current_case_path / "telegram")
             if self.case_manager and self.case_manager.current_case_path
             else default_path
         )
+        if self.proxy:
+            proxy_list = proxy_text_for(self.proxy)
+        else:
+            proxy_list = self.ui.proxyListEdit.toPlainText().strip()
+        use_system_proxy = bool(
+            getattr(self.ui, "useSystemProxyCheck", None)
+            and self.ui.useSystemProxyCheck.isChecked()
+        )
+        use_telegram_proxy = bool(
+            getattr(self.ui, "telegramUseProxyCheck", None)
+            and self.ui.telegramUseProxyCheck.isChecked()
+        )
+        if use_system_proxy:
+            try:
+                from src.modules.system_proxy import get_system_proxy
+
+                system_proxy = get_system_proxy()
+            except Exception:  # noqa: BLE001
+                system_proxy = None
+            if system_proxy:
+                lines = [line for line in proxy_list.splitlines() if line.strip()]
+                if str(system_proxy) not in lines:
+                    lines.insert(0, str(system_proxy))
+                proxy_list = "\n".join(lines)
+        use_proxy = bool(proxy_list and (use_telegram_proxy or use_system_proxy))
         return {
             "api_id": self.ui.tgApiKeyEdit.text(),
             "api_hash": self.ui.telegramApiHashEdit.text(),
             "channel": self.ui.telegramUsernameEdit.text(),
             "path": tg_data_path,
-            "session_path": default_path,
+            "session_path": str(default_session_dir()),
             "collect_members": self.ui.telegramCollectMembersCheck.isChecked(),
             "collect_links": self.ui.telegramCollectLinksCheck.isChecked(),
             "download_media": self.ui.telegramDownloadMediaCheck.isChecked(),
@@ -144,10 +173,6 @@ class TgDownloaderController:
             "member_delay": self.ui.telegrammembersDelay.value(),
             "max_requests": self.ui.telegramMaxReq.value(),
             "pause_duration": self.ui.telegramPause.value(),
-            "use_proxy": self.ui.telegramUseProxyCheck.isChecked(),
-            "proxy_list": (
-                self.proxy.get_proxy_url()
-                if self.proxy
-                else self.ui.proxyListEdit.toPlainText()
-            ),
+            "use_proxy": use_proxy,
+            "proxy_list": proxy_list,
         }

@@ -171,7 +171,7 @@ class McpToolRegistryTest(unittest.TestCase):
         tools = asyncio.run(mcp_mod.mcp.list_tools())
         self.assertEqual(len(tools), EXPECTED_TOOL_COUNT)
 
-    def test_authentication_is_always_configured(self):
+    def test_authentication_is_enabled_by_default(self):
         self.assertIsNotNone(mcp_mod.mcp.settings.auth)
         self.assertTrue(mcp_mod.mcp.settings.auth.validate_token_resource)
         verifier = mcp_mod.mcp._token_verifier
@@ -183,6 +183,24 @@ class McpToolRegistryTest(unittest.TestCase):
             str(mcp_mod.mcp.settings.auth.resource_server_url).rstrip("/"),
         )
         self.assertIsNone(asyncio.run(verifier.verify_token("invalid-token")))
+
+    def test_authentication_can_be_disabled_and_reenabled(self):
+        try:
+            mcp_mod._configure_auth(False, "127.0.0.1", 9877)
+            self.assertIsNone(mcp_mod.mcp.settings.auth)
+            self.assertIsNone(mcp_mod.mcp._token_verifier)
+        finally:
+            mcp_mod._configure_auth(True, "127.0.0.1", 9877)
+        self.assertIsNotNone(mcp_mod.mcp.settings.auth)
+        self.assertIsInstance(mcp_mod.mcp._token_verifier, mcp_mod._StaticTokenVerifier)
+
+    def test_no_auth_is_limited_to_loopback_hosts(self):
+        for host in ("127.0.0.1", "::1", "localhost"):
+            with self.subTest(host=host):
+                self.assertTrue(mcp_mod._is_loopback_host(host))
+        for host in ("0.0.0.0", "192.0.2.1", "example.com"):
+            with self.subTest(host=host):
+                self.assertFalse(mcp_mod._is_loopback_host(host))
 
     def test_new_tools_registered(self):
         names = {t.name for t in asyncio.run(mcp_mod.mcp.list_tools())}

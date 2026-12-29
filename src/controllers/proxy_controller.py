@@ -3,6 +3,8 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
+from src.modules.tg.proxy import first_proxy_from_text
+
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QMainWindow
 
@@ -21,7 +23,7 @@ class Proxy:
 
     def _load_proxies(self):
         try:
-            with open(PROXY_FILE) as proxies_file:
+            with open(PROXY_FILE, encoding="utf-8") as proxies_file:
                 content = proxies_file.read()
                 logger.debug(f"Loaded: {PROXY_FILE}")
                 self.ui.proxyListEdit.setPlainText(content)
@@ -40,19 +42,18 @@ class Proxy:
         if self.ui.useSystemProxyCheck.isChecked():
             from src.modules.system_proxy import get_system_proxy
 
-            return get_system_proxy()
+            proxy = get_system_proxy()
+            if proxy:
+                return proxy
         return self.get_first_proxy()
 
     def get_first_proxy(self) -> str | None:
-        for line in self.get_proxies_text().splitlines():
-            line = line.strip()
-            if line and not line.startswith("#"):
-                return line
-        return None
+        return first_proxy_from_text(self.get_proxies_text())
 
     def save_proxies(self):
         try:
-            with open(PROXY_FILE, "w") as proxies_file:
+            PROXY_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with open(PROXY_FILE, "w", encoding="utf-8") as proxies_file:
                 logger.debug(f"Saving proxies to: {PROXY_FILE}")
                 proxies_file.write(self.ui.proxyListEdit.toPlainText())
         except Exception as e:

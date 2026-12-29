@@ -37,7 +37,16 @@ from src.modules.tg.db import (
     update_channel_member_sync,
 )
 from src.modules.tg.extractors import extract_links, get_link_type
-from src.modules.tg.proxy import get_working_proxy, load_proxies, parse_proxies_text
+from src.modules.tg.proxy import (
+    get_working_proxy,
+    normalize_telegram_proxy_type,
+    parse_proxies_text,
+)
+from src.modules.tg.session import (
+    ensure_session_dir,
+    resolve_session_dir,
+    session_file_path,
+)
 from src.modules.tg.session_manager import get_random_session, load_multi_acc_sessions
 from src.modules.tg.state import CollectorState
 from src.modules.tg.throttler import handle_flood_wait, safe_sleep
@@ -48,7 +57,6 @@ LONG_BREAK_DURATION = 60
 MAX_CONSECUTIVE_REQUESTS = 100
 MEMBER_DELAY = 3
 REPLY_DELAY = 1
-SESSION_NAME = "tg_session.session"
 
 
 class TgDownloader:
@@ -68,7 +76,7 @@ class TgDownloader:
         self.api_hash = config.get("api_hash")
         self.channel_name = config.get("channel")
         self.path = config.get("path")
-        self.session_path = config.get("session_path") or self.path
+        self.session_path = resolve_session_dir(config)
         self.collect_members = config.get("collect_members", True)
         self.collect_links = config.get("collect_links", True)
         self.download_media = config.get("download_media", True)
@@ -108,7 +116,7 @@ class TgDownloader:
         logger.info("Starting data collection...")
 
         provided_api_id, provided_api_hash = self._get_env_creds()
-        session_path = os.path.join(os.path.abspath(self.session_path), SESSION_NAME)
+        session_path = session_file_path(ensure_session_dir(self.session_path))
         logger.debug("run: path={}, session_path={}", self.path, session_path)
         logger.debug("run: channel_name={}", self.channel_name)
 
@@ -432,7 +440,7 @@ class TgDownloader:
         self.state.reset()
 
         provided_api_id, provided_api_hash = self._get_env_creds()
-        session_path = os.path.join(os.path.abspath(self.session_path), SESSION_NAME)
+        session_path = session_file_path(ensure_session_dir(self.session_path))
         logger.debug(
             "download_avatars: path={}, session_path={}", self.path, session_path
         )
@@ -546,16 +554,17 @@ class TgDownloader:
 
         if self.state.use_proxy and proxy_list_str:
             self.state.proxies = parse_proxies_text(proxy_list_str)
-        elif os.path.exists(os.path.join(self.session_path, "resources/proxies.txt")):
-            self.state.proxies = load_proxies(
-                os.path.join(self.session_path, "resources/proxies.txt")
-            )
 
         if self.state.use_proxy and self.state.proxies:
             self.log_callback(f"Loaded {len(self.state.proxies)} proxies")
-            self.state.current_proxy = get_working_proxy(
-                self.state.proxies, max_attempts=8
-            )
+            try:
+                working_proxy = await asyncio.to_thread(
+                    get_working_proxy, self.state.proxies, 8
+                )
+            except Exception as exc:
+                working_proxy = None
+                self.log_callback(f"Proxy reachability check failed: {exc}")
+            self.state.current_proxy = working_proxy
             if self.state.current_proxy:
                 if (
                     isinstance(self.state.current_proxy, tuple)
@@ -571,9 +580,10 @@ class TgDownloader:
                         f"Using working proxy: {self.state.current_proxy.get('addr')}:{self.state.current_proxy.get('port')}"
                     )
             else:
-                self.log_callback("No working proxies found. Continuing without proxy.")
-                self.state.use_proxy = False
-                self.state.current_proxy = None
+                self.log_callback(
+                    "No working proxies found. Continuing in proxy-only mode; direct connection disabled."
+                )
+                self.state.use_proxy = True
         else:
             self.log_callback("Proxy disabled or no proxies loaded.")
 
@@ -642,11 +652,7 @@ class TgDownloader:
                         proxy_dict = {
                             "addr": str(host),
                             "port": int(port),
-                            "proxy_type": (
-                                ptype
-                                if ptype in ("socks5", "socks4", "http")
-                                else "socks5"
-                            ),
+                            "proxy_type": normalize_telegram_proxy_type(ptype),
                         }
                         if user and password:
                             proxy_dict["username"] = str(user)
@@ -656,8 +662,18 @@ class TgDownloader:
                             session_path, aid, ah, proxy=proxy_dict, timeout=5
                         )
                 else:
+                    if self.state.use_proxy:
+                        self.log_callback(
+                            "Proxy is enabled but no proxy is available; direct connection disabled"
+                        )
+                        return None
                     return TelegramClient(session_path, aid, ah, timeout=5)
             else:
+                if self.state.use_proxy:
+                    self.log_callback(
+                        "Proxy is enabled but no proxy is available; direct connection disabled"
+                    )
+                    return None
                 return TelegramClient(session_path, aid, ah, timeout=5)
         except Exception as e:
             self.log_callback(f"Failed to create Telegram client: {e}")
@@ -760,9 +776,7 @@ class TgDownloader:
                 proxy_dict = {
                     "addr": str(host),
                     "port": int(port),
-                    "proxy_type": (
-                        ptype if ptype in ("socks5", "socks4", "http") else "socks5"
-                    ),
+                    "proxy_type": normalize_telegram_proxy_type(ptype),
                 }
                 if user and password:
                     proxy_dict["username"] = str(user)
@@ -787,7 +801,14 @@ class TgDownloader:
             except Exception:
                 pass
 
-            self.client = TelegramClient(new_session, aid, ah, timeout=5)
+            if self.state.use_proxy and self.state.current_proxy:
+                self.client = await self._rebuild_client(
+                    self.state.current_proxy, new_session, aid, ah
+                )
+            else:
+                self.client = TelegramClient(new_session, aid, ah, timeout=5)
+            if self.client is None:
+                return
             await self.client.connect()
             if not await self.client.is_user_authorized():
                 self.log_callback(f"Session {new_session} not authorized, skipping...")

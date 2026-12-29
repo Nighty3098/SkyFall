@@ -104,6 +104,7 @@ ENTITY_TYPES = [
     ("Telegram Channel", "#229ed9", "\U0001f4e2"),
     ("Telegram Group", "#0088cc", "\U0001f465"),
     ("Telegram Profile", "#4a90e2", "\U0001f464"),
+    ("Telegram Gift", "#ff9f43", "\U0001f381"),
     ("Telegram Author", "#7b61ff", "\u270d\ufe0f"),
     ("Telegram Referral", "#00a884", "\U0001f517"),
     ("Telegram Photo", "#e67e22", "\U0001f5bc\ufe0f"),
@@ -160,6 +161,7 @@ DETAIL_ENTITY_TYPES = {
     "Vehicle",
     "Phrase",
     "Telegram Referral",
+    "Telegram Gift",
     "Telegram Message Gap",
     "Custom",
 }
@@ -245,6 +247,7 @@ ENTITY_DESCRIPTIONS = {
     "Telegram Channel": "A Telegram broadcast channel",
     "Telegram Group": "A Telegram group or discussion chat",
     "Telegram Profile": "A Telegram account visible to this session",
+    "Telegram Gift": "A Telegram gift visible on a profile",
     "Telegram Author": "A public post author signature",
     "Telegram Referral": "A Telegram bot referral link",
     "Telegram Photo": "A photo posted in a Telegram channel",
@@ -578,6 +581,28 @@ def _theme_colors(dark=None):
         "port_color": QColor(palette["text"]),
         "edge_color": QColor(palette["border"]),
     }
+
+
+MAX_BACKGROUND_DOTS = 5000
+
+
+def _background_grid_spacing(rect: QRectF) -> float:
+    """Choose grid spacing so zoomed-out views paint a bounded number of dots."""
+    width = max(0.0, rect.width())
+    height = max(0.0, rect.height())
+    grid = 40.0
+
+    def estimate_count(spacing):
+        cols = math.ceil(width / spacing) + 1
+        rows = math.ceil(height / spacing) + 1
+        return cols * rows
+
+    count = estimate_count(grid)
+    if count > MAX_BACKGROUND_DOTS:
+        grid *= math.sqrt(count / MAX_BACKGROUND_DOTS)
+        while estimate_count(grid) > MAX_BACKGROUND_DOTS:
+            grid *= 1.01
+    return grid
 
 
 def _contrast_color(bg: QColor) -> QColor:
@@ -1450,6 +1475,7 @@ class NodeItem(QGraphicsItem):
             "Vehicle": "VEHICLE",
             "Phrase": "KEYWORD",
             "Telegram Referral": "INVITE LINK",
+            "Telegram Gift": "STAR GIFT",
             "Telegram Message Gap": "OBSERVED GAP",
             "Custom": "CUSTOM ENTITY",
         }
@@ -2744,11 +2770,7 @@ class GraphWidget(QGraphicsView):
 
         dot = QColor(palette["border"])
         dot.setAlpha(90)
-        grid = 40.0
-        # Keep the number of dots bounded when the view is zoomed far out.
-        cols = rect.width() / grid
-        if cols > 260:
-            grid *= max(1.0, cols / 260)
+        grid = _background_grid_spacing(rect)
         left = rect.left() - (rect.left() % grid)
         top = rect.top() - (rect.top() % grid)
         points: list[QPointF] = []

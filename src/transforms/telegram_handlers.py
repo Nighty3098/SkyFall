@@ -1136,6 +1136,394 @@ async def _profile_details(value, modules):
         return _error("Public profile lookup", exc)
 
 
+PROFILE_GIFT_PAGE_SIZE = 100
+PROFILE_GIFT_MAX_PAGES = 100
+
+
+def _profile_gift_user_id(peer):
+    if peer is None:
+        return None
+    value = getattr(peer, "user_id", None)
+    if value is None and isinstance(peer, int) and peer > 0:
+        value = peer
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _profile_gift_peer_text(peer):
+    if peer is None:
+        return None
+    for kind in ("user", "channel", "chat"):
+        peer_id = getattr(peer, f"{kind}_id", None)
+        if peer_id is not None:
+            return f"{kind}:{peer_id}"
+    return str(peer) if isinstance(peer, int) else None
+
+
+def _profile_gift_value(value):
+    if value is None:
+        return None
+    if hasattr(value, "isoformat"):
+        try:
+            return value.isoformat()
+        except Exception:  # noqa: BLE001 - handle TL date-like values
+            pass
+    if isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, (list, tuple, set)):
+        parts = [_profile_gift_value(item) for item in value]
+        return "; ".join(str(part) for part in parts if part is not None)
+    amount = getattr(value, "amount", None)
+    currency = getattr(value, "currency", None)
+    if amount is not None and currency:
+        return f"{amount} {currency}"
+    return str(value)
+
+
+def _profile_gift_comment(value):
+    if value is None:
+        return None, None
+    text = getattr(value, "text", None)
+    if text is None:
+        text = str(value)
+    entities = getattr(value, "entities", None) or []
+    entity_summary = "; ".join(
+        f"{type(entity).__name__} offset={getattr(entity, 'offset', '?')} "
+        f"length={getattr(entity, 'length', '?')}"
+        for entity in entities
+    )
+    return str(text).strip() or None, entity_summary or None
+
+
+def _profile_gift_attributes(gift):
+    summaries = []
+    original_details = []
+    for attribute in getattr(gift, "attributes", None) or []:
+        name = getattr(attribute, "name", None)
+        rarity = getattr(attribute, "rarity", None)
+        rarity_name = getattr(rarity, "value", None) or (
+            type(rarity).__name__ if rarity is not None else None
+        )
+        if type(attribute).__name__ == "StarGiftAttributeOriginalDetails":
+            comment, _ = _profile_gift_comment(getattr(attribute, "message", None))
+            fields = {
+                "Original recipient ID": _profile_gift_user_id(
+                    getattr(attribute, "recipient_id", None)
+                ),
+                "Original sender ID": _profile_gift_user_id(
+                    getattr(attribute, "sender_id", None)
+                ),
+                "Original date": _profile_gift_value(
+                    getattr(attribute, "date", None)
+                ),
+                "Original comment": comment,
+            }
+            original_details.append(_field_lines(fields))
+            continue
+        parts = [type(attribute).__name__.removeprefix("StarGiftAttribute")]
+        if name:
+            parts.append(str(name))
+        if rarity_name:
+            parts.append(f"rarity={rarity_name}")
+        document = getattr(attribute, "document", None)
+        document_id = getattr(document, "id", None)
+        if document_id is not None:
+            parts.append(f"document_id={document_id}")
+        for field in (
+            "backdrop_id",
+            "center_color",
+            "edge_color",
+            "pattern_color",
+            "text_color",
+        ):
+            value = getattr(attribute, field, None)
+            if value is not None:
+                parts.append(f"{field}={value}")
+        summaries.append(" / ".join(parts))
+    return "; ".join(summaries) or None, original_details
+
+
+def _profile_gift_metadata(saved_gift, sender=None):
+    gift = getattr(saved_gift, "gift", None)
+    unique = hasattr(gift, "slug") and hasattr(gift, "num")
+    comment, comment_entities = _profile_gift_comment(
+        getattr(saved_gift, "message", None)
+    )
+    sender_hidden = bool(getattr(saved_gift, "name_hidden", False))
+    sender_id = None if sender_hidden else _profile_gift_user_id(
+        getattr(saved_gift, "from_id", None)
+    )
+    sender_username = _entity_username(sender) if sender is not None else None
+    sender_name = _display_name(sender) if sender is not None else None
+    gift_id = getattr(gift, "id", None)
+    gift_title = getattr(gift, "title", None)
+    sticker = getattr(gift, "sticker", None)
+    sticker_alt = None
+    for attribute in getattr(sticker, "attributes", None) or []:
+        sticker_alt = getattr(attribute, "alt", None)
+        if sticker_alt:
+            break
+    if not gift_title:
+        gift_title = sticker_alt
+    gift_title = gift_title or (f"Star Gift {gift_id}" if gift_id else "Star Gift")
+    gift_number = getattr(saved_gift, "gift_num", None) or getattr(gift, "num", None)
+    title = (
+        f"{gift_title} #{gift_number}"
+        if gift_number is not None
+        else str(gift_title)
+    )
+
+    fields = {
+        "Gift kind": "Unique Star Gift" if unique else "Star Gift",
+        "Gift ID": gift_id,
+        "Gift title": gift_title,
+        "Gift slug": getattr(gift, "slug", None),
+        "Gift number": gift_number,
+        "Sticker alt": sticker_alt,
+        "Sticker document ID": getattr(sticker, "id", None),
+        "Released by": _profile_gift_peer_text(
+            getattr(gift, "released_by", None)
+        ),
+        "Comment": comment,
+        "Comment entities": comment_entities,
+        "Sender ID": sender_id,
+        "Sender username": f"@{sender_username}" if sender_username else None,
+        "Sender name": sender_name,
+        "Sender hidden": sender_hidden,
+        "Gift date": _profile_gift_value(getattr(saved_gift, "date", None)),
+        "Message ID": getattr(saved_gift, "msg_id", None),
+        "Saved gift ID": getattr(saved_gift, "saved_id", None),
+        "Refunded": getattr(saved_gift, "refunded", None),
+        "Unsaved": getattr(saved_gift, "unsaved", None),
+        "Can upgrade": getattr(saved_gift, "can_upgrade", None),
+        "Pinned to profile": getattr(saved_gift, "pinned_to_top", None),
+        "Separate upgrade": getattr(saved_gift, "upgrade_separate", None),
+        "Conversion value (stars)": _profile_gift_value(
+            getattr(saved_gift, "convert_stars", None)
+            or getattr(gift, "convert_stars", None)
+        ),
+        "Upgrade cost (stars)": _profile_gift_value(
+            getattr(saved_gift, "upgrade_stars", None)
+            or getattr(gift, "upgrade_stars", None)
+        ),
+        "Transfer cost (stars)": _profile_gift_value(
+            getattr(saved_gift, "transfer_stars", None)
+        ),
+        "Export available at": _profile_gift_value(
+            getattr(saved_gift, "can_export_at", None)
+        ),
+        "Transfer available at": _profile_gift_value(
+            getattr(saved_gift, "can_transfer_at", None)
+        ),
+        "Resale available at": _profile_gift_value(
+            getattr(saved_gift, "can_resell_at", None)
+        ),
+        "Craft available at": _profile_gift_value(
+            getattr(saved_gift, "can_craft_at", None)
+        ),
+        "Drop original details cost (stars)": _profile_gift_value(
+            getattr(saved_gift, "drop_original_details_stars", None)
+        ),
+        "Collections": _profile_gift_value(
+            getattr(saved_gift, "collection_id", None)
+        ),
+    }
+
+    if gift is not None:
+        field_map = (
+            ("Gift price (stars)", "stars"),
+            ("Limited", "limited"),
+            ("Sold out", "sold_out"),
+            ("Birthday gift", "birthday"),
+            ("Premium required", "require_premium"),
+            ("Limited per user", "limited_per_user"),
+            ("Availability remaining", "availability_remains"),
+            ("Availability total", "availability_total"),
+            ("Resale availability", "availability_resale"),
+            ("First sale date", "first_sale_date"),
+            ("Last sale date", "last_sale_date"),
+            ("Minimum resale price (stars)", "resell_min_stars"),
+            ("Per-user total", "per_user_total"),
+            ("Per-user remaining", "per_user_remains"),
+            ("Locked until", "locked_until_date"),
+            ("Auction slug", "auction_slug"),
+            ("Gifts per round", "gifts_per_round"),
+            ("Auction start", "auction_start_date"),
+            ("Upgrade variants", "upgrade_variants"),
+            ("Unique gift base ID", "gift_id"),
+            ("Issued number", "num"),
+            ("Issued total", "availability_issued"),
+            ("Resale TON only", "resale_ton_only"),
+            ("Theme available", "theme_available"),
+            ("Burned", "burned"),
+            ("Crafted", "crafted"),
+            ("Owner name", "owner_name"),
+            ("Owner address", "owner_address"),
+            ("Gift address", "gift_address"),
+            ("Resale amount", "resell_amount"),
+            ("Value amount", "value_amount"),
+            ("Value currency", "value_currency"),
+            ("Value USD amount", "value_usd_amount"),
+            ("Minimum offer (stars)", "offer_min_stars"),
+            ("Craft chance (permille)", "craft_chance_permille"),
+        )
+        for label, attr_name in field_map:
+            value = _profile_gift_value(getattr(gift, attr_name, None))
+            if value is not None:
+                fields[label] = value
+        attributes, original_details = _profile_gift_attributes(gift)
+        if attributes:
+            fields["Gift attributes"] = attributes
+        if original_details:
+            fields["Original gift details"] = " | ".join(original_details)
+
+    evidence = []
+    slug = getattr(gift, "slug", None)
+    if unique and slug:
+        evidence.append(f"https://t.me/nft/{slug}")
+    return title, fields, evidence, sender_id, sender_username
+
+
+async def _profile_gifts(value, modules):
+    try:
+        client = await _connect(modules)
+        profile = await _resolve(client, value)
+        offset = ""
+        seen_offsets = set()
+        seen_gifts = set()
+        gifts = []
+        users = {}
+        total_count = None
+        truncated = False
+
+        for _page_index in range(PROFILE_GIFT_MAX_PAGES):
+            response = await _invoke_request(
+                client,
+                functions.payments.GetSavedStarGiftsRequest(
+                    profile, offset, PROFILE_GIFT_PAGE_SIZE
+                ),
+                fallback_name="get_saved_star_gifts",
+                fallback_args=(profile, offset, PROFILE_GIFT_PAGE_SIZE),
+            )
+            if total_count is None:
+                total_count = getattr(response, "count", None)
+            for user in getattr(response, "users", None) or []:
+                user_id = getattr(user, "id", None)
+                if user_id is not None:
+                    users[int(user_id)] = user
+            for saved_gift in getattr(response, "gifts", None) or []:
+                sender_id = _profile_gift_user_id(getattr(saved_gift, "from_id", None))
+                if getattr(saved_gift, "name_hidden", False):
+                    sender_id = None
+                gift = getattr(saved_gift, "gift", None)
+                key = getattr(saved_gift, "saved_id", None) or getattr(
+                    saved_gift, "msg_id", None
+                )
+                if key is None:
+                    key = (
+                        getattr(gift, "id", None),
+                        getattr(gift, "num", None),
+                        getattr(saved_gift, "gift_num", None),
+                        _profile_gift_value(getattr(saved_gift, "date", None)),
+                        sender_id,
+                    )
+                if key in seen_gifts:
+                    continue
+                seen_gifts.add(key)
+                gifts.append((saved_gift, sender_id))
+
+            next_offset = getattr(response, "next_offset", None)
+            if not next_offset or next_offset in seen_offsets:
+                break
+            if not getattr(response, "gifts", None):
+                break
+            seen_offsets.add(next_offset)
+            offset = next_offset
+        else:
+            truncated = bool(offset)
+
+        donor_counts = {}
+        for _saved_gift, sender_id in gifts:
+            if sender_id is not None:
+                donor_counts[sender_id] = donor_counts.get(sender_id, 0) + 1
+        donor_ids = set(donor_counts)
+        donors = {user_id: users[user_id] for user_id in donor_ids if user_id in users}
+        missing_donor_ids = donor_ids.difference(donors)
+        sender_semaphore = asyncio.Semaphore(_concurrency(modules))
+
+        async def _resolve_donor(user_id):
+            async with sender_semaphore:
+                try:
+                    return user_id, await _get_user(client, user_id)
+                except Exception:  # noqa: BLE001 - gift nodes still include the id
+                    return user_id, None
+
+        if missing_donor_ids:
+            resolved_donors = await asyncio.gather(
+                *(_resolve_donor(user_id) for user_id in missing_donor_ids)
+            )
+            donors.update(
+                (user_id, sender)
+                for user_id, sender in resolved_donors
+                if sender is not None
+            )
+
+        gift_children = []
+        for saved_gift, sender_id in gifts:
+            hidden = bool(getattr(saved_gift, "name_hidden", False))
+            sender = donors.get(sender_id) if sender_id is not None else None
+            title, fields, evidence, metadata_sender_id, sender_username = (
+                _profile_gift_metadata(saved_gift, sender)
+            )
+            if metadata_sender_id is not None and sender_username:
+                fields["Sender profile"] = f"@{sender_username}"
+            elif metadata_sender_id is not None:
+                fields["Sender profile ID"] = metadata_sender_id
+            elif hidden:
+                fields["Sender visibility"] = "hidden by sender"
+            gift_children.append(
+                _child(title, "Telegram Gift", **fields, evidence=evidence)
+            )
+
+        donor_children = []
+        recipient_name = _display_name(profile)
+        for sender_id, sender in donors.items():
+            username = _entity_username(sender)
+            link = _entity_link(sender)
+            donor_children.append(
+                _child(
+                    _display_name(sender),
+                    "Telegram Profile",
+                    id=sender_id,
+                    username=f"@{username}" if username else None,
+                    gifts_sent_to_profile=donor_counts.get(sender_id, 0),
+                    gifted_to=recipient_name,
+                    link=link,
+                    evidence=[link] if link else [],
+                )
+            )
+
+        children = gift_children + donor_children
+        if not children:
+            return TransformResult(
+                content="No gifts are visible on this Telegram profile"
+            )
+        details = [f"Found {len(gift_children)} visible gifts on {recipient_name}"]
+        if total_count is not None:
+            details.append(f"Telegram reports {total_count} gifts")
+        if donor_children:
+            details.append(f"Resolved {len(donor_children)} visible sender accounts")
+        if truncated:
+            details.append(
+                f"Stopped after {PROFILE_GIFT_MAX_PAGES} pages; some gifts may remain"
+            )
+        return TransformResult(children=children, content=". ".join(details))
+    except Exception as exc:  # noqa: BLE001
+        return _error("Profile gift lookup", exc)
+
+
 async def _public_entity(value, modules):
     try:
         client = await _connect(modules)
@@ -1319,6 +1707,10 @@ async def transform_profile_details(value, modules):
     return await _profile_details(value, modules)
 
 
+async def transform_profile_gifts(value, modules):
+    return await _profile_gifts(value, modules)
+
+
 async def transform_public_entity(value, modules):
     return await _public_entity(value, modules)
 
@@ -1371,6 +1763,7 @@ __all__ = [
     "transform_phone_to_profile",
     "transform_photos",
     "transform_profile_details",
+    "transform_profile_gifts",
     "transform_profile_to_group",
     "transform_profile_to_ip",
     "transform_public_entity",

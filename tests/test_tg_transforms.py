@@ -2371,6 +2371,9 @@ class RegistryAndControllerWiringTests(unittest.TestCase):
             self.assertTrue(transform.use_content)
 
         profile = by_name("Telegram Profile")
+        self.assertIn("Owned Gifts", profile)
+        self.assertEqual(profile["Owned Gifts"].output_type, "Telegram Gift")
+        self.assertTrue(profile["Owned Gifts"].use_content)
         self.assertEqual(profile["To Groups"].output_type, "Telegram Group")
         self.assertTrue(profile["To Groups"].use_content)
         self.assertEqual(profile["To IP"].output_type, "IP")

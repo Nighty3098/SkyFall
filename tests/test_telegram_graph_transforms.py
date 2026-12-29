@@ -95,6 +95,7 @@ class TelegramTransformTests(unittest.TestCase):
             "Telegram Channel",
             "Telegram Group",
             "Telegram Profile",
+            "Telegram Gift",
             "Telegram Author",
             "Telegram Referral",
             "Telegram Photo",

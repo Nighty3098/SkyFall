@@ -113,6 +113,7 @@ from .telegram_handlers import (
     transform_phone_to_profile,
     transform_photos,
     transform_profile_details,
+    transform_profile_gifts,
     transform_profile_to_group,
     transform_profile_to_ip,
     transform_public_entity,
@@ -1519,6 +1520,17 @@ def build_builtin_registry():
                 use_content=True,
             ),
             TransformDef(
+                name="Owned Gifts",
+                description=(
+                    "List visible profile gifts with comments and sender accounts"
+                ),
+                input_types=["Telegram Profile"],
+                output_type="Telegram Gift",
+                relationship="associated_with",
+                handler=transform_profile_gifts,
+                use_content=True,
+            ),
+            TransformDef(
                 name="To Groups",
                 description="Search and resolve Telegram groups linked to this profile",
                 input_types=["Telegram Profile"],
@@ -1538,6 +1550,7 @@ def build_builtin_registry():
             ),
             telegram_web_search("Telegram Profile"),
         ],
+        "Telegram Gift": [telegram_web_search("Telegram Gift")],
         "Telegram Author": [telegram_web_search("Telegram Author")],
         "Telegram Referral": [
             TransformDef(

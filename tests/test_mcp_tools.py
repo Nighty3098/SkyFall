@@ -171,6 +171,12 @@ class McpToolRegistryTest(unittest.TestCase):
         tools = asyncio.run(mcp_mod.mcp.list_tools())
         self.assertEqual(len(tools), EXPECTED_TOOL_COUNT)
 
+    def test_settings_api_exposes_optional_mcp_auth_preference(self):
+        self.assertIn("mcp_auth_required", mcp_mod._SETTINGS_KEYS)
+        self.assertTrue(mcp_mod._SETTINGS_DEFAULTS["mcp_auth_required"])
+        settings = json.loads(mcp_mod.skyfall_settings_get())
+        self.assertIsInstance(settings["mcp_auth_required"], bool)
+
     def test_authentication_is_enabled_by_default(self):
         self.assertIsNotNone(mcp_mod.mcp.settings.auth)
         self.assertTrue(mcp_mod.mcp.settings.auth.validate_token_resource)

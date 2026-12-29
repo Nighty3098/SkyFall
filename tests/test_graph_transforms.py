@@ -733,3 +733,37 @@ class MacVendorTransformTest(unittest.TestCase):
 
         self.assertEqual(result.children, [])
         self.assertIn("module not available", result.content)
+
+
+class NestedTransformChildrenTest(unittest.TestCase):
+    def test_plugin_mapping_coerces_nested_children(self):
+        from src.transforms.models import coerce_transform_result
+
+        result = coerce_transform_result(
+            {
+                "children": [
+                    {
+                        "title": "Cherry #7",
+                        "entity_type": "Telegram Gift",
+                        "relationship": "associated_with",
+                        "children": [
+                            {
+                                "title": "First Giver",
+                                "entity_type": "Telegram Profile",
+                                "relationship": "gifted_by",
+                                "evidence": ["https://t.me/first_giver"],
+                            }
+                        ],
+                    }
+                ],
+                "content": "Found 1 gift",
+            }
+        )
+
+        self.assertEqual(len(result.children), 1)
+        nested = result.children[0].children
+        self.assertEqual(len(nested), 1)
+        self.assertEqual(nested[0].title, "First Giver")
+        self.assertEqual(nested[0].entity_type, "Telegram Profile")
+        self.assertEqual(nested[0].relationship, "gifted_by")
+        self.assertEqual(nested[0].evidence, ["https://t.me/first_giver"])

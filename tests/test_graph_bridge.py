@@ -391,6 +391,72 @@ class GraphBridgeTransformTest(unittest.TestCase):
         self.assertEqual(child.evidence, ["https://example.com"])
         self.assertEqual(edges[0].relationship_type, "related_to")
 
+    def test_run_transform_materializes_nested_children(self):
+        def nested_handler(value, modules):
+            return TransformResult(
+                children=[
+                    ChildNodeDef(
+                        title="Cherry #7",
+                        entity_type="Telegram Gift",
+                        relationship="associated_with",
+                        children=[
+                            ChildNodeDef(
+                                title="First Giver",
+                                entity_type="Telegram Profile",
+                                relationship="gifted_by",
+                            )
+                        ],
+                    )
+                ],
+                content="ok",
+            )
+
+        self.controller._registry = _FakeTransformRegistry(
+            [
+                TransformDef(
+                    name="Gift Lookup",
+                    input_types=["Telegram Profile"],
+                    output_type="Telegram Gift",
+                    relationship="associated_with",
+                    handler=nested_handler,
+                )
+            ]
+        )
+        node_id = self.server._add_node(
+            {"title": "Gift Recipient", "entity_type": "Telegram Profile"}
+        )["node_id"]
+        with mock.patch.object(
+            self.server,
+            "_invoke_on_main",
+            side_effect=lambda func, *args: func(*args),
+        ):
+            result = self.server._run_transform(
+                {"node_id": node_id, "transform": "Gift Lookup"}
+            )
+
+        self.assertEqual(result["created"], 2)
+        nodes = [item for item in self.gw._scene.items() if isinstance(item, NodeItem)]
+        edges = [item for item in self.gw._scene.items() if isinstance(item, EdgeItem)]
+        self.assertEqual(
+            {node.title for node in nodes},
+            {"Gift Recipient", "Cherry #7", "First Giver"},
+        )
+        relations = {
+            (edge.source.title, edge.target.title): edge.relationship_type
+            for edge in edges
+        }
+        self.assertEqual(
+            relations,
+            {
+                ("Gift Recipient", "Cherry #7"): "associated_with",
+                ("Cherry #7", "First Giver"): "gifted_by",
+            },
+        )
+        self.assertEqual(result["children"][0]["children"][0]["title"], "First Giver")
+        self.assertEqual(
+            result["children"][0]["children"][0]["relationship"], "gifted_by"
+        )
+
     def test_client_run_transform_uses_extended_timeout(self):
         from src.graph_bridge import TRANSFORM_TIMEOUT, GraphBridgeClient
 

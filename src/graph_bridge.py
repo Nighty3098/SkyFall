@@ -316,7 +316,12 @@ class GraphBridgeServer:
         from PySide6.QtCore import QPointF
 
         from src.libs.graph_lib import ENTITY_NAMES, normalize_entity_type
-        from src.modules.graph_layout import find_free_slot, graph_centroid
+        from src.modules.graph_layout import (
+            CHILD_CLEARANCE,
+            NODE_WIDTH,
+            find_free_slot,
+            graph_centroid,
+        )
 
         gw = self._graph_widget
         if gw is None:
@@ -365,15 +370,31 @@ class GraphBridgeServer:
             pos = (float(msg["x"]), float(msg["y"]))
         else:
             rects = self._occupied_rects(gw)
+            size = (
+                NODE_WIDTH,
+                self._node_item_cls._height_for_content(content, NODE_WIDTH),
+            )
             anchor_item = self._find_node(msg.get("anchor_id", ""))
             if anchor_item is not None:
                 anchor = (
                     anchor_item.pos().x() + anchor_item._width / 2.0,
                     anchor_item.pos().y() + anchor_item._height / 2.0,
                 )
-                pos = find_free_slot(rects, anchor=anchor, radius=250.0)
+                pos = find_free_slot(
+                    rects,
+                    anchor=anchor,
+                    size=size,
+                    radius=250.0,
+                    padding=CHILD_CLEARANCE,
+                )
             else:
-                pos = find_free_slot(rects, anchor=graph_centroid(rects), radius=260.0)
+                pos = find_free_slot(
+                    rects,
+                    anchor=graph_centroid(rects),
+                    size=size,
+                    radius=260.0,
+                    padding=CHILD_CLEARANCE,
+                )
 
         node = gw.add_node(QPointF(pos[0], pos[1]), entity_type=entity_type)
         node.title = title
@@ -478,6 +499,8 @@ class GraphBridgeServer:
                     {
                         "id": item.id,
                         "title": item.title,
+                        "width": item._width,
+                        "height": item._height,
                         "x": item.pos().x(),
                         "y": item.pos().y(),
                     }
@@ -886,18 +909,20 @@ class GraphBridgeServer:
         except Exception as exc:
             return {"error": f"{transform_def.name} failed: {exc}"}
 
+        def _child_payload(child):
+            return {
+                "title": child.title,
+                "entity_type": child.entity_type,
+                "content": child.content,
+                "evidence": list(child.evidence),
+                "relationship": child.relationship,
+                "children": [_child_payload(item) for item in child.children],
+            }
+
         payload = {
             "content": result.content,
             "evidence": list(result.evidence),
-            "children": [
-                {
-                    "title": child.title,
-                    "entity_type": child.entity_type,
-                    "content": child.content,
-                    "evidence": list(child.evidence),
-                }
-                for child in result.children
-            ],
+            "children": [_child_payload(child) for child in result.children],
         }
         return self._invoke_on_main(
             self._materialize_transform,
@@ -909,7 +934,7 @@ class GraphBridgeServer:
     def _materialize_transform(
         self, node_id: str, transform_name: str, payload: dict
     ) -> dict:
-        from src.transforms.models import ChildNodeDef, TransformResult
+        from src.transforms.models import TransformResult, _coerce_children
 
         controller = self._transform_controller
         if controller is None:
@@ -928,8 +953,8 @@ class GraphBridgeServer:
         if transform_def is None:
             return {"error": f"Unknown transform {transform_name!r}"}
         try:
-            children = [ChildNodeDef(**child) for child in payload.get("children", [])]
-        except TypeError as exc:
+            children = _coerce_children(payload.get("children", []))
+        except (TypeError, AttributeError) as exc:
             return {"error": f"Invalid transform result: {exc}"}
         result = TransformResult(
             children=children,

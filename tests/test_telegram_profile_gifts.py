@@ -134,20 +134,33 @@ class TelegramProfileGiftTests(unittest.TestCase):
         gifts = [
             child for child in result.children if child.entity_type == "Telegram Gift"
         ]
-        donors = [
-            child
-            for child in result.children
-            if child.entity_type == "Telegram Profile"
-        ]
-        self.assertEqual(len(gifts), 2)
+        self.assertEqual(len(result.children), 2)
         self.assertEqual({child.title for child in gifts}, {"Cherry #7", "Plush #42"})
-        self.assertEqual(
-            {child.title for child in donors}, {"First Giver", "Second Giver"}
-        )
+        self.assertTrue(all(child.entity_type == "Telegram Gift" for child in gifts))
         self.assertEqual(
             client.page_calls,
             [(99, "", 100), (99, "next-page", 100)],
         )
+
+        donors_by_gift = {
+            gift.title: [
+                (child.title, child.relationship, child.content)
+                for child in gift.children
+            ]
+            for gift in gifts
+        }
+        self.assertEqual(
+            {
+                title: [(child[0], child[1]) for child in children]
+                for title, children in donors_by_gift.items()
+            },
+            {
+                "Cherry #7": [("First Giver", "gifted_by")],
+                "Plush #42": [("Second Giver", "gifted_by")],
+            },
+        )
+        self.assertIn("username: @first_giver", donors_by_gift["Cherry #7"][0][2])
+        self.assertIn("gifted_to: Gift Recipient", donors_by_gift["Cherry #7"][0][2])
 
         cherry = next(child for child in gifts if child.title == "Cherry #7")
         self.assertIn("Comment: Thanks for the gift!", cherry.content)
@@ -198,6 +211,7 @@ class TelegramProfileGiftTests(unittest.TestCase):
 
         self.assertEqual(len(result.children), 1)
         self.assertEqual(result.children[0].entity_type, "Telegram Gift")
+        self.assertEqual(result.children[0].children, [])
         self.assertIn("Sender visibility: hidden by sender", result.children[0].content)
         self.assertNotIn("should_not_be_exposed", result.children[0].content)
 

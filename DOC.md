@@ -582,7 +582,7 @@ Nodes use type-coloured circular icons with a short title; the entity type is co
   - **Organization** → GitHub profile/repositories, Bluesky/Mastodon, **Telegram Lookup**, web search, **Shodan Hosts**;
   - **Email** → IntelX, Registered Accounts, Infostealer/Leaks, HIBP, GitHub code search;
   - **Phone** → parsing, reverse lookup, leaks, 7tel caller ID, **To Telegram Profile** (MTProto contact import);
-  - **Telegram Profile** → public account fields, **Owned Gifts** (visible gifts, comments and sender accounts), **To Groups** (TgScan/bot lookup), **To IP** (public WebRTC candidates through `py-tgcalls`/`ntgcalls`) and web search;
+  - **Telegram Profile** → public account fields, **Owned Gifts** (visible gifts with comments and their sender accounts attached as `gifted_by` children, forming Profile → Gift → Giver), **To Groups** (TgScan/bot lookup), **To IP** (public WebRTC candidates through `py-tgcalls`/`ntgcalls`) and web search;
   - **MAC** → geolocation via Yandex/Apple/Google/Microsoft/Mylnikov; vendor resolution via MAC Vendors (`Organization` / `assigned_to`);
   - **Geolocation** → Sun/Shadow, Nearby Disasters (GDACS), NASA FIRMS wildfires, location report;
   - **Photo / Document** → EXIF/metadata, GPS (Photo), steganography, Search4Faces (Photo), VirusTotal, web search;

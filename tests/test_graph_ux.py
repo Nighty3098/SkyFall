@@ -34,6 +34,11 @@ from src.libs.graph_lib import (  # noqa: E402
     _background_grid_spacing,
     _ui_font,
 )
+from src.modules.graph_layout import (  # noqa: E402
+    CHILD_CLEARANCE,
+    CHILD_V_GAP,
+    rects_overlap,
+)
 
 _app = QApplication.instance() or QApplication([])
 
@@ -524,3 +529,70 @@ class GraphTransformUxTest(unittest.TestCase):
         self.assertTrue(self.gw.undo())
         self.assertEqual(len(self._nodes()), 2)
         self.assertEqual(len(self._edges()), 0)
+
+    def test_transform_subtree_expands_downward_with_content_aware_spacing(self):
+        root = self._node()
+        result = TransformResult(
+            children=[
+                ChildNodeDef(
+                    title="Gift 1",
+                    entity_type="Telegram Gift",
+                    content="\n".join(f"Field {i}: value" for i in range(18)),
+                    children=[
+                        ChildNodeDef(
+                            title="Giver 1",
+                            entity_type="Telegram Profile",
+                            content="\n".join(f"Detail {i}: value" for i in range(6)),
+                        )
+                    ],
+                ),
+                ChildNodeDef(
+                    title="Gift 2",
+                    entity_type="Telegram Gift",
+                    content="\n".join(f"Field {i}: value" for i in range(8)),
+                    children=[
+                        ChildNodeDef(
+                            title="Giver 2",
+                            entity_type="Telegram Profile",
+                            content="\n".join(f"Detail {i}: value" for i in range(6)),
+                        )
+                    ],
+                ),
+            ]
+        )
+        transform = TransformDef(
+            name="Gifts",
+            description="Test nested transform",
+            input_types=["Username"],
+            output_type="Telegram Gift",
+            relationship="associated_with",
+            handler=lambda value, modules: result,
+        )
+        self.controller.apply_result(root, transform, result)
+        self.assertEqual(len(self._nodes()), 5)
+
+        by_title = {node.title: node for node in self._nodes()}
+        rect = lambda node: (  # noqa: E731
+            node.pos().x(),
+            node.pos().y(),
+            node._width,
+            node._height,
+        )
+        for title in ("Gift 1", "Gift 2"):
+            gift = by_title[title]
+            self.assertGreaterEqual(
+                gift.pos().y(), root.pos().y() + root._height + CHILD_V_GAP
+            )
+            giver = by_title[title.replace("Gift", "Giver")]
+            self.assertGreaterEqual(
+                giver.pos().y(), gift.pos().y() + gift._height + CHILD_V_GAP
+            )
+
+        for i, a in enumerate(self._nodes()):
+            for b in self._nodes()[i + 1 :]:
+                self.assertFalse(
+                    rects_overlap(rect(a), rect(b), CHILD_CLEARANCE),
+                    f"{a.title} overlaps {b.title}",
+                )
+        for edge in self._edges():
+            self.assertEqual((edge.source_port, edge.target_port), ("bottom", "top"))

@@ -11,9 +11,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 
-from PySide6.QtCore import QPointF
-
-from src.modules.graph_layout import child_arc_positions
+from src.modules.graph_layout import child_tree_positions
 from src.transforms import (
     ChildNodeDef,
     TransformDef,
@@ -202,27 +200,9 @@ class GraphTransformController:
             begin()
         child_nodes = []
         try:
-            for cd in children:
-                pos = node.pos() + QPointF(
-                    220 + len(child_nodes) * 80,
-                    -40 * len(children) + len(child_nodes) * 80,
-                )
-                child = graph.add_node(pos, cd.entity_type)
-                child.title = cd.title
-                child.content = cd.content
-                child.evidence = cd.evidence
-                child.update()
-                child_nodes.append(child)
-
-                graph.add_edge(node, child, source_port="right", target_port="left")
-                if transform_def.relationship:
-                    for edge in child._edges:
-                        if edge.target == child or edge.source == child:
-                            edge.relationship_type = transform_def.relationship
-                            edge.update()
-
-            if child_nodes:
-                self._layout_children(node, child_nodes)
+            child_nodes = self._materialize_children(
+                node, children, transform_def.relationship
+            )
         finally:
             if callable(end):
                 end()
@@ -260,20 +240,85 @@ class GraphTransformController:
             )
         return len(child_nodes)
 
-    def _layout_children(self, parent, children):
-        count = len(children)
-        if count == 0:
-            return
+    def _occupied_rects(self, exclude=()):
+        """Rectangles of existing cards, used to avoid overlap when expanding."""
 
-        positions = child_arc_positions(
-            parent.pos(),
-            count,
-            parent_size=(parent._width, parent._height),
-            child_size=(children[0]._width, children[0]._height),
-            arc_deg=min(130 + count * 3, 270),
+        exclude = set(exclude)
+        scene = getattr(self._graph, "scene", None)
+        scene_obj = scene() if callable(scene) else None
+        if scene_obj is None:
+            return []
+        node_cls = type(next(iter(exclude))) if exclude else None
+        rects = []
+        for item in scene_obj.items():
+            if item in exclude:
+                continue
+            if node_cls is not None:
+                if not isinstance(item, node_cls):
+                    continue
+            elif not (hasattr(item, "_width") and hasattr(item, "_height")):
+                continue
+            rects.append((item.pos().x(), item.pos().y(), item._width, item._height))
+        return rects
+
+    def _materialize_children(self, parent, children, default_relationship):
+        """Create the whole transform subtree, then lay it out downward.
+
+        All cards (including nested grandchildren) are created before placement
+        so their real content heights and the surrounding graph are taken into
+        account in a single Maltego-style, top-down layout pass.
+        """
+
+        graph = self._graph
+        occupied = self._occupied_rects(exclude={parent})
+        created_nodes = []
+
+        def build(parent_node, defs, inherited_relationship):
+            specs = []
+            for cd in defs:
+                child = graph.add_node(parent_node.pos(), cd.entity_type)
+                child.title = cd.title
+                child.content = cd.content
+                child.evidence = cd.evidence
+                child.update()
+                created_nodes.append(child)
+
+                graph.add_edge(
+                    parent_node, child, source_port="bottom", target_port="top"
+                )
+                relationship = cd.relationship or inherited_relationship
+                if relationship:
+                    for edge in child._edges:
+                        if edge.target == child or edge.source == child:
+                            edge.relationship_type = relationship
+                            edge.update()
+
+                specs.append(
+                    {
+                        "id": child.id,
+                        "size": (child._width, child._height),
+                        "children": (
+                            build(child, cd.children, relationship)
+                            if cd.children
+                            else []
+                        ),
+                    }
+                )
+            return specs
+
+        root_rect = (
+            parent.pos().x(),
+            parent.pos().y(),
+            parent._width,
+            parent._height,
         )
-        for child, (x, y) in zip(children, positions):
-            child.setPos(x, y)
+        specs = build(parent, children, default_relationship)
+        positions = child_tree_positions(root_rect, specs, occupied=occupied)
+        for node in created_nodes:
+            pos = positions.get(node.id)
+            if pos is not None:
+                node.setPos(pos[0], pos[1])
+        return created_nodes
 
     def get_all_types(self):
         return self._registry.get_all_types()

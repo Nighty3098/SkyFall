@@ -126,11 +126,15 @@ def _normalize_target(value: str) -> str:
 
 def _child(node_title: str, entity_type: str, **fields) -> ChildNodeDef:
     evidence = fields.pop("evidence", [])
+    relationship = fields.pop("relationship", None)
+    children = fields.pop("children", [])
     return ChildNodeDef(
         title=str(node_title),
         entity_type=entity_type,
         content=_field_lines(fields),
         evidence=[str(item) for item in evidence if item],
+        children=children,
+        relationship=relationship,
     )
 
 
@@ -1215,9 +1219,7 @@ def _profile_gift_attributes(gift):
                 "Original sender ID": _profile_gift_user_id(
                     getattr(attribute, "sender_id", None)
                 ),
-                "Original date": _profile_gift_value(
-                    getattr(attribute, "date", None)
-                ),
+                "Original date": _profile_gift_value(getattr(attribute, "date", None)),
                 "Original comment": comment,
             }
             original_details.append(_field_lines(fields))
@@ -1252,8 +1254,10 @@ def _profile_gift_metadata(saved_gift, sender=None):
         getattr(saved_gift, "message", None)
     )
     sender_hidden = bool(getattr(saved_gift, "name_hidden", False))
-    sender_id = None if sender_hidden else _profile_gift_user_id(
-        getattr(saved_gift, "from_id", None)
+    sender_id = (
+        None
+        if sender_hidden
+        else _profile_gift_user_id(getattr(saved_gift, "from_id", None))
     )
     sender_username = _entity_username(sender) if sender is not None else None
     sender_name = _display_name(sender) if sender is not None else None
@@ -1270,9 +1274,7 @@ def _profile_gift_metadata(saved_gift, sender=None):
     gift_title = gift_title or (f"Star Gift {gift_id}" if gift_id else "Star Gift")
     gift_number = getattr(saved_gift, "gift_num", None) or getattr(gift, "num", None)
     title = (
-        f"{gift_title} #{gift_number}"
-        if gift_number is not None
-        else str(gift_title)
+        f"{gift_title} #{gift_number}" if gift_number is not None else str(gift_title)
     )
 
     fields = {
@@ -1283,9 +1285,7 @@ def _profile_gift_metadata(saved_gift, sender=None):
         "Gift number": gift_number,
         "Sticker alt": sticker_alt,
         "Sticker document ID": getattr(sticker, "id", None),
-        "Released by": _profile_gift_peer_text(
-            getattr(gift, "released_by", None)
-        ),
+        "Released by": _profile_gift_peer_text(getattr(gift, "released_by", None)),
         "Comment": comment,
         "Comment entities": comment_entities,
         "Sender ID": sender_id,
@@ -1326,9 +1326,7 @@ def _profile_gift_metadata(saved_gift, sender=None):
         "Drop original details cost (stars)": _profile_gift_value(
             getattr(saved_gift, "drop_original_details_stars", None)
         ),
-        "Collections": _profile_gift_value(
-            getattr(saved_gift, "collection_id", None)
-        ),
+        "Collections": _profile_gift_value(getattr(saved_gift, "collection_id", None)),
     }
 
     if gift is not None:
@@ -1471,6 +1469,7 @@ async def _profile_gifts(value, modules):
             )
 
         gift_children = []
+        recipient_name = _display_name(profile)
         for saved_gift, sender_id in gifts:
             hidden = bool(getattr(saved_gift, "name_hidden", False))
             sender = donors.get(sender_id) if sender_id is not None else None
@@ -1483,43 +1482,39 @@ async def _profile_gifts(value, modules):
                 fields["Sender profile ID"] = metadata_sender_id
             elif hidden:
                 fields["Sender visibility"] = "hidden by sender"
-            gift_children.append(
-                _child(title, "Telegram Gift", **fields, evidence=evidence)
-            )
-
-        donor_children = []
-        recipient_name = _display_name(profile)
-        for sender_id, sender in donors.items():
-            username = _entity_username(sender)
-            link = _entity_link(sender)
-            donor_children.append(
-                _child(
-                    _display_name(sender),
-                    "Telegram Profile",
-                    id=sender_id,
-                    username=f"@{username}" if username else None,
-                    gifts_sent_to_profile=donor_counts.get(sender_id, 0),
-                    gifted_to=recipient_name,
-                    link=link,
-                    evidence=[link] if link else [],
+            gift_node = _child(title, "Telegram Gift", **fields, evidence=evidence)
+            if sender is not None:
+                username = _entity_username(sender)
+                link = _entity_link(sender)
+                gift_node.children.append(
+                    _child(
+                        _display_name(sender),
+                        "Telegram Profile",
+                        id=sender_id,
+                        username=f"@{username}" if username else None,
+                        gifts_sent_to_profile=donor_counts.get(sender_id, 0),
+                        gifted_to=recipient_name,
+                        link=link,
+                        evidence=[link] if link else [],
+                        relationship="gifted_by",
+                    )
                 )
-            )
+            gift_children.append(gift_node)
 
-        children = gift_children + donor_children
-        if not children:
+        if not gift_children:
             return TransformResult(
                 content="No gifts are visible on this Telegram profile"
             )
         details = [f"Found {len(gift_children)} visible gifts on {recipient_name}"]
         if total_count is not None:
             details.append(f"Telegram reports {total_count} gifts")
-        if donor_children:
-            details.append(f"Resolved {len(donor_children)} visible sender accounts")
+        if donors:
+            details.append(f"Resolved {len(donors)} visible sender accounts")
         if truncated:
             details.append(
                 f"Stopped after {PROFILE_GIFT_MAX_PAGES} pages; some gifts may remain"
             )
-        return TransformResult(children=children, content=". ".join(details))
+        return TransformResult(children=gift_children, content=". ".join(details))
     except Exception as exc:  # noqa: BLE001
         return _error("Profile gift lookup", exc)
 

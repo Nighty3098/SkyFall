@@ -204,6 +204,7 @@ RELATIONSHIP_TYPES = [
     "assigned_to",
     "delegated_to",
     "redirects_to",
+    "gifted_by",
 ]
 
 EDGE_STYLES = {
@@ -483,6 +484,8 @@ _RELATIONSHIP_ALIASES = {
     "redirect": "redirects_to",
     "redirects": "redirects_to",
     "redirected_to": "redirects_to",
+    "sent_by": "gifted_by",
+    "giver_of": "gifted_by",
 }
 
 
@@ -495,7 +498,7 @@ def normalize_entity_type(raw) -> str:
         return ""
     key = str(raw).strip().lower().replace("-", "_").replace(" ", "_")
     for name in ENTITY_NAMES:
-        if name.lower() == key:
+        if name.lower().replace(" ", "_") == key:
             return name
     return _ENTITY_ALIASES.get(key, "")
 

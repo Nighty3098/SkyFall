@@ -8,9 +8,13 @@ from src.libs.graph_lib import (
     normalize_relationship,
 )
 from src.modules.graph_layout import (
+    CHILD_CLEARANCE,
+    CHILD_H_GAP,
+    CHILD_V_GAP,
     NODE_HEIGHT,
     NODE_WIDTH,
     child_arc_positions,
+    child_tree_positions,
     compute_hierarchical_layout,
     compute_layout,
     find_free_slot,
@@ -48,18 +52,93 @@ class FindFreeSlotTest(unittest.TestCase):
 
 
 class ChildArcTest(unittest.TestCase):
-    def test_single_child_is_placed_above_parent(self):
+    def test_single_child_is_placed_below_parent(self):
         ((x, y),) = child_arc_positions((0, 0), 1)
-        self.assertLess(y, 0)
+        self.assertGreaterEqual(y, NODE_HEIGHT + CHILD_V_GAP)
+        self.assertAlmostEqual(x + NODE_WIDTH / 2.0, NODE_WIDTH / 2.0)
 
     def test_count_matches(self):
         self.assertEqual(len(child_arc_positions((0, 0), 5)), 5)
 
-    def test_children_are_spread_out(self):
+    def test_children_are_spread_out_below_parent(self):
         positions = child_arc_positions((0, 0), 4)
         self.assertEqual(len({(round(x), round(y)) for x, y in positions}), 4)
-        ys = [y for _, y in positions]
-        self.assertGreater(max(ys) - min(ys), NODE_HEIGHT)
+        self.assertTrue(all(y >= NODE_HEIGHT + CHILD_V_GAP for _, y in positions))
+        xs = sorted(x for x, _ in positions)
+        gaps = [b - a - NODE_WIDTH for a, b in zip(xs, xs[1:])]
+        self.assertTrue(all(gap >= CHILD_H_GAP for gap in gaps))
+
+
+class ChildTreePositionsTest(unittest.TestCase):
+    def test_nested_tree_expands_downward_without_overlap(self):
+        # Profile (tall) -> two Gift cards (different heights) -> Givers.
+        specs = [
+            {
+                "id": "gift1",
+                "size": (160, 340),
+                "children": [
+                    {"id": "giver1", "size": (160, 220), "children": []},
+                    {"id": "giver2", "size": (160, 220), "children": []},
+                ],
+            },
+            {
+                "id": "gift2",
+                "size": (160, 180),
+                "children": [
+                    {"id": "giver3", "size": (160, 220), "children": []},
+                ],
+            },
+        ]
+        root = (100.0, 50.0, 160.0, 260.0)
+        positions = child_tree_positions(root, specs)
+        rects = {
+            "root": root,
+            "gift1": (*positions["gift1"], 160, 340),
+            "gift2": (*positions["gift2"], 160, 180),
+            "giver1": (*positions["giver1"], 160, 220),
+            "giver2": (*positions["giver2"], 160, 220),
+            "giver3": (*positions["giver3"], 160, 220),
+        }
+        for nid, rect in rects.items():
+            if nid == "root":
+                continue
+            self.assertGreaterEqual(rect[1], root[1] + root[3] + CHILD_V_GAP)
+        for giver in ("giver1", "giver2"):
+            self.assertGreaterEqual(
+                rects[giver][1], rects["gift1"][1] + rects["gift1"][3] + CHILD_V_GAP
+            )
+        self.assertGreaterEqual(
+            rects["giver3"][1], rects["gift2"][1] + rects["gift2"][3] + CHILD_V_GAP
+        )
+        ids = list(rects)
+        for i, a in enumerate(ids):
+            for b in ids[i + 1 :]:
+                self.assertFalse(
+                    rects_overlap(rects[a], rects[b]),
+                    f"{a} overlaps {b}: {rects[a]} vs {rects[b]}",
+                )
+
+    def test_horizontal_gap_matches_minimum(self):
+        specs = [
+            {"id": "a", "size": (160, 140), "children": []},
+            {"id": "b", "size": (160, 400), "children": []},
+            {"id": "c", "size": (160, 140), "children": []},
+        ]
+        positions = child_tree_positions((0, 0, 160, 120), specs)
+        xs = sorted(positions[nid][0] for nid in "abc")
+        for a, b in zip(xs, xs[1:]):
+            self.assertAlmostEqual(b - a - 160, CHILD_H_GAP)
+        # All siblings share the same top edge, below the tallest parent bottom.
+        self.assertEqual(len({positions[nid][1] for nid in "abc"}), 1)
+        self.assertGreaterEqual(positions["a"][1], 120 + CHILD_V_GAP)
+
+    def test_clears_existing_nodes_below_parent(self):
+        occupied = [(0, 210, 160, 300)]
+        specs = [{"id": "a", "size": (160, 180), "children": []}]
+        positions = child_tree_positions((0, 0, 160, 120), specs, occupied=occupied)
+        ((x, y),) = positions.values()
+        self.assertGreaterEqual(y, 210 + 300 + CHILD_V_GAP)
+        self.assertFalse(rects_overlap((x, y, 160, 180), occupied[0], CHILD_CLEARANCE))
 
 
 class HierarchicalLayoutTest(unittest.TestCase):
@@ -98,6 +177,29 @@ class HierarchicalLayoutTest(unittest.TestCase):
         xs = sorted(positions[nid][0] for nid in ("a", "b", "c"))
         self.assertGreaterEqual(xs[1] - xs[0], NODE_WIDTH)
         self.assertGreaterEqual(xs[2] - xs[1], NODE_WIDTH)
+
+    def test_variable_card_heights_do_not_overlap(self):
+        nodes = [
+            {"id": "root", "width": 160, "height": 120},
+            {"id": "short", "width": 160, "height": 140},
+            {"id": "tall", "width": 160, "height": 480},
+            {"id": "leaf", "width": 160, "height": 200},
+        ]
+        edges = [
+            {"source": "root", "target": "short"},
+            {"source": "root", "target": "tall"},
+            {"source": "tall", "target": "leaf"},
+        ]
+        positions = compute_hierarchical_layout(nodes, edges).positions
+        boxes = {
+            nid: (x - 160 / 2, y - h / 2, 160, h)
+            for nid, (x, y) in positions.items()
+            for h in [next(n["height"] for n in nodes if n["id"] == nid)]
+        }
+        for a, ra in boxes.items():
+            for b, rb in boxes.items():
+                if a < b:
+                    self.assertFalse(rects_overlap(ra, rb), f"{a} overlaps {b}")
 
 
 class LayoutAlgorithmTest(unittest.TestCase):

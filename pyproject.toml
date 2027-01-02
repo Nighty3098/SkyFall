@@ -105,6 +105,7 @@ files = [
     "src/modules/tg/throttler.py",
     "src/modules/tg/users.py",
     "src/modules/tg_analyzer.py",
+    "src/modules/tg_avatars.py",
     "src/modules/tg_downloader.py",
     "src/modules/tg_osint.py",
     "src/modules/tg_transforms.py",

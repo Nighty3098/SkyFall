@@ -22,10 +22,12 @@ from telethon.tl.types import (
     DocumentAttributeSticker,
     DocumentAttributeVideo,
     InputStickerSetShortName,
+    InputStickerSetThumb,
     MessageEntityCustomEmoji,
     MessageEntityTextUrl,
     PeerChannel,
     PeerUser,
+    StickerSet,
 )
 
 from src.controllers.graph_transform_controller import GraphTransformController
@@ -123,6 +125,28 @@ class StickerClient:
     async def inline_query(self, bot, query):
         self.inline_calls.append((bot, query))
         return self.inline_results
+
+
+class StickerPreviewClient:
+    def __init__(self, response, file_bytes=None, media_bytes=None):
+        self.response = response
+        self.file_bytes = file_bytes
+        self.media_bytes = media_bytes
+        self.requests = []
+        self.file_downloads = []
+        self.media_downloads = []
+
+    async def __call__(self, request):
+        self.requests.append(request)
+        return self.response
+
+    async def download_file(self, target, **kwargs):
+        self.file_downloads.append((target, kwargs))
+        return self.file_bytes
+
+    async def download_media(self, target, **kwargs):
+        self.media_downloads.append((target, kwargs))
+        return self.media_bytes
 
 
 class PhoneClient:
@@ -2331,6 +2355,80 @@ class StickerSetOwnerTests(unittest.TestCase):
         )
         self.assertEqual(deleted.children[0].title, "User #777")
         self.assertEqual(deleted_client.inline_calls, [("usinfobot", str(owner_id))])
+
+
+class StickerSetPreviewTests(unittest.TestCase):
+    @staticmethod
+    def _set_info(*, thumbs, thumb_version):
+        return StickerSet(
+            id=42,
+            access_hash=99,
+            title="Cute Pack",
+            short_name="cute_pack",
+            count=1,
+            hash=0,
+            thumbs=thumbs,
+            thumb_version=thumb_version,
+        )
+
+    def test_uses_sticker_set_thumb_request(self):
+        set_info = self._set_info(thumbs=[SimpleNamespace()], thumb_version=7)
+        client = StickerPreviewClient(
+            SimpleNamespace(set=set_info, documents=[]),
+            file_bytes=PNG_BYTES,
+        )
+
+        preview = asyncio.run(tg.sticker_set_preview_b64(client, "cute_pack"))
+
+        self.assertEqual(base64.b64decode(preview), PNG_BYTES)
+        self.assertEqual(len(client.requests), 1)
+        self.assertIsInstance(
+            client.requests[0], functions.messages.GetStickerSetRequest
+        )
+        self.assertEqual(client.requests[0].stickerset.short_name, "cute_pack")
+        self.assertEqual(client.media_downloads, [])
+        self.assertEqual(len(client.file_downloads), 1)
+        thumb_ref = client.file_downloads[0][0]
+        self.assertIsInstance(thumb_ref, InputStickerSetThumb)
+        self.assertEqual(thumb_ref.stickerset.short_name, "cute_pack")
+        self.assertEqual(thumb_ref.thumb_version, 7)
+
+    def test_falls_back_to_first_document_thumbnail(self):
+        set_info = self._set_info(thumbs=[], thumb_version=None)
+        document_thumb = SimpleNamespace()
+        document = SimpleNamespace(thumbs=[document_thumb])
+        client = StickerPreviewClient(
+            SimpleNamespace(set=set_info, documents=[document]),
+            media_bytes=PNG_BYTES,
+        )
+
+        preview = asyncio.run(tg.sticker_set_preview_b64(client, "cute_pack"))
+
+        self.assertEqual(base64.b64decode(preview), PNG_BYTES)
+        self.assertEqual(client.file_downloads, [])
+        self.assertEqual(client.media_downloads[0][0], document_thumb)
+
+    def test_falls_back_to_document_when_set_thumbnail_download_fails(self):
+        set_thumb = SimpleNamespace()
+        document_thumb = SimpleNamespace()
+        document = SimpleNamespace(thumbs=[document_thumb])
+        set_info = self._set_info(thumbs=[set_thumb], thumb_version=None)
+
+        class FallbackClient(StickerPreviewClient):
+            async def download_media(self, target, **kwargs):
+                self.media_downloads.append((target, kwargs))
+                if target is document_thumb or target is document:
+                    return PNG_BYTES
+                return None
+
+        client = FallbackClient(SimpleNamespace(set=set_info, documents=[document]))
+
+        preview = asyncio.run(tg.sticker_set_preview_b64(client, "cute_pack"))
+
+        self.assertEqual(base64.b64decode(preview), PNG_BYTES)
+        self.assertEqual(client.file_downloads, [])
+        self.assertEqual(client.media_downloads[0][0], set_thumb)
+        self.assertEqual(client.media_downloads[-1][0], document_thumb)
 
 
 class RegistryAndControllerWiringTests(unittest.TestCase):

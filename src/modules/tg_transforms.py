@@ -2838,15 +2838,14 @@ async def _sticker_set_thumbnail_b64(client: Any, short_name: str) -> str | None
                 data = await _download_media_bytes(
                     client, thumbs[0], fallback_full=False
                 )
-        elif documents:
-            data = await _download_media_bytes(client, documents[0])
-    else:
-        if getattr(set_info, "thumbs", None):
-            data = await _download_media_bytes(
-                client, set_info.thumbs[0], fallback_full=False
-            )
-        elif documents:
-            data = await _download_media_bytes(client, documents[0])
+    elif getattr(set_info, "thumbs", None):
+        data = await _download_media_bytes(
+            client, set_info.thumbs[0], fallback_full=False
+        )
+    if not data and documents:
+        fallback_b64 = await _custom_emoji_thumbnail_b64(client, documents[0])
+        if fallback_b64:
+            return fallback_b64
     if not data:
         return None
     return base64.b64encode(data).decode("utf-8")

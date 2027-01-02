@@ -5,6 +5,7 @@ import math
 import os
 import re
 import sys
+import time
 import urllib.parse
 import uuid
 from functools import lru_cache
@@ -123,6 +124,11 @@ ENTITY_NAMES = [e[0] for e in ENTITY_TYPES]
 ENTITY_COLORS = {e[0]: e[1] for e in ENTITY_TYPES}
 ENTITY_SYMBOLS = {e[0]: e[2] for e in ENTITY_TYPES}
 
+TELEGRAM_AVATAR_ENTITY_TYPES = {
+    "Telegram Channel",
+    "Telegram Group",
+    "Telegram Sticker Set",
+}
 MEDIA_ENTITY_TYPES = {
     "Photo",
     "Document",
@@ -1059,6 +1065,8 @@ class NodeItem(QGraphicsItem):
         self._content_lines_cache = []
         self._media_evidence_key = None
         self._media_evidence_cache = []
+        self._avatar_attempt_signature = None
+        self._avatar_retry_at = 0.0
         self._tooltip_signature = None
         self.content = content
         self._dragging_edge = False
@@ -1211,10 +1219,103 @@ class NodeItem(QGraphicsItem):
             self._connection_radius() + 4
         )
 
+    def _has_avatar_image_evidence(self):
+        for ev in self.evidence:
+            if not isinstance(ev, str) or not ev:
+                continue
+            if ev.startswith("data:image/"):
+                return True
+            if ev.startswith(("http://", "https://")):
+                if _is_image_path(urllib.parse.urlparse(ev).path):
+                    return True
+            elif _is_image_path(ev) and os.path.exists(ev):
+                return True
+        return False
+
+    def _avatar_modules(self):
+        try:
+            scene = self.scene()
+        except RuntimeError:
+            return None
+        if scene is None:
+            return None
+        for view in scene.views():
+            getter = getattr(view, "_avatar_modules", None)
+            if callable(getter):
+                try:
+                    modules = getter()
+                except Exception:  # noqa: BLE001 - fetch is best-effort
+                    continue
+                if modules is not None:
+                    return modules
+        return None
+
+    def _maybe_fetch_avatar(self):
+        if self.entity_type not in TELEGRAM_AVATAR_ENTITY_TYPES:
+            return
+        if self._has_avatar_image_evidence():
+            return
+        signature = (
+            self.entity_type,
+            self.title,
+            self.content,
+            tuple(str(item) for item in self.evidence),
+        )
+        now = time.monotonic()
+        if signature == self._avatar_attempt_signature and now < self._avatar_retry_at:
+            return
+        try:
+            if self.scene() is None:
+                return
+        except RuntimeError:
+            return
+        from src.modules.tg_avatars import (
+            extract_avatar_target,
+            schedule_avatar_fetch,
+        )
+
+        target = extract_avatar_target(
+            self.entity_type,
+            self.title,
+            self.content,
+            self.evidence,
+        )
+        self._avatar_attempt_signature = signature
+        if target is None:
+            self._avatar_retry_at = float("inf")
+            return
+        self._avatar_retry_at = now + 60.0
+        try:
+            schedule_avatar_fetch(target, self._avatar_modules(), self._apply_avatar)
+        except Exception:  # noqa: BLE001 - never break painting over an avatar
+            pass
+
+    def _apply_avatar(self, uri):
+        if not uri:
+            return
+        try:
+            if self.scene() is None:
+                return
+            if uri in self.evidence:
+                return
+            self.evidence.append(uri)
+            self._media_evidence_key = None
+            self.update()
+            scene = self.scene()
+            if scene is not None:
+                for view in scene.views():
+                    notifier = getattr(view, "_notify_node_updated", None)
+                    if callable(notifier):
+                        notifier()
+                        break
+        except RuntimeError:
+            pass
+
     def _media_evidence(self):
         if (
             self.entity_type not in MEDIA_ENTITY_TYPES
             and self.entity_type not in IDENTITY_ENTITY_TYPES
+            and self.entity_type not in TELEGRAM_AVATAR_ENTITY_TYPES
         ):
             return []
         cache_key = (self.entity_type, tuple(self.evidence))
@@ -1731,6 +1832,7 @@ class NodeItem(QGraphicsItem):
         if detailed:
             painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            self._maybe_fetch_avatar()
             images = self._media_evidence()
             self._paint_node_icon(painter, icon_rect, images)
         else:
@@ -2817,6 +2919,16 @@ class GraphWidget(QGraphicsView):
 
     def _has_nodes(self) -> bool:
         return self._node_count > 0
+
+    def _avatar_modules(self):
+        override = getattr(self, "_avatar_module_map", None)
+        if override is not None:
+            return override
+        controller = getattr(self, "_transform_controller", None)
+        return getattr(controller, "modules", None)
+
+    def _notify_node_updated(self):
+        self._emit_graph_changed("node_updated")
 
     def drawBackground(self, painter, rect):
         # No grid dots: on large graphs painting thousands of points per frame

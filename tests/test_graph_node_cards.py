@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import os
 import tempfile
@@ -7,7 +8,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice  # noqa: E402
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF  # noqa: E402
 from PySide6.QtGui import QFontMetrics, QImage, QPainter, QPixmap  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -15,10 +16,12 @@ from src.libs import graph_lib  # noqa: E402
 from src.libs.graph_lib import (  # noqa: E402
     ENTITY_COLORS,
     ENTITY_NAMES,
+    GraphWidget,
     NodeItem,
     _theme_colors,
     _ui_font,
 )
+from src.modules.tg_avatars import clear_avatar_cache  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
 
@@ -35,6 +38,19 @@ class GraphNodeCardsTest(unittest.TestCase):
         node.paint(painter, None)
         painter.end()
         return image
+
+    @staticmethod
+    def _magenta_data_uri():
+        source = QImage(24, 24, QImage.Format.Format_ARGB32)
+        source.fill(0xFFFF00FF)
+        array = QByteArray()
+        buffer = QBuffer(array)
+        if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
+            raise AssertionError("could not open image buffer")
+        if not source.save(buffer, "PNG"):
+            raise AssertionError("could not encode PNG")
+        buffer.close()
+        return "data:image/png;base64," + base64.b64encode(bytes(array)).decode("ascii")
 
     def test_media_card_renders_local_image_evidence(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -259,6 +275,99 @@ class GraphNodeCardsTest(unittest.TestCase):
             _theme_colors()["card_bg"].name(),
         )
         self.assertEqual(rendered.pixelColor(80, 5).name(), ENTITY_COLORS["Domain"])
+
+    def test_telegram_channel_and_group_render_avatar_evidence(self):
+        data_uri = self._magenta_data_uri()
+        for entity_type in ("Telegram Channel", "Telegram Group"):
+            with self.subTest(entity_type=entity_type):
+                node = NodeItem(title="Telegram News", entity_type=entity_type)
+                node.evidence = ["https://t.me/telegram", data_uri]
+                with patch("src.libs.graph_lib._load_remote_pixmap") as load_remote:
+                    rendered = self._render(node)
+
+                self.assertEqual(rendered.pixelColor(80, 38).name(), "#ff00ff")
+                self.assertEqual(len(node._media_evidence()), 1)
+                load_remote.assert_not_called()
+
+    def test_telegram_sticker_set_renders_preview_evidence(self):
+        node = NodeItem(title="cute_pack", entity_type="Telegram Sticker Set")
+        node.evidence = [
+            "https://t.me/addstickers/cute_pack",
+            self._magenta_data_uri(),
+        ]
+
+        with patch("src.libs.graph_lib._load_remote_pixmap") as load_remote:
+            rendered = self._render(node)
+
+        self.assertEqual(rendered.pixelColor(80, 38).name(), "#ff00ff")
+        self.assertEqual(len(node._media_evidence()), 1)
+        load_remote.assert_not_called()
+
+    def test_telegram_card_lazily_fetches_missing_avatar(self):
+        data_uri = self._magenta_data_uri()
+        clear_avatar_cache()
+
+        async def scenario():
+            graph = GraphWidget()
+            graph._avatar_module_map = {}
+            node = graph.add_node(QPointF(0, 0), "Telegram Channel")
+            node.title = "Telegram News"
+            node.content = "username: telegram\nlink: https://t.me/telegram"
+            node.evidence = ["https://t.me/telegram"]
+
+            async def fake_resolve(target, modules):
+                self.assertEqual(target.kind, "channel")
+                self.assertEqual(target.identifier, "telegram")
+                return data_uri
+
+            with patch(
+                "src.modules.tg_avatars.resolve_avatar_data_uri",
+                new=fake_resolve,
+            ):
+                self._render(node)
+                await asyncio.sleep(0)
+                await asyncio.sleep(0)
+
+            self.assertIn(data_uri, node.evidence)
+            rendered = self._render(node)
+            self.assertEqual(rendered.pixelColor(80, 38).name(), "#ff00ff")
+
+        try:
+            asyncio.run(scenario())
+        finally:
+            clear_avatar_cache()
+
+    def test_telegram_card_fetches_avatar_from_content_only(self):
+        data_uri = self._magenta_data_uri()
+        clear_avatar_cache()
+
+        async def scenario():
+            graph = GraphWidget()
+            graph._avatar_module_map = {}
+            node = graph.add_node(QPointF(0, 0), "Telegram Channel")
+            node.title = "Telegram News"
+            node.content = "https://t.me/telegram"
+            node.evidence = []
+
+            async def fake_resolve(target, modules):
+                self.assertEqual(target.kind, "channel")
+                self.assertEqual(target.identifier, "telegram")
+                return data_uri
+
+            with patch(
+                "src.modules.tg_avatars.resolve_avatar_data_uri",
+                new=fake_resolve,
+            ):
+                self._render(node)
+                await asyncio.sleep(0)
+                await asyncio.sleep(0)
+
+            self.assertIn(data_uri, node.evidence)
+
+        try:
+            asyncio.run(scenario())
+        finally:
+            clear_avatar_cache()
 
     def test_sticker_set_has_a_distinct_visual_preview(self):
         sticker = NodeItem(title="cute_pack", entity_type="Telegram Sticker Set")
